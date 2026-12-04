@@ -1,12 +1,14 @@
 package storage
 
 import (
-	"campusly.dev/messaging/internal/identity"
 	"context"
 	"database/sql"
 	"errors"
 	"sort"
 	"strings"
+
+	"campusly.dev/messaging/internal/identity"
+	"github.com/lib/pq"
 )
 
 var (
@@ -37,7 +39,7 @@ func (s Store) Create(ctx context.Context, app string, c Conversation) (string, 
 		ids = append(ids, p.ID())
 		seen[p.ID()] = true
 	}
-	var pair any
+	var pair string
 	switch c.Kind {
 	case "direct":
 		if len(ids) != 2 || c.Visibility != "private" || c.Admission != "managed" {
@@ -55,16 +57,34 @@ func (s Store) Create(ctx context.Context, app string, c Conversation) (string, 
 	}
 	defer tx.Rollback()
 	var id string
-	// A reversed or concurrent direct-pair provision resolves to the same ID.
-	err = tx.QueryRowContext(ctx, `INSERT INTO conversations(app,kind,visibility,admission,direct_pair) VALUES ($1,$2,$3,$4,$5)
- ON CONFLICT(app,direct_pair) DO UPDATE SET direct_pair=EXCLUDED.direct_pair RETURNING id`, app, c.Kind, c.Visibility, c.Admission, pair).Scan(&id)
+	if c.Kind == "direct" {
+		const lookup = "SELECT id FROM conversations WHERE app=$1 AND direct_pair=$2"
+		err = tx.QueryRowContext(ctx, lookup, app, pair).Scan(&id)
+		if err == nil {
+			return id, tx.Commit()
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return "", err
+		}
+		err = tx.QueryRowContext(ctx, `INSERT INTO conversations(app,kind,visibility,admission,direct_pair)
+ VALUES ($1,$2,$3,$4,$5) ON CONFLICT(app,direct_pair) DO NOTHING RETURNING id`, app, c.Kind, c.Visibility, c.Admission, pair).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			// A concurrent insert won. Its row and members are visible in this new snapshot.
+			if err = tx.QueryRowContext(ctx, lookup, app, pair).Scan(&id); err != nil {
+				return "", err
+			}
+			return id, tx.Commit()
+		}
+	} else {
+		err = tx.QueryRowContext(ctx, `INSERT INTO conversations(app,kind,visibility,admission)
+ VALUES ($1,$2,$3,$4) RETURNING id`, app, c.Kind, c.Visibility, c.Admission).Scan(&id)
+	}
 	if err != nil {
 		return "", err
 	}
-	for _, p := range ids {
-		if _, err = tx.ExecContext(ctx, "INSERT INTO members(app,conversation,principal) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", app, id, p); err != nil {
-			return "", err
-		}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO members(app,conversation,principal)
+ SELECT $1,$2,p FROM unnest($3::text[]) AS p ON CONFLICT DO NOTHING`, app, id, pq.Array(ids)); err != nil {
+		return "", err
 	}
 	return id, tx.Commit()
 }

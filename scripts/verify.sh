@@ -1,11 +1,36 @@
 #!/usr/bin/env bash
 # All DB faults are confined to this newly allocated Compose project.
 set -euo pipefail
-export COMPOSE_PROJECT_NAME="msg-f0-$(openssl rand -hex 8)"
+umask 077
+COMPOSE_PROJECT_NAME="msg-f0-$(openssl rand -hex 8)"
+export COMPOSE_PROJECT_NAME
 export MESSAGING_PORT=0
-compose=(docker compose --env-file .local/dev.env)
-trap '"${compose[@]}" down -v --remove-orphans --rmi local' EXIT
+compose=(docker compose --env-file .local/dev.env -p "$COMPOSE_PROJECT_NAME")
+SENTINEL_TOKEN=$(openssl rand -hex 16)
+MESSAGING_VERIFY_SENTINEL_FILE=$(mktemp)
+cleanup() {
+  local rc=$? log
+  if [[ $rc -ne 0 ]]; then
+    log=".local/verify-failure-${COMPOSE_PROJECT_NAME}.log"
+    if mkdir -p .local && "${compose[@]}" logs --no-color > "$log" 2>&1; then
+      printf 'Verification logs saved to %s\n' "$log" >&2
+    else
+      printf 'Could not save verification logs to %s\n' "$log" >&2
+    fi
+  fi
+  "${compose[@]}" down -v --remove-orphans --rmi local || true
+  rm -f -- "$MESSAGING_VERIFY_SENTINEL_FILE" || true
+  exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+printf '%s:%s\n' "$COMPOSE_PROJECT_NAME" "$SENTINEL_TOKEN" > "$MESSAGING_VERIFY_SENTINEL_FILE"
+export MESSAGING_VERIFY_SENTINEL_FILE
+export MESSAGING_VERIFY_SENTINEL_TOKEN="$SENTINEL_TOKEN"
 "${compose[@]}" up --build -d api
-MESSAGING_PORT=$("${compose[@]}" port api 8090 | cut -d: -f2)
+mapping=$("${compose[@]}" port api 8090)
+MESSAGING_PORT=${mapping##*:}
+[[ "$MESSAGING_PORT" =~ ^[1-9][0-9]{0,4}$ ]]
 python3 scripts/smoke.py
 python3 tests/integration.py

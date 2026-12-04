@@ -32,8 +32,13 @@ func (s Store) Send(ctx context.Context, app, id, who string, input Send) (Messa
 	}
 	defer tx.Rollback()
 	var seq int64
-	err = tx.QueryRowContext(ctx, `SELECT last_seq FROM conversations c JOIN members m ON (m.app,m.conversation)=(c.app,c.id)
- WHERE c.app=$1 AND c.id=$2 AND m.principal=$3 FOR UPDATE OF c`, app, id, who).Scan(&seq)
+	err = tx.QueryRowContext(ctx, "SELECT last_seq FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE", app, id).Scan(&seq)
+	if err != nil {
+		return m, hidden(err)
+	}
+	// Read membership in a fresh snapshot after the previous lock holder commits.
+	var member int
+	err = tx.QueryRowContext(ctx, "SELECT 1 FROM members WHERE app=$1 AND conversation=$2 AND principal=$3", app, id, who).Scan(&member)
 	if err != nil {
 		return m, hidden(err)
 	}
