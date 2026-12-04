@@ -342,11 +342,6 @@ func (w *Worker) stats(ctx context.Context) (Stats, error) {
 	if err := ctx.Err(); err != nil {
 		return Stats{}, err
 	}
-	// Give the shared query context a small scheduling margin over waitCtx so
-	// normal query timeouts finish recording storageFailure before returning,
-	// while a driver that ignores cancellation still yields 503 promptly.
-	waitCtx, waitCancel := context.WithTimeout(ctx, w.cfg.StatsTimeout+50*time.Millisecond)
-	defer waitCancel()
 	w.statsMu.Lock()
 	call := w.inflight
 	if call == nil {
@@ -366,9 +361,16 @@ func (w *Worker) stats(ctx context.Context) (Stats, error) {
 		}()
 	}
 	w.statsMu.Unlock()
+	// Give the shared query context a small scheduling margin over the caller timer
+	// so normal query timeouts finish recording storageFailure before returning,
+	// while a driver that ignores cancellation still yields 503 promptly.
+	timer := time.NewTimer(w.cfg.StatsTimeout + 50*time.Millisecond)
+	defer timer.Stop()
 	select {
-	case <-waitCtx.Done():
-		return Stats{}, waitCtx.Err()
+	case <-ctx.Done():
+		return Stats{}, ctx.Err()
+	case <-timer.C:
+		return Stats{}, context.DeadlineExceeded
 	case <-call.done:
 		return call.stats, call.err
 	}
