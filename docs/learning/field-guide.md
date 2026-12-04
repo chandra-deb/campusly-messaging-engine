@@ -23,8 +23,8 @@ The chapters are teaching material, not a substitute for the evidence files. Eve
 
 | Milestone | Chapter | What it established | Verification record | Status |
 | --- | --- | --- | --- | --- |
-| F0 | 0 | Local Go binary, JWT identity, DM/group provisioning, membership, ordered send/history, and the original pending outbox table | [F0.md](../handoff/F0.md) | Historical baseline; acceptance recorded separately |
-| F1.1 | 1 | Group leave, authorized removal, manager roles, the last-manager rule, lock ordering, and snapshot-linearizable revocation | [F1.1.md](../handoff/F1.1.md) | Locally verified; acceptance recorded separately |
+| F0 | 0 | Local Go binary, JWT identity, DM/group provisioning, membership, ordered send/history, and the original pending outbox table | [F0.md](../engineering/evidence/F0.md) | Historical baseline; acceptance recorded separately |
+| F1.1 | 1 | Group leave, authorized removal, manager roles, the last-manager rule, lock ordering, and snapshot-linearizable revocation | [F1.1.md](../engineering/evidence/F1.1.md) | Locally verified; acceptance recorded separately |
 | F1.2 | 2 | Public structural discovery, single-use invitations, and keyed idempotent group provisioning at revision `cbdfa9f` | [F1.2.md](../engineering/evidence/F1.2.md) | Locally verified; acceptance recorded separately |
 | F2.1 | 3 | Separate `messaging worker`, schema v4 leases, token-fenced publication, metadata-only Hint v1, Redis ACL hardening, singleflight metrics, and bounded drain at revision `3658167` | [F2.1.md](../engineering/evidence/F2.1.md), evidence commit `b36e1a3` | **VERIFIED locally; OWNER ACCEPTANCE REQUIRED** |
 | F2.2 | 3 preview | Proposed WebSocket edge, socket admission, token expiry, live revocation, and history-sync fanout | [protocol.md:121-123](../contracts/protocol.md#L121-L123) | **PROPOSED; not implemented** |

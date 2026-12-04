@@ -44,7 +44,7 @@ The chapter has seven acts:
 
 ### 2.1 The outbox row is already in the transaction
 
-F0 did not leave an empty table. Every message insert is accompanied by an outbox insert in the same transaction. `Send` locks the conversation, inserts the message, advances `last_seq`, and inserts the outbox row before committing ([messages.go:31-75](../../internal/storage/messages.go#L31-L75), with the outbox insert at [messages.go:72](../../internal/storage/messages.go#L72)). The original table already has the event identity, app, conversation, sequence, creation time, and optional publication time ([001_foundation.sql:26-32](../../migrations/001_foundation.sql#L26-L32)).
+F0 did not leave an empty table. Every message insert is accompanied by an outbox insert in the same transaction. `Send` locks the conversation, inserts the message, advances `last_seq`, and inserts the outbox row before committing ([messages.go:31-76](../../internal/storage/messages.go#L31-L76), with the outbox insert at [messages.go:72](../../internal/storage/messages.go#L72)). The original table already has the event identity, app, conversation, sequence, creation time, and optional publication time ([001_foundation.sql:26-32](../../migrations/001_foundation.sql#L26-L32)).
 
 That single transaction is the most important existing invariant. A committed message always has exactly one durable outbox row; a rolled-back message never has one. The outbox row is not a queue item that can drift from the message. It is the message's own "this history position still needs a hint" flag, stored beside it.
 
@@ -61,7 +61,7 @@ The separation is not cosmetic. Read `runWorker` ([main.go:267-346](../../cmd/me
 - The worker checks schema compatibility before constructing the Redis client ([main.go:273-284](../../cmd/messaging/main.go#L273-L284)). A schema-mismatched worker fails with `unsupported_schema` before it can publish anything.
 - The worker's only HTTP routes are `/healthz`, `/readyz`, and `/metrics` ([worker.go:385-410](../../internal/outbox/worker.go#L385-L410)). They are operational surfaces, not client API routes.
 
-A Redis outage can therefore affect **hint latency** and **worker readiness**, but not message commits or history reads. The test stops Redis, sends a message, replays the same `client_key`, reads history, and observes the API's `/readyz` still at `200` ([integration.py:2296-2303](../../tests/integration.py#L2296-L2303)). That is the whole point of the boundary.
+A Redis outage can therefore affect **hint latency** and **worker readiness**, but not message commits or history reads. The test stops Redis, sends a message, replays the same `client_key`, reads history, and observes the API's `/readyz` still at `200` ([integration.py:2298-2302](../../tests/integration.py#L2298-L2302)). That is the whole point of the boundary.
 
 **Invariant W1.** The API process has no Redis client, no broker configuration, and no broker readiness dependency. A committed message and its outbox row are durable regardless of broker state. The worker binds every claim, mark, release, and statistic to one `APP_ID`; one worker cannot publish another application's events.
 
@@ -228,7 +228,7 @@ if remaining < pubBudget {
 
 at [worker.go:232-241](../../internal/outbox/worker.go#L232-L241). The publish context is then `min(publish_timeout, remaining_lease)`. Dial, TLS, `AUTH`, the command, the reply read, and the single stale-socket retry all share that budget. A publish cannot start outside the lease window, and a publish that starts inside it cannot run past the lease by more than the deadline's scheduling granularity.
 
-The unit test pins the arithmetic: a 2-second lease, a 1-second publish timeout, and a claim start 1.7 seconds ago leave 300 milliseconds, so the publish deadline is 300 milliseconds, not 1 second ([worker_test.go:619-639](../../internal/outbox/worker_test.go#L619-L639)).
+The unit test pins the arithmetic: a 2-second lease, a 1-second publish timeout, and a claim start 1.7 seconds ago leave 300 milliseconds, so the publish deadline is 300 milliseconds, not 1 second ([worker_test.go:619-645](../../internal/outbox/worker_test.go#L619-L645)).
 
 ### 5.4 The explicit transaction and the autocommit race
 
@@ -236,7 +236,7 @@ The unit test pins the arithmetic: a 2-second lease, a 1-second publish timeout,
 
 > The worker must explicitly commit after the UPDATE returns, so a process exit during a blocked UPDATE leaves an uncommitted transaction.
 
-In autocommit mode, the driver sends `Bind`, `Execute`, and `Sync` and then reads the result. If the process is killed, the connection closes and PostgreSQL rolls back, but if the client context is cancelled or the driver returns a timeout after the statement was sent, the outcome can be ambiguous: the server may have committed, may still be running, or may have rolled back. With an explicit transaction, `COMMIT` is not sent until `UPDATE` returns. A failure before `Commit()` leaves a transaction that PostgreSQL will roll back. A failure after `COMMIT` is written to the wire is still safe because the mark is token-fenced: a retry either sees the row already published and returns `ErrLeaseLost`, or sees the row unpublished and applies the update once. If the row remains unpublished, lease expiry recovers it. The database is never left guessing whether a single autocommit statement committed.
+In PostgreSQL extended-query autocommit mode, the driver sends `Bind`, `Execute`, and `Sync` together and then reads the result. If the `UPDATE` is blocked on a row lock when the worker exits, times out, or cancels its context, PostgreSQL does not guarantee rollback: once the lock clears, the server can finish executing the `UPDATE` and commit on the already-buffered `Sync` before noticing EOF while writing `CommandComplete`. With an explicit `BeginTx`, `COMMIT` is not sent until `UPDATE` returns to the worker, so any exit, timeout, or failure before `Commit()` leaves an uncommitted transaction that PostgreSQL rolls back (and pins `READ COMMITTED` regardless of server defaults). Any residual failure after `COMMIT` is written to the wire is still safe because the mark is token-fenced: a retry either sees the row already published and returns `ErrLeaseLost`, or sees the row unpublished and applies the update once; if it stays uncommitted, lease expiry recovers it. The worker avoids the autocommit delayed-commit race while keeping lost `COMMIT` replies safe through token fencing.
 
 The decision record states the same argument at [outbox-delivery.md:19](../decisions/outbox-delivery.md#L19).
 
@@ -252,7 +252,7 @@ Hint v1 is a Go struct with exactly seven fields ([hint.go:26-34](../../internal
 {"schema_version":1,"event_id":"<uuid>","event_type":"message.created.v1","app":"<app>","conversation_id":"<uuid>","seq":1,"created_at":"2026-12-04T12:00:00.123456Z"}
 ```
 
-`EncodeHint` validates the channel, the event ID, the event type, a positive sequence, a non-zero timestamp, and a UTC year in `0000..9999`, then lowercases the UUIDs and formats the timestamp as `2006-01-02T15:04:05.000000Z` ([hint.go:43-56](../../internal/broker/hint.go#L43-L56)). `Channel` validates the app grammar and UUID and lowercases the conversation ID ([hint.go:36-41](../../internal/broker/hint.go#L36-L41)).
+`EncodeHint` validates the channel, the event ID, the event type, a positive sequence, a non-zero timestamp, and a UTC year in `0000..9999`, then lowercases the UUIDs and formats the timestamp as `2006-01-02T15:04:05.000000Z` ([hint.go:43-57](../../internal/broker/hint.go#L43-L57)). `Channel` validates the app grammar and UUID and lowercases the conversation ID ([hint.go:36-41](../../internal/broker/hint.go#L36-L41)).
 
 What is deliberately absent is as important as what is present:
 
@@ -394,7 +394,7 @@ The singleflight tests are unusually direct: nine concurrent scrapes share one q
 
 `/metrics` returns `503` on a statistics error rather than rendering zeros. A monitoring system must distinguish "no backlog" from "I could not ask the database." The `Cache-Control: no-store` header is applied to all three routes ([worker.go:406-409](../../internal/outbox/worker.go#L406-L409)), matching the API's no-store discipline.
 
-On shutdown, `runWorker` cancels the worker loop first, waits for it to drain within `DrainTimeout + 1s`, then shuts down the HTTP server with a 2-second bound ([main.go:315-331](../../cmd/messaging/main.go#L315-L331)). The worker loop stops claiming when its context is cancelled ([worker.go:168-205](../../internal/outbox/worker.go#L168-L205)). `dispatch` uses `context.WithoutCancel(parent)` with the `DrainTimeout`, so an in-flight publish is not killed the instant `SIGTERM` arrives; it is allowed to finish within the drain budget ([worker.go:216-224](../../internal/outbox/worker.go#L216-L224)). If the parent was already cancelled before publish, or the lease window has closed, the worker releases the row with a zero delay so another worker can take it.
+On shutdown, `runWorker` cancels the worker loop first, waits for it to drain within `DrainTimeout + 1s`, then shuts down the HTTP server with a 2-second bound ([main.go:315-331](../../cmd/messaging/main.go#L315-L331)). The worker loop stops claiming when its context is cancelled ([worker.go:168-206](../../internal/outbox/worker.go#L168-L206)). `dispatch` uses `context.WithoutCancel(parent)` with the `DrainTimeout`, so an in-flight publish is not killed the instant `SIGTERM` arrives; it is allowed to finish within the drain budget ([worker.go:216-224](../../internal/outbox/worker.go#L216-L224)). If the parent was already cancelled before publish, or the lease window has closed, the worker releases the row with a zero delay so another worker can take it.
 
 The Compose worker declares `stop_grace_period: 12s` ([compose.yaml:79-82](../../compose.yaml#L79-L82)), leaving room for the `8s` drain, the `1s` wait margin, and the `2s` HTTP shutdown. The integration test stops the worker with `docker stop -t 12` and asserts exit status `0` ([integration.py:2668-2679](../../tests/integration.py#L2668-L2679)).
 
@@ -459,8 +459,8 @@ That choice has a boundary: a consumer that treats a hint as the message, or tha
 | W1 | The API is Redis-free; a committed message and outbox row survive any broker state. One worker is app-bound and cannot publish another app's events. | [main.go:348-416](../../cmd/messaging/main.go#L348-L416), [outbox.go:38-64](../../internal/storage/outbox.go#L38-L64) |
 | W2 | Schema v4 has one eligibility clock, six named checks, and three partial indexes; published rows are clear, leased rows have `next_attempt_at = leased_until`, and the migration is checksum-pinned and atomic. | [004:1-46](../../migrations/004_outbox_worker_lease.sql#L1-L46), [migrate.go:13-16](../../migrations/migrate.go#L13-L16), [migrate.go:87-190](../../migrations/migrate.go#L87-L190) |
 | W3 | A claim is one short `READ COMMITTED` transaction over one row with `MATERIALIZED ... FOR UPDATE SKIP LOCKED`; it mints a token and commits before Redis I/O. | [outbox.go:38-82](../../internal/storage/outbox.go#L38-L82) |
-| W4 | Mark and release are token-fenced (`published_at IS NULL AND lease_token = $3`); zero rows is `ErrLeaseLost`. Publish is capped to the remaining lease and runs in an explicit transaction. | [outbox.go:84-130](../../internal/storage/outbox.go#L84-L130), [worker.go:216-241](../../internal/outbox/worker.go#L216-L241) |
-| W5 | Hint v1 is exactly seven metadata fields; zero-subscriber `PUBLISH` is success; the broker is authenticated, app-bound, TLS-capable, and least-privilege; no content or secret enters hints, metrics, or logs. | [hint.go:26-56](../../internal/broker/hint.go#L26-L56), [redis.go:376-419](../../internal/broker/redis.go#L376-L419), [compose.yaml:28-94](../../compose.yaml#L28-L94) |
+| W4 | Mark and release are token-fenced (`published_at IS NULL AND lease_token = $3`) and run in explicit `READ COMMITTED` transactions; zero rows is `ErrLeaseLost`. Publish runs outside any transaction and is capped to the remaining lease. | [outbox.go:84-130](../../internal/storage/outbox.go#L84-L130), [worker.go:216-244](../../internal/outbox/worker.go#L216-L244) |
+| W5 | Hint v1 is exactly seven metadata fields; zero-subscriber `PUBLISH` is success; the broker is authenticated, app-bound, TLS-capable, and least-privilege; no content or secret enters hints, metrics, or logs. | [hint.go:26-57](../../internal/broker/hint.go#L26-L57), [redis.go:376-419](../../internal/broker/redis.go#L376-L419), [compose.yaml:28-94](../../compose.yaml#L28-L94) |
 | W6 | Retry is continuous but capped; mark is at most three token-fenced attempts without republish; `/metrics` is a singleflight MVCC snapshot with a `StatsTimeout + 50ms` caller bound; drain is `8s` inside a `12s` grace. | [worker.go:134-153](../../internal/outbox/worker.go#L134-L153), [worker.go:294-377](../../internal/outbox/worker.go#L294-L377), [main.go:315-345](../../cmd/messaging/main.go#L315-L345) |
 | W7 | Delivery is at-least-once. Duplicate `event_id` values and out-of-order hints are expected; canonical order and missed hints recover from PostgreSQL history. | [worker.go:1-3](../../internal/outbox/worker.go#L1-L3), [integration.py:2355-2593](../../tests/integration.py#L2355-L2593) |
 | W8 | Schema v4 is contiguous and checksum-pinned; v3 to v4 is lossless and idempotent; v4 processes reject v1–v3 and v3 processes reject v4; there is no destructive down migration. | [migrate.go:178-190](../../migrations/migrate.go#L178-L190), [integration.py:677-843](../../tests/integration.py#L677-L843) |
@@ -477,7 +477,7 @@ flowchart LR
     API -->|"one transaction"| DB[("PostgreSQL 15.16: messages and outbox")]
     W["messaging worker subcommand"] -->|"claim, mark, retry, stats"| DB
     W -->|"PUBLISH Hint v1"| R["Redis 8.6.1: authenticated Pub Sub"]
-    R -->|"live hints"| S["Future F2.2 subscribers: PROPOSED"]
+    R -.->|"live hints"| S["Future F2.2 subscribers: PROPOSED"]
     S -.->|"fetch canonical history"| API
     O["Operators"] -->|"healthz, readyz, metrics"| W
     subgraph BOUNDARY["Trust boundary: API never dials Redis"]
@@ -504,7 +504,8 @@ stateDiagram-v2
     [*] --> Pending: message and outbox commit
     Pending --> Leased: claim with SKIP LOCKED
     Leased --> Published: PUBLISH accepted then token fenced mark
-    Leased --> RetryBackoff: publish error or cancel release
+    Leased --> RetryBackoff: publish error
+    Leased --> Pending: cancel or expired lease release with zero delay
     Leased --> InvalidBackoff: local Hint v1 encode failure
     RetryBackoff --> Pending: jittered delay elapses
     InvalidBackoff --> Pending: five minutes elapse
@@ -527,7 +528,7 @@ The two notes are the exam answers. The first says ownership is the token, not t
 
 ### 10.3 Diagram 3 — crash after publish, lease expiry, and stale-token fencing
 
-This is the shape of `test_crash_after_publish_before_mark_duplicate_event_id_and_lease_expiry` ([integration.py:2355-2430](../../tests/integration.py#L2355-L2430)), with the stale-token probe from the concurrency test ([integration.py:2470-2485](../../tests/integration.py#L2470-L2485)).
+This is the shape of `test_crash_after_publish_before_mark_duplicate_event_id_and_lease_expiry` ([integration.py:2355-2430](../../tests/integration.py#L2355-L2430)), with the stale-token probes from the concurrency test ([integration.py:2470-2531](../../tests/integration.py#L2470-L2531)).
 
 ```mermaid
 sequenceDiagram
@@ -539,7 +540,7 @@ sequenceDiagram
     participant WB as Worker B
 
     WA->>DB: BEGIN READ COMMITTED and claim one row with SKIP LOCKED
-    DB-->>WA: event E, lease_token T1, leased_until t plus 15 seconds
+    DB-->>WA: event E, lease_token T1, leased_until t plus lease_duration, 2s in test and 15s default
     WA->>DB: COMMIT the claim
     Note over WA,DB: No row lock is held across Redis I/O
     WA->>R: PUBLISH channel with Hint v1 event_id E
@@ -626,9 +627,9 @@ The `lease_expired` flag in the `RETURNING` list is not used to change the claim
 
 ### 11.3 `internal/broker/hint.go` and `redis.go`: the narrow wire
 
-`hint.go` is short enough to read in one sitting. The constants define the schema version, the only event type, the timestamp layout, and the channel prefix/separator ([hint.go:12-18](../../internal/broker/hint.go#L12-L18)). The app-name regex is intentionally the same grammar used by the migration and the ACL pattern ([hint.go:20-24](../../internal/broker/hint.go#L20-L24)). The `Hint` struct is the seven-field contract ([hint.go:26-34](../../internal/broker/hint.go#L26-L34)). `Channel` ([hint.go:36-41](../../internal/broker/hint.go#L36-L41)) validates before concatenating. `EncodeHint` ([hint.go:43-56](../../internal/broker/hint.go#L43-L56)) rejects a zero time and a year outside `0000..9999`, lowercases the UUIDs, formats UTC microseconds, and marshals the struct. The field order in the JSON is the struct order; the test asserts the field set, not the order.
+`hint.go` is short enough to read in one sitting. The constants define the schema version, the only event type, the timestamp layout, and the channel prefix/separator ([hint.go:12-18](../../internal/broker/hint.go#L12-L18)). The app-name regex is intentionally the same grammar used by the migration and the ACL pattern ([hint.go:20-24](../../internal/broker/hint.go#L20-L24)). The `Hint` struct is the seven-field contract ([hint.go:26-34](../../internal/broker/hint.go#L26-L34)). `Channel` ([hint.go:36-41](../../internal/broker/hint.go#L36-L41)) validates before concatenating. `EncodeHint` ([hint.go:43-57](../../internal/broker/hint.go#L43-L57)) rejects a zero time and a year outside `0000..9999`, lowercases the UUIDs, formats UTC microseconds, and marshals the struct. The field order in the JSON is the struct order; the test asserts the field set, not the order.
 
-`redis.go` is the only file in the package with network code. The `Publisher` interface ([redis.go:21-25](../../internal/broker/redis.go#L21-L25)) keeps the worker testable with a fake. The error sentinels ([redis.go:27-34](../../internal/broker/redis.go#L27-L34)) are the vocabulary the worker logs. `ErrorCategory` ([redis.go:36-65](../../internal/broker/redis.go#L36-L65)) maps an error to a low-cardinality string; it checks context cancellation before network errors and recognizes `NOAUTH`, `NOPERM`, and stale sockets.
+`redis.go` is the only file in the package with network code. The `Publisher` interface ([redis.go:21-25](../../internal/broker/redis.go#L21-L25)) keeps the worker testable with a fake. The error sentinels ([redis.go:27-34](../../internal/broker/redis.go#L27-L34)) are the vocabulary the worker logs. `ErrorCategory` ([redis.go:36-65](../../internal/broker/redis.go#L36-L65)) maps an error to a low-cardinality string; it checks context cancellation before network errors and classifies `ErrAuth` and `ErrPermission` (mapped from `NOAUTH`, `WRONGPASS`, and `NOPERM` in `readReply` at [redis.go:283-291](../../internal/broker/redis.go#L283-L291)) as well as stale sockets.
 
 `ParseRedisURL` and `normalized` ([redis.go:78-133](../../internal/broker/redis.go#L78-L133)) are the security boundary for configuration. A password is mandatory; a database other than 0 is rejected; a query or fragment is rejected; an IPv6 literal must be bracketed; CR, LF, and NUL in a credential are rejected. `NewRedisClient` ([redis.go:148-170](../../internal/broker/redis.go#L148-L170)) clones the TLS config, enforces TLS 1.2, and derives the server name.
 
@@ -664,8 +665,8 @@ Start with `Config` and `DefaultConfig` ([worker.go:45-67](../../internal/outbox
 2. If the parent is already cancelled, release with zero delay and return skipped ([worker.go:221-224](../../internal/outbox/worker.go#L221-L224)).
 3. Encode the hint; on a local failure, count it and release with `5m` ([worker.go:225-231](../../internal/outbox/worker.go#L225-L231)).
 4. Compute the remaining lease and refuse to publish if it is gone ([worker.go:232-236](../../internal/outbox/worker.go#L232-L236)).
-5. Cap the publish budget to `min(publish_timeout, remaining)` and publish ([worker.go:237-250](../../internal/outbox/worker.go#L237-L250)).
-6. On success, count the attempt, increment the zero-subscriber counter if `subs == 0`, and call `mark` ([worker.go:251-256](../../internal/outbox/worker.go#L251-L256)).
+5. Cap the publish budget to `min(publish_timeout, remaining)`, increment `w.publishAttempts`, and publish ([worker.go:237-250](../../internal/outbox/worker.go#L237-L250)).
+6. On success, count the publish success (`w.publishSuccess`), increment the zero-subscriber counter if `subs == 0`, and call `mark` ([worker.go:251-256](../../internal/outbox/worker.go#L251-L256)).
 7. On failure, count the error, log a category, release with `RetryDelay(attempt_count)`, and return failed ([worker.go:245-249](../../internal/outbox/worker.go#L245-L249)).
 
 `release` ([worker.go:259-274](../../internal/outbox/worker.go#L259-L274)) wraps the release in `MarkTimeout` and distinguishes success, `ErrLeaseLost`, and a storage failure. `retriesScheduled` increments only when the delay is positive; a zero-delay cancellation release is not a retry. `mark` ([worker.go:294-318](../../internal/outbox/worker.go#L294-L318)) is the three-attempt loop described above. `storageFailure` ([worker.go:324-331](../../internal/outbox/worker.go#L324-L331)) turns a SQLSTATE into a `sqlstate_XXXXX` category and logs only the operation, outcome, and category.
@@ -674,7 +675,7 @@ Start with `Config` and `DefaultConfig` ([worker.go:45-67](../../internal/outbox
 
 `Handler` ([worker.go:385-410](../../internal/outbox/worker.go#L385-L410)) is the operational surface: `healthz`, `readyz`, `metrics`, all `no-store`. `writeMetrics` ([worker.go:412-434](../../internal/outbox/worker.go#L412-L434)) is the full list of 17 label-free families. The metrics test asserts all 17 names and the `no-store` header ([integration.py:2266-2274](../../tests/integration.py#L2266-L2274)).
 
-The unit test file is the compact proof of the loop: config validation, clamped jitter, lease recovery, mark retry cases, cooldown, release failure privacy, claim failure, skip/release, cancellation with a claim in hand, drain while publishing, HTTP metrics, concurrent metrics, stats timeout, hung driver, and the publish budget cap ([worker_test.go:82-639](../../internal/outbox/worker_test.go#L82-L639)).
+The unit test file is the compact proof of the loop: config validation, clamped jitter, lease recovery, mark retry cases, cooldown, release failure privacy, claim failure, skip/release, cancellation with a claim in hand, drain while publishing, HTTP metrics, concurrent metrics, stats timeout, hung driver, and the publish budget cap ([worker_test.go:82-645](../../internal/outbox/worker_test.go#L82-L645)).
 
 ### 11.5 `cmd/messaging/main.go`, `compose.yaml`, and `scripts/prepare.sh`
 
@@ -733,8 +734,11 @@ From the repository root:
 ```bash
 make up
 export PROJECT="$(make -s project)"
+export COMPOSE_PROJECT_NAME="$PROJECT"
 export APORT="$(docker compose --env-file .local/dev.env -p "$PROJECT" port api 8090 | awk -F: '{print $NF}')"
 export WPORT="$(docker compose --env-file .local/dev.env -p "$PROJECT" port worker 8091 | awk -F: '{print $NF}')"
+export MESSAGING_PORT="$APORT"
+export MESSAGING_WORKER_PORT="$WPORT"
 export BASE="http://127.0.0.1:$APORT"
 export WORKER="http://127.0.0.1:$WPORT"
 curl -fsS "$BASE/readyz" && echo
@@ -743,7 +747,7 @@ curl -fsS "$WORKER/readyz" && echo
 
 `make up` builds the image, starts PostgreSQL, runs `migrate`, then starts the API and worker. `make smoke` is an optional end-to-end check: it sends a message through the API and waits for the worker's `messaging_outbox_published_total` to reach at least one with a zero backlog ([smoke.py:88-102](../../scripts/smoke.py#L88-L102)). The Compose port and environment definitions are at [compose.yaml:64-94](../../compose.yaml#L64-L94); the Make targets are at [Makefile:12-27](../../Makefile#L12-L27).
 
-The Python helpers mint synthetic tokens with `.local/devissuer` and point the SDK at `BASE` ([smoke.py:40-61](../../scripts/smoke.py#L40-L61)). A quick sanity check:
+The Python helpers mint synthetic tokens with `.local/devissuer` and derive their module-level `BASE` from `MESSAGING_PORT` and `COMPOSE_PROJECT_NAME` ([smoke.py:19-61](../../scripts/smoke.py#L19-L61)). A quick sanity check:
 
 ```bash
 .local/devissuer token .local/issuer human drill-human "send history"
@@ -956,7 +960,7 @@ ROLLBACK;
 SQL
 ```
 
-Expected: `one_clock = t`, `stale_token_marks = 0`, a notice `leased-state probe: rejected_23514`, and the row still pending and leased before the rollback. The rollback removes the simulated lease. Start the worker again and watch it reclaim the row after the simulated lease is gone:
+Expected: `one_clock = t`, `stale_token_marks = 0`, a notice `leased-state probe: rejected_23514`, and the row still pending and leased before the rollback. The rollback removes the simulated lease. Start the worker again and watch it claim and publish the row normally:
 
 ```bash
 docker compose --env-file .local/dev.env -p "$PROJECT" start worker
@@ -970,7 +974,7 @@ for _ in $(seq 1 40); do
 done
 ```
 
-The published row should show `t|1` or `t|2`, depending on whether the rollback left the simulated lease invisible to the worker. Either is correct: the lease was a simulation, and the durable state is what matters. The constraint probe mirrors the integration test at [integration.py:2681-2778](../../tests/integration.py#L2681-L2778); the stale-token probe mirrors [integration.py:2470-2485](../../tests/integration.py#L2470-L2485).
+The published row should show `t|1` because the rolled-back SQL lease was never committed and never visible to the worker (a count above `1` would mean a real broker retry occurred). The constraint probe mirrors the integration test at [integration.py:2681-2778](../../tests/integration.py#L2681-L2778); the stale-token probe mirrors [integration.py:2470-2485](../../tests/integration.py#L2470-L2485).
 
 ### 12.4 Drill 4 — audit metrics and logs for content and secrets
 
@@ -1011,7 +1015,7 @@ These are the questions a careful reviewer is most likely to ask during the F2.1
 
 ### Q1. Why not publish to Redis inside the HTTP handler? It would remove the worker and the outbox.
 
-**Model answer.** Because the handler would have to choose between three bad outcomes. If it publishes before commit, a rollback leaves a hint for a message that does not exist. If it publishes after commit, a crash or broker outage loses the hint with no durable record that it is owed. If it publishes inside the transaction, the conversation row lock is held across a Redis dial, `AUTH`, and reply wait, so a broker stall becomes a message-write stall and every sender in that room queues behind it. The outbox row is already committed with the message ([messages.go:65-75](../../internal/storage/messages.go#L65-L75)); the worker simply consumes it. The API has no Redis client and the broker outage test proves the API still commits and serves history ([integration.py:2296-2303](../../tests/integration.py#L2296-L2303)).
+**Model answer.** Because the handler would have to choose between three bad outcomes. If it publishes before commit, a rollback leaves a hint for a message that does not exist. If it publishes after commit, a crash or broker outage loses the hint with no durable record that it is owed. If it publishes inside the transaction, the conversation row lock is held across a Redis dial, `AUTH`, and reply wait, so a broker stall becomes a message-write stall and every sender in that room queues behind it. The outbox row is already committed with the message ([messages.go:65-75](../../internal/storage/messages.go#L65-L75)); the worker simply consumes it. The API has no Redis client and the broker outage test proves the API still commits and serves history ([integration.py:2298-2302](../../tests/integration.py#L2298-L2302)).
 
 **Disproof.** Make the API's send path depend on a Redis client and stop Redis; a send or a `/readyz` should fail. It does not. Hold a conversation lock and try to publish inside it; another sender to the same room should block for the broker timeout, which is exactly the coupling F2.1 removes.
 
@@ -1047,7 +1051,7 @@ These are the questions a careful reviewer is most likely to ask during the F2.1
 
 ### Q7. Why singleflight `/metrics`, and why the extra 50 ms?
 
-**Model answer.** A scrape is cheap to start and easy to storm. Without coalescing, every scrape runs its own three-subquery statistics statement, which multiplies database load during an incident. The worker keeps one in-flight read; overlapping scrapes join it, and the shared query uses a background context with `StatsTimeout`, so a disconnected first caller does not cancel work for the others ([worker.go:341-376](../../internal/outbox/worker.go#L341-L376)). Each caller waits on its own context, the shared result, or a timer of `StatsTimeout + 50ms`. The margin lets a normal query timeout finish recording the storage failure before the caller returns; if the driver ignores cancellation, the caller still gets a bounded `503` rather than hanging. The timer starts after the singleflight lock is released, so lock contention cannot consume the caller's budget. The test runs nine concurrent scrapes with one query and a cancelled first caller, and a separate test makes the driver hang ([worker_test.go:526-617](../../internal/outbox/worker_test.go#L526-L617)).
+**Model answer.** A scrape is cheap to start and easy to storm. Without coalescing, every scrape runs its own three-subquery statistics statement, which multiplies database load during an incident. The worker keeps one in-flight read; overlapping scrapes join it, and the shared query uses a background context with `StatsTimeout`, so a disconnected first caller does not cancel work for the others ([worker.go:341-377](../../internal/outbox/worker.go#L341-L377)). Each caller waits on its own context, the shared result, or a timer of `StatsTimeout + 50ms`. The margin lets a normal query timeout finish recording the storage failure before the caller returns; if the driver ignores cancellation, the caller still gets a bounded `503` rather than hanging. The timer starts after the singleflight lock is released, so lock contention cannot consume the caller's budget. The test runs nine concurrent scrapes with one query and a cancelled first caller, and a separate test makes the driver hang ([worker_test.go:526-617](../../internal/outbox/worker_test.go#L526-L617)).
 
 **Disproof.** Remove the coalescing and count queries under concurrent scrapes; the count should rise with the number of scrapes. Remove the caller timer and make the driver hang; the handler should hang. Remove the 50 ms margin and a normal stats timeout may return before the storage failure is counted, making the 503 cause ambiguous.
 
