@@ -594,6 +594,7 @@ func TestParseWorkerConfig(t *testing.T) {
 			"empty_password":  "redis://worker:@" + host + ":6379/0",
 			"db_one":          "redis://worker:" + secret + "@" + host + ":6379/1",
 			"query":           "redis://worker:" + secret + "@" + host + ":6379/0?x=1",
+			"fragment":        "redis://worker:" + secret + "@" + host + ":6379/0#frag",
 			"wrong_scheme":    "http://worker:" + secret + "@" + host + ":6379/0",
 			"missing_user":    "redis://" + host + ":6379/0",
 			"unexpected_path": "redis://worker:" + secret + "@" + host + ":6379/other",
@@ -682,6 +683,13 @@ func TestParseWorkerConfig(t *testing.T) {
 				},
 			},
 			{
+				name: "broker_cooldown_base_above_max",
+				env: map[string]string{
+					"OUTBOX_BROKER_COOLDOWN_BASE": "2s",
+					"OUTBOX_BROKER_COOLDOWN_MAX":  "1s",
+				},
+			},
+			{
 				name: "lease_out_of_range",
 				env:  map[string]string{"OUTBOX_LEASE_DURATION": "100ms"},
 			},
@@ -706,6 +714,38 @@ func TestParseWorkerConfig(t *testing.T) {
 					t.Fatalf("error leaked redis password: %q", err.Error())
 				}
 			})
+		}
+	})
+
+	t.Run("valid_rediss_url", func(t *testing.T) {
+		env := validWorkerEnv()
+		env["REDIS_URL"] = "rediss://worker:tls-secret@redis.internal:6380/0"
+		cfg, err := parseWorkerConfig(envFrom(env))
+		if err != nil {
+			t.Fatalf("parseWorkerConfig rediss: %v", err)
+		}
+		if cfg.redis.Scheme != "rediss" || cfg.redis.Host != "redis.internal" || cfg.redis.Port != 6380 {
+			t.Fatalf("unexpected rediss config: %+v", cfg.redis)
+		}
+	})
+}
+
+func TestWaitWorker(t *testing.T) {
+	t.Run("completes_before_limit", func(t *testing.T) {
+		done := make(chan error, 1)
+		boom := errors.New("loop err")
+		done <- boom
+		drained, err := waitWorker(done, time.Second)
+		if !drained || !errors.Is(err, boom) {
+			t.Fatalf("waitWorker = (%v, %v), want (true, boom)", drained, err)
+		}
+	})
+
+	t.Run("times_out_when_blocked", func(t *testing.T) {
+		done := make(chan error)
+		drained, err := waitWorker(done, 15*time.Millisecond)
+		if drained || err != nil {
+			t.Fatalf("waitWorker = (%v, %v), want (false, nil)", drained, err)
 		}
 	})
 }

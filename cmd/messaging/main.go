@@ -204,14 +204,12 @@ func errorCategory(err error) string {
 	if errors.Is(err, migrations.ErrChecksumMismatch) {
 		return "checksum_mismatch"
 	}
-	if errors.Is(err, broker.ErrInvalidConfig) || errors.Is(err, broker.ErrInvalidHint) ||
-		errors.Is(err, broker.ErrAuth) || errors.Is(err, broker.ErrPermission) ||
-		errors.Is(err, broker.ErrBroker) || errors.Is(err, broker.ErrClosed) {
-		return broker.ErrorCategory(err)
-	}
 	var pqErr *pq.Error
 	if errors.As(err, &pqErr) && pqErr.Code != "" {
 		return "sqlstate_" + string(pqErr.Code)
+	}
+	if cat := broker.ErrorCategory(err); cat != "" && cat != "internal_error" {
+		return cat
 	}
 	var netErr net.Error
 	if errors.As(err, &netErr) {
@@ -255,12 +253,14 @@ func errorLogAttrs(err error) []any {
 	return attrs
 }
 
-func waitWorker(done <-chan error, limit time.Duration) {
+func waitWorker(done <-chan error, limit time.Duration) (bool, error) {
 	timer := time.NewTimer(limit)
 	defer timer.Stop()
 	select {
-	case <-done:
+	case err := <-done:
+		return true, err
 	case <-timer.C:
+		return false, nil
 	}
 }
 
@@ -315,18 +315,31 @@ func runWorker(ctx context.Context, db *sql.DB, getenv func(string) string) erro
 	select {
 	case <-ctx.Done():
 		workerCancel()
-		waitWorker(workerDone, wcfg.outbox.DrainTimeout+2*time.Second)
-		drain, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		drained, workerErr := waitWorker(workerDone, wcfg.outbox.DrainTimeout+time.Second)
+		drain, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(drain); err != nil {
+			_ = srv.Close()
 			return &opError{reason: "worker shutdown failed", err: err}
+		}
+		if !drained {
+			return &opError{reason: "worker drain timed out", err: context.DeadlineExceeded}
+		}
+		if workerErr != nil {
+			return &opError{reason: "worker loop failed", err: workerErr}
 		}
 		return nil
 	case err = <-srvDone:
 		workerCancel()
-		waitWorker(workerDone, wcfg.outbox.DrainTimeout+2*time.Second)
+		drained, workerErr := waitWorker(workerDone, wcfg.outbox.DrainTimeout+time.Second)
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return &opError{reason: "worker server failed", err: err}
+		}
+		if !drained {
+			return &opError{reason: "worker drain timed out", err: context.DeadlineExceeded}
+		}
+		if workerErr != nil {
+			return &opError{reason: "worker loop failed", err: workerErr}
 		}
 		return nil
 	}
