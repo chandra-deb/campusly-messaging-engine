@@ -2,6 +2,11 @@ openapi: 3.1.0
 info:
   title: Campusly Messaging
   version: 1.0.0
+  description: >-
+    Versioned HTTP client contract for the app-scoped messaging API. F2.1 adds a separate outbox
+    worker subcommand that publishes metadata-only hints to Redis; it is not part of this HTTP
+    contract, and the API itself remains independent of Redis. The API and worker require schema
+    v4 in F2.1. WebSockets and acknowledged durable consumers are not part of this document.
 security: [{ bearer: [] }]
 paths:
   /v1/conversations:
@@ -280,6 +285,10 @@ paths:
     get:
       operationId: readiness
       security: []
+      description: >-
+        Reports API readiness: a supported database schema is available (v4 in F2.1). The outbox
+        worker is a separate process with its own loopback health, readiness and metrics endpoints;
+        it is not reachable through this client API.
       responses: {'200': {description: Supported database version available.}, '503': {description: Unready.}}
   /metrics:
     get:
