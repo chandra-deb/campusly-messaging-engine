@@ -144,6 +144,7 @@ func TestAuthAndPathValidation(t *testing.T) {
 
 	serviceProvision := auth.token(t, "service", "provisioner-sub", "provision")
 	humanAll := auth.token(t, "human", "alice-sub", "provision join send history")
+	agentAll := auth.token(t, "agent", "bot-sub", "provision join send history")
 	humanSendOnly := auth.token(t, "human", "bob-sub", "send")
 
 	tests := []struct {
@@ -195,6 +196,15 @@ func TestAuthAndPathValidation(t *testing.T) {
 			method:     http.MethodPost,
 			path:       "/v1/conversations",
 			authHeader: "Bearer " + humanAll,
+			body:       `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"a"}]}`,
+			wantStatus: http.StatusForbidden,
+			wantErr:    "scope_denied",
+		},
+		{
+			name:       "agent_cannot_provision_even_with_scope",
+			method:     http.MethodPost,
+			path:       "/v1/conversations",
+			authHeader: "Bearer " + agentAll,
 			body:       `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"a"}]}`,
 			wantStatus: http.StatusForbidden,
 			wantErr:    "scope_denied",
@@ -448,12 +458,16 @@ func TestErrorMappingAndSanitizedLogging(t *testing.T) {
 		t.Fatalf("unexpected canceled log entry: %+v", canceledEntry)
 	}
 
-	// 503 *pq.Error -> category=sqlstate_23505 (never Message/Detail!)
+	// 503 *pq.Error -> category=sqlstate_23505 + allowlisted sqlstate/table/constraint (never Message/Detail!)
 	logs.Reset()
+	pqMsg := "duplicate key violates constraint containing " + secretDSN
+	pqDetail := "Key (conversation)=(" + testRoomID + ") already exists for " + secretSub
 	rec = doSend(&pq.Error{
-		Code:    "23505",
-		Message: "duplicate key violates constraint containing " + secretDSN,
-		Detail:  "Key (conversation)=(" + testRoomID + ") already exists for " + secretSub,
+		Code:       "23505",
+		Table:      "outbox",
+		Constraint: "outbox_app_conversation_seq_event_type_key",
+		Message:    pqMsg,
+		Detail:     pqDetail,
 	})
 	if rec.Code != http.StatusServiceUnavailable || decodeError(t, rec) != "storage_unavailable" {
 		t.Fatalf("pq.Error -> status=%d body=%s", rec.Code, rec.Body.String())
@@ -463,8 +477,34 @@ func TestErrorMappingAndSanitizedLogging(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.TrimSpace(pqLog)), &pqEntry); err != nil {
 		t.Fatalf("parse pq log JSON %q: %v", pqLog, err)
 	}
-	if pqEntry["category"] != "sqlstate_23505" || pqEntry["level"] != "ERROR" {
+	if pqEntry["category"] != "sqlstate_23505" || pqEntry["level"] != "ERROR" ||
+		pqEntry["sqlstate"] != "23505" || pqEntry["table"] != "outbox" ||
+		pqEntry["constraint"] != "outbox_app_conversation_seq_event_type_key" {
 		t.Fatalf("unexpected pq log entry: %+v", pqEntry)
+	}
+
+	// 503 *pq.Error with only Code -> emits sqlstate and omits empty table/constraint
+	logs.Reset()
+	rec = doSend(&pq.Error{
+		Code:    "53300",
+		Message: "too many connections for " + secretDSN,
+		Detail:  "secret body " + secretBody,
+	})
+	if rec.Code != http.StatusServiceUnavailable || decodeError(t, rec) != "storage_unavailable" {
+		t.Fatalf("pq.Error code-only -> status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	pqCodeOnlyLog := logs.String()
+	var pqCodeOnlyEntry map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimSpace(pqCodeOnlyLog)), &pqCodeOnlyEntry); err != nil {
+		t.Fatalf("parse pq code-only log JSON %q: %v", pqCodeOnlyLog, err)
+	}
+	if pqCodeOnlyEntry["category"] != "sqlstate_53300" || pqCodeOnlyEntry["sqlstate"] != "53300" {
+		t.Fatalf("unexpected pq code-only log entry: %+v", pqCodeOnlyEntry)
+	}
+	for _, absent := range []string{"table", "constraint"} {
+		if _, exists := pqCodeOnlyEntry[absent]; exists {
+			t.Fatalf("expected empty field %q omitted from log entry: %+v", absent, pqCodeOnlyEntry)
+		}
 	}
 
 	// 503 generic error -> category=storage_error
@@ -481,10 +521,15 @@ func TestErrorMappingAndSanitizedLogging(t *testing.T) {
 	if genericEntry["category"] != "storage_error" || genericEntry["level"] != "ERROR" {
 		t.Fatalf("unexpected generic log entry: %+v", genericEntry)
 	}
+	for _, absent := range []string{"sqlstate", "table", "constraint"} {
+		if _, exists := genericEntry[absent]; exists {
+			t.Fatalf("expected %q omitted for generic storage error: %+v", absent, genericEntry)
+		}
+	}
 
-	// Assert sensitive values NEVER appear in logs.
-	combined := strings.Join([]string{okLog, timeoutLog, canceledLog, pqLog, genericLog}, "\n")
-	for _, sensitive := range []string{tok, secretSub, secretBody, testRoomID, secretDSN, "secretdbpass"} {
+	// Assert sensitive values and pq.Error Message/Detail NEVER appear in logs.
+	combined := strings.Join([]string{okLog, timeoutLog, canceledLog, pqLog, pqCodeOnlyLog, genericLog}, "\n")
+	for _, sensitive := range []string{tok, secretSub, secretBody, testRoomID, secretDSN, "secretdbpass", pqMsg, pqDetail, "too many connections"} {
 		if strings.Contains(combined, sensitive) {
 			t.Fatalf("log output leaked sensitive value %q: %s", sensitive, combined)
 		}

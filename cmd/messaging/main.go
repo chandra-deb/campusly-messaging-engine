@@ -151,6 +151,33 @@ func errorCategory(err error) string {
 	return "internal_error"
 }
 
+func errorLogAttrs(err error) []any {
+	if err == nil {
+		return nil
+	}
+	attrs := []any{
+		"reason", err.Error(),
+		"category", errorCategory(err),
+	}
+	var schemaErr *migrations.SchemaVersionError
+	if errors.As(err, &schemaErr) {
+		attrs = append(attrs, "migration_version", schemaErr.Version)
+	}
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) {
+		if pqErr.Code != "" {
+			attrs = append(attrs, "sqlstate", string(pqErr.Code))
+		}
+		if pqErr.Table != "" {
+			attrs = append(attrs, "table", pqErr.Table)
+		}
+		if pqErr.Constraint != "" {
+			attrs = append(attrs, "constraint", pqErr.Constraint)
+		}
+	}
+	return attrs
+}
+
 func run() error {
 	dsn := os.Getenv("DATABASE_URL")
 	if err := validateDSN(dsn); err != nil {
@@ -247,7 +274,7 @@ func run() error {
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	if err := run(); err != nil {
-		slog.Error("messaging stopped", "reason", err.Error(), "category", errorCategory(err))
+		slog.Error("messaging stopped", errorLogAttrs(err)...)
 		os.Exit(1)
 	}
 }

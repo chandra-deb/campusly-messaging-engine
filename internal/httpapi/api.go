@@ -57,6 +57,23 @@ func errorCategory(err error) string {
 	return "storage_error"
 }
 
+func storageErrorAttrs(err error) []any {
+	var attrs []any
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) {
+		if pqErr.Code != "" {
+			attrs = append(attrs, "sqlstate", string(pqErr.Code))
+		}
+		if pqErr.Table != "" {
+			attrs = append(attrs, "table", pqErr.Table)
+		}
+		if pqErr.Constraint != "" {
+			attrs = append(attrs, "constraint", pqErr.Constraint)
+		}
+	}
+	return attrs
+}
+
 type statusCapture struct {
 	header http.Header
 	status int
@@ -277,13 +294,15 @@ func (a *API) authorize(scope string, op operation) http.HandlerFunc {
 			a.failures.Add(1)
 			cat := errorCategory(err)
 			problem(w, http.StatusServiceUnavailable, "storage_unavailable")
-			slog.Error("storage operation failed",
+			attrs := []any{
 				"operation", scope,
 				"status", http.StatusServiceUnavailable,
 				"outcome", "storage_unavailable",
 				"duration_ms", time.Since(start).Milliseconds(),
 				"category", cat,
-			)
+			}
+			attrs = append(attrs, storageErrorAttrs(err)...)
+			slog.Error("storage operation failed", attrs...)
 		}
 	}
 }

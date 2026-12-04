@@ -20,6 +20,23 @@ var (
 	ErrChecksumMismatch  = errors.New("migration checksum mismatch")
 )
 
+// SchemaVersionError attaches a low-cardinality schema version to a migration error.
+type SchemaVersionError struct {
+	Err     error
+	Version int
+}
+
+func (e *SchemaVersionError) Error() string {
+	if e.Err == nil {
+		return fmt.Sprintf("migration version %d", e.Version)
+	}
+	return fmt.Sprintf("%s: version %d", e.Err.Error(), e.Version)
+}
+
+func (e *SchemaVersionError) Unwrap() error {
+	return e.Err
+}
+
 //go:embed 001_foundation.sql
 var foundation string
 
@@ -115,18 +132,18 @@ func Apply(ctx context.Context, db *sql.DB) error {
 	applied := make(map[int]bool, len(existing))
 	for _, row := range existing {
 		if row.version > MaxSupportedVersion {
-			return fmt.Errorf("%w: %d", ErrUnsupportedSchema, row.version)
+			return &SchemaVersionError{Err: ErrUnsupportedSchema, Version: row.version}
 		}
 		m, ok := known[row.version]
 		if !ok {
-			return fmt.Errorf("%w: %d", ErrUnsupportedSchema, row.version)
+			return &SchemaVersionError{Err: ErrUnsupportedSchema, Version: row.version}
 		}
 		if !row.checksum.Valid {
 			if _, err = tx.ExecContext(ctx, "UPDATE schema_versions SET checksum=$1 WHERE version=$2", m.Checksum, m.Version); err != nil {
 				return err
 			}
 		} else if row.checksum.String != m.Checksum {
-			return fmt.Errorf("%w: version %d", ErrChecksumMismatch, m.Version)
+			return &SchemaVersionError{Err: ErrChecksumMismatch, Version: m.Version}
 		}
 		applied[row.version] = true
 	}
@@ -155,7 +172,7 @@ func CheckCompatibility(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if version < MinSupportedVersion || version > MaxSupportedVersion {
-		return fmt.Errorf("%w: %d", ErrUnsupportedSchema, version)
+		return &SchemaVersionError{Err: ErrUnsupportedSchema, Version: version}
 	}
 	return nil
 }

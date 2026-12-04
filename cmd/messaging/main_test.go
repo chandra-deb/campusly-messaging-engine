@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
-	"fmt"
+	"log/slog"
 	"net"
 	"strings"
 	"testing"
@@ -199,8 +201,8 @@ func TestErrorCategoryAndSanitization(t *testing.T) {
 		{name: "config", err: configErr("invalid listen address"), want: "config_error"},
 		{name: "timeout", err: &opError{reason: "database compatibility check failed", err: context.DeadlineExceeded}, want: "timeout"},
 		{name: "canceled", err: &opError{reason: "messaging migration failed", err: context.Canceled}, want: "canceled"},
-		{name: "unsupported_schema", err: &opError{reason: "database compatibility check failed", err: fmt.Errorf("%w: 99", migrations.ErrUnsupportedSchema)}, want: "unsupported_schema"},
-		{name: "checksum_mismatch", err: &opError{reason: "messaging migration failed", err: fmt.Errorf("%w: version 1", migrations.ErrChecksumMismatch)}, want: "checksum_mismatch"},
+		{name: "unsupported_schema", err: &opError{reason: "database compatibility check failed", err: &migrations.SchemaVersionError{Err: migrations.ErrUnsupportedSchema, Version: 99}}, want: "unsupported_schema"},
+		{name: "checksum_mismatch", err: &opError{reason: "messaging migration failed", err: &migrations.SchemaVersionError{Err: migrations.ErrChecksumMismatch, Version: 1}}, want: "checksum_mismatch"},
 		{
 			name: "pq_error_auth_does_not_leak_secret",
 			err: &opError{
@@ -254,3 +256,140 @@ func TestErrorCategoryAndSanitization(t *testing.T) {
 		})
 	}
 }
+
+func TestErrorLogAttrsStructuredAndSanitized(t *testing.T) {
+	secretDSN := "postgres://admin:supersecretpw@prod-db.internal:5432/messaging"
+	secretToken := "eyJhbGciOiJFZERTQSJ9.supersecrettoken.sig"
+	secretBody := "top-secret-message-body-999"
+	secretRoomID := "11111111-2222-3333-4444-555555555555"
+	pqMsg := "duplicate key value violates unique constraint containing " + secretDSN
+	pqDetail := "Key (conversation, body)=(" + secretRoomID + ", " + secretBody + ") token=" + secretToken
+
+	tests := []struct {
+		name            string
+		err             error
+		wantReason      string
+		wantCategory    string
+		wantVersion     *int
+		wantSQLState    string
+		wantTable       string
+		wantConstraint  string
+		absentLogFields []string
+	}{
+		{
+			name:            "unsupported_schema_version_999",
+			err:             &opError{reason: "database compatibility check failed", err: &migrations.SchemaVersionError{Err: migrations.ErrUnsupportedSchema, Version: 999}},
+			wantReason:      "database compatibility check failed",
+			wantCategory:    "unsupported_schema",
+			wantVersion:     intPtr(999),
+			absentLogFields: []string{"sqlstate", "table", "constraint"},
+		},
+		{
+			name:            "unsupported_schema_version_0",
+			err:             &opError{reason: "database compatibility check failed", err: &migrations.SchemaVersionError{Err: migrations.ErrUnsupportedSchema, Version: 0}},
+			wantReason:      "database compatibility check failed",
+			wantCategory:    "unsupported_schema",
+			wantVersion:     intPtr(0),
+			absentLogFields: []string{"sqlstate", "table", "constraint"},
+		},
+		{
+			name:            "checksum_mismatch_version_1",
+			err:             &opError{reason: "messaging migration failed", err: &migrations.SchemaVersionError{Err: migrations.ErrChecksumMismatch, Version: 1}},
+			wantReason:      "messaging migration failed",
+			wantCategory:    "checksum_mismatch",
+			wantVersion:     intPtr(1),
+			absentLogFields: []string{"sqlstate", "table", "constraint"},
+		},
+		{
+			name: "pq_error_all_safe_fields_and_no_message_or_detail",
+			err: &opError{
+				reason: "messaging migration failed",
+				err: &pq.Error{
+					Code:       "23514",
+					Table:      "outbox",
+					Constraint: "test_reject",
+					Message:    pqMsg,
+					Detail:     pqDetail,
+				},
+			},
+			wantReason:      "messaging migration failed",
+			wantCategory:    "sqlstate_23514",
+			wantSQLState:    "23514",
+			wantTable:       "outbox",
+			wantConstraint:  "test_reject",
+			absentLogFields: []string{"migration_version"},
+		},
+		{
+			name: "pq_error_code_only_omits_empty_table_and_constraint",
+			err: &opError{
+				reason: "database compatibility check failed",
+				err: &pq.Error{
+					Code:    "28P01",
+					Message: pqMsg,
+					Detail:  pqDetail,
+				},
+			},
+			wantReason:      "database compatibility check failed",
+			wantCategory:    "sqlstate_28P01",
+			wantSQLState:    "28P01",
+			absentLogFields: []string{"migration_version", "table", "constraint"},
+		},
+		{
+			name: "network_error_omits_sql_and_migration_fields_and_secrets",
+			err: &opError{
+				reason: "database compatibility check failed",
+				err:    &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connect failed " + secretDSN + " " + secretToken)},
+			},
+			wantReason:      "database compatibility check failed",
+			wantCategory:    "network_error",
+			absentLogFields: []string{"migration_version", "sqlstate", "table", "constraint"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			logger := slog.New(slog.NewJSONHandler(&buf, nil))
+			logger.Error("messaging stopped", errorLogAttrs(tc.err)...)
+
+			raw := strings.TrimSpace(buf.String())
+			var entry map[string]any
+			if err := json.Unmarshal([]byte(raw), &entry); err != nil {
+				t.Fatalf("parse log JSON %q: %v", raw, err)
+			}
+			if entry["reason"] != tc.wantReason {
+				t.Fatalf("reason = %v, want %q", entry["reason"], tc.wantReason)
+			}
+			if entry["category"] != tc.wantCategory {
+				t.Fatalf("category = %v, want %q", entry["category"], tc.wantCategory)
+			}
+			if tc.wantVersion != nil {
+				got, ok := entry["migration_version"].(float64)
+				if !ok || int(got) != *tc.wantVersion {
+					t.Fatalf("migration_version = %v, want %d", entry["migration_version"], *tc.wantVersion)
+				}
+			}
+			if tc.wantSQLState != "" && entry["sqlstate"] != tc.wantSQLState {
+				t.Fatalf("sqlstate = %v, want %q", entry["sqlstate"], tc.wantSQLState)
+			}
+			if tc.wantTable != "" && entry["table"] != tc.wantTable {
+				t.Fatalf("table = %v, want %q", entry["table"], tc.wantTable)
+			}
+			if tc.wantConstraint != "" && entry["constraint"] != tc.wantConstraint {
+				t.Fatalf("constraint = %v, want %q", entry["constraint"], tc.wantConstraint)
+			}
+			for _, field := range tc.absentLogFields {
+				if _, exists := entry[field]; exists {
+					t.Fatalf("unexpected field %q in log entry: %+v", field, entry)
+				}
+			}
+			for _, forbidden := range []string{secretDSN, "supersecretpw", secretToken, "supersecrettoken", secretBody, secretRoomID, pqMsg, pqDetail} {
+				if strings.Contains(raw, forbidden) {
+					t.Fatalf("log leaked forbidden value %q: %s", forbidden, raw)
+				}
+			}
+		})
+	}
+}
+
+func intPtr(v int) *int { return &v }

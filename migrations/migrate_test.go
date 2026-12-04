@@ -414,6 +414,10 @@ func TestApplyChecksumMismatch(t *testing.T) {
 			if !errors.Is(err, ErrChecksumMismatch) {
 				t.Fatalf("Apply err = %v, want ErrChecksumMismatch", err)
 			}
+			var verErr *SchemaVersionError
+			if !errors.As(err, &verErr) || verErr.Version != 1 {
+				t.Fatalf("Apply SchemaVersionError = %+v, want version 1", verErr)
+			}
 			if state.commits != 0 || state.rollbacks != 1 || state.foundationExecs != 0 {
 				t.Fatalf("expected rollback without applying SQL: commits=%d rollbacks=%d foundation=%d",
 					state.commits, state.rollbacks, state.foundationExecs)
@@ -443,6 +447,10 @@ func TestApplyUnsupportedSchema(t *testing.T) {
 			if !errors.Is(err, ErrUnsupportedSchema) {
 				t.Fatalf("Apply err = %v, want ErrUnsupportedSchema", err)
 			}
+			var verErr *SchemaVersionError
+			if !errors.As(err, &verErr) || verErr.Version != tc.version {
+				t.Fatalf("Apply SchemaVersionError = %+v, want version %d", verErr, tc.version)
+			}
 			if state.commits != 0 || state.rollbacks != 1 || state.foundationExecs != 0 {
 				t.Fatalf("expected rollback without applying SQL: commits=%d rollbacks=%d foundation=%d",
 					state.commits, state.rollbacks, state.foundationExecs)
@@ -469,8 +477,13 @@ func TestCheckCompatibility(t *testing.T) {
 			versions:    map[int]*string{},
 		}
 		db := newStubDB(t, state)
-		if err := CheckCompatibility(context.Background(), db); !errors.Is(err, ErrUnsupportedSchema) {
+		err := CheckCompatibility(context.Background(), db)
+		if !errors.Is(err, ErrUnsupportedSchema) {
 			t.Fatalf("CheckCompatibility err = %v, want ErrUnsupportedSchema", err)
+		}
+		var verErr *SchemaVersionError
+		if !errors.As(err, &verErr) || verErr.Version != 0 {
+			t.Fatalf("CheckCompatibility SchemaVersionError = %+v, want version 0", verErr)
 		}
 	})
 
@@ -480,8 +493,13 @@ func TestCheckCompatibility(t *testing.T) {
 			versions:    map[int]*string{1: strPtr(Registry()[0].Checksum), 99: nil},
 		}
 		db := newStubDB(t, state)
-		if err := CheckCompatibility(context.Background(), db); !errors.Is(err, ErrUnsupportedSchema) {
+		err := CheckCompatibility(context.Background(), db)
+		if !errors.Is(err, ErrUnsupportedSchema) {
 			t.Fatalf("CheckCompatibility err = %v, want ErrUnsupportedSchema", err)
+		}
+		var verErr *SchemaVersionError
+		if !errors.As(err, &verErr) || verErr.Version != 99 {
+			t.Fatalf("CheckCompatibility SchemaVersionError = %+v, want version 99", verErr)
 		}
 	})
 
