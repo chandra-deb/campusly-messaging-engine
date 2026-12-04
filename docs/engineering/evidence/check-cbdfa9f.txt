@@ -1,0 +1,107 @@
+--- PASS: TestInit (0.00s)
+--- PASS: TestTokenDefault (0.00s)
+--- PASS: TestTokenFlags (0.00s)
+--- PASS: TestRunErrors (0.00s)
+PASS
+ok  	campusly.dev/messaging/cmd/devissuer	1.040s
+--- PASS: TestValidateDSN (0.00s)
+--- PASS: TestParsePoolConfig (0.01s)
+--- PASS: TestValidateListenAddr (0.00s)
+--- PASS: TestErrorCategoryAndSanitization (0.00s)
+--- PASS: TestErrorLogAttrsStructuredAndSanitized (0.00s)
+PASS
+ok  	campusly.dev/messaging/cmd/messaging	1.035s
+--- PASS: TestAuthAndPathValidation (0.01s)
+--- PASS: TestBodyValidation (0.01s)
+--- PASS: TestHistoryQueryValidation (0.02s)
+--- PASS: TestErrorMappingAndSanitizedLogging (0.01s)
+--- PASS: TestJSON404And405Responses (0.00s)
+--- PASS: TestOperationalEndpointsAndMetrics (0.00s)
+--- PASS: TestMemberLifecycleAuthMatrix (0.02s)
+--- PASS: TestMemberLifecycleBodyValidation (0.03s)
+--- PASS: TestMemberLifecycleErrorMappingAndLogging (0.02s)
+--- PASS: TestMemberLifecycleWrongMethods (0.00s)
+--- PASS: TestNilStoreValidatesBeforeStorageError (0.02s)
+--- PASS: TestStrictJSONKeysContentTypeAndRolePresence (0.02s)
+--- PASS: TestLeaveHTTP11FramingAndKeepAliveReuse (0.01s)
+--- PASS: TestProvisionClientKeyAndCreator (0.05s)
+--- PASS: TestDiscover (0.14s)
+--- PASS: TestInvitationHappyPaths (0.03s)
+--- PASS: TestInvitationAuthScopeAndUUIDValidation (0.09s)
+--- PASS: TestInvitationEmptyBody (0.03s)
+--- PASS: TestCreateInvitationStrictJSON (0.04s)
+--- PASS: TestInvitationErrorMappingAndCounters (0.08s)
+--- PASS: TestInvitationPrivacyLogging (0.02s)
+--- PASS: TestNewRoutesWrongMethods (0.00s)
+--- PASS: TestInvitationNilStore (0.03s)
+--- PASS: TestCanonicalRedirectNoStoreAndMultiContentType (0.01s)
+PASS
+ok  	campusly.dev/messaging/internal/httpapi	1.717s
+--- PASS: TestTrustBoundary (0.02s)
+--- PASS: TestStrictSingleAudience (0.01s)
+--- PASS: TestClockLeeway (0.01s)
+--- PASS: TestClaimsAllows (0.00s)
+--- PASS: TestLoad (0.01s)
+PASS
+ok  	campusly.dev/messaging/internal/identity	1.102s
+--- PASS: TestCreateValidation (0.00s)
+--- PASS: TestSeedMemberUnmarshalJSON (0.00s)
+--- PASS: TestSendValidation (0.00s)
+--- PASS: TestSendMembershipAndReplay (0.00s)
+--- PASS: TestCreateDirect (0.00s)
+--- PASS: TestCreateGroupBatchesMembers (0.00s)
+--- PASS: TestJoin (0.00s)
+--- PASS: TestLeave (0.00s)
+--- PASS: TestRemoveMember (0.00s)
+--- PASS: TestSetMemberRole (0.00s)
+--- PASS: TestMembershipWriteDBErrors (0.01s)
+--- PASS: TestKeyedCreateValidation (0.00s)
+--- PASS: TestKeyedCreate (0.00s)
+--- PASS: TestPageCursorValidation (0.00s)
+--- PASS: TestDiscoverPages (0.00s)
+--- PASS: TestInvitationValidation (0.00s)
+--- PASS: TestCreateInvitation (0.00s)
+--- PASS: TestRevokeInvitation (0.00s)
+--- PASS: TestAcceptInvitation (0.01s)
+--- PASS: TestDeclineInvitation (0.00s)
+--- PASS: TestInvitationWriteDBErrors (0.01s)
+--- PASS: TestListRoomInvitations (0.00s)
+--- PASS: TestListIncomingInvitations (0.00s)
+--- PASS: TestListInvitationValidation (0.00s)
+PASS
+ok  	campusly.dev/messaging/internal/storage	1.089s
+--- PASS: TestRegistryOrderAndChecksums (0.00s)
+--- PASS: TestApplyFreshAndIdempotent (0.00s)
+--- PASS: TestApplyUpgradeFromVersion1 (0.00s)
+--- PASS: TestApplyUpgradeFromVersion2 (0.00s)
+--- PASS: TestApplyMigration3FailureRollsBack (0.00s)
+--- PASS: TestApplyChecksumMismatch (0.00s)
+--- PASS: TestApplyUnsupportedSchema (0.00s)
+--- PASS: TestCheckCompatibility (0.00s)
+PASS
+ok  	campusly.dev/messaging/migrations	1.024s
+test_empty_body_returns_invitation_and_quotes_id (tests.test_sdk.AcceptInvitationTest.test_empty_body_returns_invitation_and_quotes_id) ... ok
+test_create_edge_subjects_stay_in_body (tests.test_sdk.CreateInvitationTest.test_create_edge_subjects_stay_in_body) ... ok
+test_create_transmits_ttl_seconds_including_zero (tests.test_sdk.CreateInvitationTest.test_create_transmits_ttl_seconds_including_zero) ... ok
+test_create_without_ttl_and_returns_invitation (tests.test_sdk.CreateInvitationTest.test_create_without_ttl_and_returns_invitation) ... ok
+test_empty_body_204_and_quotes_id (tests.test_sdk.DeclineInvitationTest.test_empty_body_204_and_quotes_id) ... ok
+test_discover_admission_without_cursor_omits_cursor (tests.test_sdk.DiscoverTest.test_discover_admission_without_cursor_omits_cursor) ... ok
+test_discover_cursor_admission_and_url_encoding (tests.test_sdk.DiscoverTest.test_discover_cursor_admission_and_url_encoding) ... ok
+test_discover_defaults_and_returns_full_envelope (tests.test_sdk.DiscoverTest.test_discover_defaults_and_returns_full_envelope) ... ok
+test_http_error_decodes_into_messaging_error (tests.test_sdk.ErrorTest.test_http_error_decodes_into_messaging_error) ... ok
+test_malformed_error_body_falls_back_to_http_error (tests.test_sdk.ErrorTest.test_malformed_error_body_falls_back_to_http_error) ... ok
+test_network_urlerror_is_not_wrapped (tests.test_sdk.ErrorTest.test_network_urlerror_is_not_wrapped) ... ok
+test_new_invitation_error_codes (tests.test_sdk.ErrorTest.test_new_invitation_error_codes) ... ok
+test_leave_posts_to_leave_and_returns_none_on_204 (tests.test_sdk.LeaveTest.test_leave_posts_to_leave_and_returns_none_on_204) ... ok
+test_default_and_cursor_pages (tests.test_sdk.ListInvitationsTest.test_default_and_cursor_pages) ... ok
+test_default_and_cursor_pages_with_room_quoting (tests.test_sdk.ListRoomInvitationsTest.test_default_and_cursor_pages_with_room_quoting) ... ok
+test_provision_client_key_none_k1_and_empty (tests.test_sdk.ProvisionTest.test_provision_client_key_none_k1_and_empty) ... ok
+test_provision_f0_format_and_group_role (tests.test_sdk.ProvisionTest.test_provision_f0_format_and_group_role) ... ok
+test_remove_member_edge_subjects_stay_in_body (tests.test_sdk.RemoveMemberTest.test_remove_member_edge_subjects_stay_in_body) ... ok
+test_remove_member_exact_body_and_kind (tests.test_sdk.RemoveMemberTest.test_remove_member_exact_body_and_kind) ... ok
+test_empty_body_204_and_both_path_segments_quoted (tests.test_sdk.RevokeInvitationTest.test_empty_body_204_and_both_path_segments_quoted) ... ok
+test_headers_and_url_quoting (tests.test_sdk.SerializationTest.test_headers_and_url_quoting) ... ok
+test_set_member_role_exact_body (tests.test_sdk.SetMemberRoleTest.test_set_member_role_exact_body) ... ok
+----------------------------------------------------------------------
+Ran 22 tests in 0.684s
+OK
