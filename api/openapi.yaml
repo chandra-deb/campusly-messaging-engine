@@ -62,7 +62,9 @@ paths:
     parameters: [{ $ref: '#/components/parameters/ConversationID' }]
     post:
       operationId: joinOpenGroup
-      description: Requires join scope. Repeating an open-group join succeeds.
+      description: >-
+        Requires join scope. Repeating an open-group join succeeds. Joining an open group also closes any
+        pending invitation for the caller in that group (superseded if live, expired if overdue).
       responses:
         '204': { description: Membership exists. }
         default: { $ref: '#/components/responses/Error' }
@@ -135,7 +137,7 @@ paths:
       responses:
         '200':
           description: Pending invitation.
-          content: { application/json: { schema: { $ref: '#/components/schemas/Invitation' } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/PendingInvitation' } } }
         default: { $ref: '#/components/responses/Error' }
     get:
       operationId: listRoomInvitations
@@ -156,7 +158,7 @@ paths:
                 type: object
                 required: [invitations]
                 properties:
-                  invitations: {type: array, items: { $ref: '#/components/schemas/Invitation' }}
+                  invitations: {type: array, items: { $ref: '#/components/schemas/PendingInvitation' }}
                   next_cursor: {type: string, minLength: 1, maxLength: 256}
         default: { $ref: '#/components/responses/Error' }
   /v1/conversations/{id}/invitations/{invite_id}/revoke:
@@ -174,7 +176,7 @@ paths:
         members:write must use members/remove instead. Missing or wrong-room invitations, non-managers,
         missing or cross-app rooms and direct conversations return 404 unavailable.
       responses:
-        '204': { description: Invitation revoked, expired or already terminal. }
+        '204': { description: 'Invitation revoked, expired or already terminal.' }
         default: { $ref: '#/components/responses/Error' }
   /v1/conversations/{id}/messages:
     parameters: [{ $ref: '#/components/parameters/ConversationID' }]
@@ -233,7 +235,7 @@ paths:
                 type: object
                 required: [invitations]
                 properties:
-                  invitations: {type: array, items: { $ref: '#/components/schemas/Invitation' }}
+                  invitations: {type: array, items: { $ref: '#/components/schemas/PendingInvitation' }}
                   next_cursor: {type: string, minLength: 1, maxLength: 256}
         default: { $ref: '#/components/responses/Error' }
   /v1/invitations/{invite_id}/accept:
@@ -245,13 +247,15 @@ paths:
         request body must be empty; a non-empty body is 400 invalid_request. 200 atomically admits the
         invitee as role member (never downgrading an existing manager) and returns the accepted invitation
         with conversation_id and resolved_at. Replay is 200 only while the invitation is accepted and the
-        invitee remains a member; after leave or removal it returns terminal 404 unavailable and never
-        re-admits. Wrong invitee, missing, cross-app, direct, expired, revoked, declined and superseded
-        invitations return 404 unavailable.
+        invitee is currently in members; while absent after leave or removal it returns 404 unavailable and
+        never re-admits (if the invitee independently rejoins via an open join or a new invitation, replaying
+        the old accepted invitation sees current membership and returns 200 without modifying members). Wrong
+        invitee, missing, cross-app, direct, expired, revoked, declined and superseded invitations return
+        404 unavailable.
       responses:
         '200':
           description: Accepted invitation.
-          content: { application/json: { schema: { $ref: '#/components/schemas/Invitation' } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedInvitation' } } }
         default: { $ref: '#/components/responses/Error' }
   /v1/invitations/{invite_id}/decline:
     parameters: [{ $ref: '#/components/parameters/InvitationID' }]
@@ -260,9 +264,10 @@ paths:
       description: >-
         Requires join scope (any principal kind) and binds the invitee from the verified credential. The
         request body must be empty; a non-empty body is 400 invalid_request. 204 declines a live pending
-        invitation or is idempotent for an already declined one. 409 invite_accepted applies only while the
-        accepted invitee remains a member. Wrong invitee, missing, cross-app, direct, expired, revoked,
-        superseded and accepted-then-left or accepted-then-removed invitations return 404 unavailable.
+        invitation or is idempotent for an already declined one. 409 invite_accepted applies while the
+        invitation is accepted and the invitee is currently in members (including after an independent
+        rejoin). Wrong invitee, missing, cross-app, direct, expired, revoked, superseded and
+        accepted-while-absent invitations return 404 unavailable.
       responses:
         '204': { description: Invitation declined or already declined. }
         default: { $ref: '#/components/responses/Error' }
@@ -333,8 +338,9 @@ components:
           maximum: 604800
           default: 86400
           description: >-
-            Lifetime in seconds, default 86400 (24 hours). An explicit null, a non-integer JSON number, a
-            string, a value below 1 or above 604800 is 400 invalid_request.
+            Lifetime in seconds, default 86400 (24 hours). The HTTP parser requires an integer JSON token
+            without fractional or exponent syntax (for example 1.0 and 1e2 are rejected), and an explicit
+            null, string, value below 1 or value above 604800 is 400 invalid_request.
     Invitation:
       type: object
       additionalProperties: false
@@ -351,9 +357,31 @@ components:
           type: string
           format: date-time
           description: Present once resolved and omitted while pending.
+      allOf:
+        - if:
+            required: [status]
+            properties: { status: {const: pending} }
+          then:
+            not: { required: [resolved_at] }
+          else:
+            required: [resolved_at]
       description: >-
         Room and incoming list endpoints return only active pending invitations; accept returns accepted
         with resolved_at populated.
+    PendingInvitation:
+      allOf:
+        - { $ref: '#/components/schemas/Invitation' }
+        - type: object
+          properties:
+            status: { const: pending }
+          not: { required: [resolved_at] }
+    AcceptedInvitation:
+      allOf:
+        - { $ref: '#/components/schemas/Invitation' }
+        - type: object
+          required: [resolved_at]
+          properties:
+            status: { const: accepted }
     ConversationInput:
       type: object
       additionalProperties: false

@@ -1,5 +1,5 @@
 ALTER TABLE conversations
- ADD COLUMN created_at timestamptz NOT NULL DEFAULT now(),
+ ADD COLUMN created_at timestamptz NOT NULL DEFAULT now() CHECK (isfinite(created_at)),
  ADD COLUMN provision_creator text COLLATE "C",
  ADD COLUMN client_key text COLLATE "C",
  ADD COLUMN provision_hash text COLLATE "C",
@@ -42,6 +42,8 @@ CREATE TABLE invitations (
  PRIMARY KEY (app, id),
  FOREIGN KEY (app, conversation) REFERENCES conversations (app, id),
  CHECK (isfinite(created_at) AND isfinite(expires_at) AND expires_at > created_at),
+ CHECK (resolved_at IS NULL OR isfinite(resolved_at)),
+ CHECK (status <> 'accepted' OR expires_at > resolved_at),
  CHECK ((status = 'pending') = (resolved_at IS NULL))
 );
 

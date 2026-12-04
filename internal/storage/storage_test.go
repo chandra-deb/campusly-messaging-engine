@@ -999,28 +999,27 @@ func TestInvitationWriteDBErrors(t *testing.T) {
 	const inviter = "human:a"
 	boom := errors.New("database unavailable")
 	for _, tc := range []struct {
-		name        string
-		call        func(context.Context, Store) error
-		steps       []sqlStep
-		hiddenSteps []int
+		name  string
+		call  func(context.Context, Store) error
+		steps []sqlStep
 	}{
 		{"create", func(ctx context.Context, s Store) error {
 			_, err := s.CreateInvitation(ctx, "demo", roomID, managerActor, CreateInviteInput{Kind: "agent", Subject: "b"})
 			return err
 		}, []sqlStep{group, manager, absent, expireOverdueInvitationStep(),
-			invitationCreateStep(managerActor, invitationRow(inviteID, inviter, "pending")...)}, []int{1, 2}},
+			invitationCreateStep(managerActor, invitationRow(inviteID, inviter, "pending")...)}},
 		{"revoke", func(ctx context.Context, s Store) error {
 			return s.RevokeInvitation(ctx, "demo", roomID, inviteID, managerActor)
-		}, []sqlStep{group, manager, revokeRead("pending", false, testNow), revokeWrite("revoked")}, []int{1, 2}},
+		}, []sqlStep{group, manager, revokeRead("pending", false, testNow), revokeWrite("revoked")}},
 		{"accept", func(ctx context.Context, s Store) error {
 			_, err := s.AcceptInvitation(ctx, "demo", inviteID, inviteeActor)
 			return err
 		}, []sqlStep{preReadInvite(roomID), group, absent,
 			acceptRead(append(invitationRow(inviteID, inviter, "pending"), nil, true, testNow)...),
-			acceptMemberInsert(), acceptWrite(append(invitationRow(inviteID, inviter, "accepted"), testNow)...)}, []int{2}},
+			acceptMemberInsert(), acceptWrite(append(invitationRow(inviteID, inviter, "accepted"), testNow)...)}},
 		{"decline", func(ctx context.Context, s Store) error {
 			return s.DeclineInvitation(ctx, "demo", inviteID, inviteeActor)
-		}, []sqlStep{preReadInvite(roomID), group, absent, declineRead("pending", true, testNow), declineWrite(1)}, []int{2}},
+		}, []sqlStep{preReadInvite(roomID), group, absent, declineRead("pending", true, testNow), declineWrite(1)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			steps := append([]sqlStep{{op: "begin", isolation: sql.LevelReadCommitted}}, tc.steps...)
@@ -1032,14 +1031,8 @@ func TestInvitationWriteDBErrors(t *testing.T) {
 					if step.op != "begin" && step.op != "commit" {
 						script = append(script, sqlStep{op: "rollback"})
 					}
-					want := boom
-					for _, hiddenStep := range tc.hiddenSteps {
-						if hiddenStep == i {
-							want = ErrHidden
-						}
-					}
-					if err := tc.call(t.Context(), scriptedStore(t, script...)); !errors.Is(err, want) {
-						t.Fatalf("error = %v, want %v", err, want)
+					if err := tc.call(t.Context(), scriptedStore(t, script...)); !errors.Is(err, boom) {
+						t.Fatalf("error = %v, want %v", err, boom)
 					}
 				})
 			}

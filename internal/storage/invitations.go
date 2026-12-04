@@ -76,7 +76,10 @@ const invitationColumns = "id, conversation, inviter, invitee, status, created_a
 // invitation state are read in later statements, after any lock wait.
 func lockInvitationGroup(ctx context.Context, tx *sql.Tx, app, conversationID string) error {
 	kind, err := lockConversationKind(ctx, tx, app, conversationID)
-	if err != nil || kind != "group" {
+	if err != nil {
+		return err
+	}
+	if kind != "group" {
 		return ErrHidden
 	}
 	return nil
@@ -90,7 +93,10 @@ func authorizeInvitationManager(ctx context.Context, tx *sql.Tx, app, conversati
 		return nil
 	}
 	role, err := memberRole(ctx, tx, app, conversationID, actor.ID())
-	if err != nil || role != "manager" {
+	if err != nil {
+		return hidden(err)
+	}
+	if role != "manager" {
 		return ErrHidden
 	}
 	return nil
@@ -180,9 +186,17 @@ func (s Store) RevokeInvitation(ctx context.Context, app, conversationID, invite
 		if overdue {
 			query = "UPDATE invitations SET status='expired', resolved_at=$4"
 		}
-		if _, err := tx.ExecContext(ctx, query+" WHERE app=$1 AND conversation=$2 AND id=$3 AND status='pending'",
-			app, conversationID, inviteID, now); err != nil {
+		res, err := tx.ExecContext(ctx, query+" WHERE app=$1 AND conversation=$2 AND id=$3 AND status='pending'",
+			app, conversationID, inviteID, now)
+		if err != nil {
 			return err
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected != 1 {
+			return ErrHidden
 		}
 		return tx.Commit()
 	default:
@@ -408,5 +422,8 @@ func readInvitationPage(rows *sql.Rows, limit int, roomList bool) (InvitationPag
 	if roomList && !sawRow {
 		return InvitationPage{}, ErrHidden
 	}
-	return page, rows.Close()
+	if err := rows.Close(); err != nil {
+		return InvitationPage{}, err
+	}
+	return page, nil
 }

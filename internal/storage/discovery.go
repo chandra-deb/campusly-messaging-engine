@@ -19,7 +19,7 @@ const (
 
 var (
 	uuidPattern   = regexp.MustCompile("^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$")
-	cursorInteger = regexp.MustCompile("^(0|-?[1-9][0-9]*)$")
+	cursorInteger = regexp.MustCompile("^(0|[1-9][0-9]*)$")
 )
 
 type PublicConversation struct {
