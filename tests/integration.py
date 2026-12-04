@@ -136,12 +136,12 @@ class MessagingTests(unittest.TestCase):
     def disposable_api(self, database="messaging", app="demo"):
         name = f"{os.environ['COMPOSE_PROJECT_NAME']}-api-{uuid.uuid4().hex[:12]}"
         env = {**os.environ, "DATABASE_URL": scratch_database_url(database), "APP_ID": app}
-        subprocess.run(
-            COMPOSE + ["run", "-d", "--rm", "--no-deps", "--name", name,
-                       "-e", "DATABASE_URL", "-e", "APP_ID", "-p", "127.0.0.1::8090", "api"],
-            env=env, check=True, capture_output=True, text=True, timeout=30,
-        )
         try:
+            subprocess.run(
+                COMPOSE + ["run", "-d", "--rm", "--no-deps", "--name", name,
+                           "-e", "DATABASE_URL", "-e", "APP_ID", "-p", "127.0.0.1::8090", "api"],
+                env=env, check=True, capture_output=True, text=True, timeout=30,
+            )
             mapping = subprocess.check_output(
                 ["docker", "port", name, "8090/tcp"], text=True, timeout=10,
             ).strip()
@@ -149,7 +149,7 @@ class MessagingTests(unittest.TestCase):
             ready(base)
             yield base
         finally:
-            subprocess.run(["docker", "stop", name], check=True, capture_output=True, timeout=15)
+            subprocess.run(["docker", "rm", "-f", name], check=False, capture_output=True, timeout=15)
 
     @staticmethod
     def app_client(base, app, kind, subject, scopes):
@@ -1256,8 +1256,16 @@ class ProvisioningAndDiscovery(PostgresMessagingTests):
                         self.assertEqual((item["kind"], item["visibility"]), ("group", "public"))
                         self.assertIn(item["id"], rooms[item["admission"]])
 
-            cursor = discoverer.discover(limit=1, admission="open")["next_cursor"]
-            self.assertEqual(len(discoverer.discover(limit=1, cursor=cursor, admission="open")["conversations"]), 1)
+            first_open = discoverer.discover(limit=1, admission="open")
+            cursor = first_open["next_cursor"]
+            second_open = discoverer.discover(limit=1, cursor=cursor, admission="open")
+            self.assertEqual(set(second_open), {"conversations"})
+            self.assertEqual(len(second_open["conversations"]), 1)
+            self.assertNotEqual(first_open["conversations"][0]["id"], second_open["conversations"][0]["id"])
+            self.assertCountEqual(
+                [first_open["conversations"][0]["id"], second_open["conversations"][0]["id"]],
+                rooms["open"],
+            )
             for admission in (None, "managed"):
                 self.denied(400, discoverer.discover, cursor=cursor, admission=admission, code="invalid_request")
             self.denied(403, unscoped.discover, code="scope_denied")
@@ -1567,12 +1575,31 @@ class Invitations(PostgresMessagingTests):
             with self.subTest(terminal=terminal):
                 self.assertIsNone(self.bob.join(room))
                 self.assert_invite_state(invite["id"], terminal)
+                self.assertIsNone(self.alice.revoke_invitation(room, invite["id"]))
+                self.assert_invite_state(invite["id"], terminal)
                 self.assertIsNone(self.service.remove_member(room, **self.bob_ref))
                 self.denied(404, self.bob.accept_invitation, invite["id"], code="unavailable")
                 self.assertNotIn(self.bob_id, self.roles(room))
                 fresh = self.invite(room)
                 self.assertNotEqual(fresh["id"], invite["id"])
                 self.assert_invite_state(fresh["id"], "pending")
+        # Verify cursor pagination across incoming invitations and room invitations.
+        p1 = self.bob.list_invitations(limit=1)
+        self.assertEqual(len(p1["invitations"]), 1)
+        self.assertIn("next_cursor", p1)
+        p2 = self.bob.list_invitations(limit=1, cursor=p1["next_cursor"])
+        self.assertEqual(set(p2), {"invitations"})
+        self.assertEqual(len(p2["invitations"]), 1)
+        self.assertNotEqual(p1["invitations"][0]["id"], p2["invitations"][0]["id"])
+        carol_invite = self.invite(live_room, target=dict(kind="human", sub="carol-page"))
+        rp1 = self.alice.list_room_invitations(live_room, limit=1)
+        self.assertEqual(len(rp1["invitations"]), 1)
+        self.assertIn("next_cursor", rp1)
+        rp2 = self.alice.list_room_invitations(live_room, limit=1, cursor=rp1["next_cursor"])
+        self.assertEqual(set(rp2), {"invitations"})
+        self.assertEqual(len(rp2["invitations"]), 1)
+        self.assertNotEqual(rp1["invitations"][0]["id"], rp2["invitations"][0]["id"])
+        self.assertIn(carol_invite["id"], {rp1["invitations"][0]["id"], rp2["invitations"][0]["id"]})
 
     def test_invitation_expiry_and_lazy_resolution(self):
         revoke_room, recreate_room = (self.group() for _ in range(2))
@@ -1715,7 +1742,7 @@ class Invitations(PostgresMessagingTests):
 
     def test_accept_waits_past_expiry_and_strict_microsecond_boundary(self):
         room = self.group()
-        pending = self.invite(room, ttl_seconds=1)
+        pending = self.invite(room, ttl_seconds=4)
         invite_id = pending["id"]
         gate = self.transaction_gate(
             f"PERFORM id FROM conversations WHERE app='demo' AND id='{room}' FOR UPDATE",
@@ -1738,11 +1765,38 @@ class Invitations(PostgresMessagingTests):
             self.assertEqual(accept.result(timeout=5), self.unavailable)
         self.assertNotIn(self.bob_id, self.roles(room))
         self.assert_invite_state(invite_id, "pending")
-        self.assertEqual(sql(f"""
-            SELECT delta, expires_at > expires_at + delta * interval '1 microsecond' AS live
-            FROM invitations CROSS JOIN (VALUES (-1), (0), (1)) AS offsets(delta)
-            WHERE app='demo' AND id='{invite_id}' ORDER BY delta;
-        """).splitlines(), ["-1|t", "0|f", "1|f"])
+        # Exercise the real PostgreSQL CHECK (status <> 'accepted' OR expires_at > resolved_at)
+        # constraint at -1us (accepted), 0us (exact equality -> 23514), and +1us (23514).
+        probe = sql(f"""
+            BEGIN;
+            CREATE TEMP TABLE _boundary_probe(delta int, outcome text) ON COMMIT DROP;
+            DO $$
+            DECLARE
+                d int;
+                res text;
+            BEGIN
+                FOREACH d IN ARRAY ARRAY[-1, 0, 1] LOOP
+                    BEGIN
+                        UPDATE invitations
+                        SET status = 'accepted',
+                            resolved_at = expires_at + d * interval '1 microsecond'
+                        WHERE app = 'demo' AND id = '{invite_id}';
+                        res := 'accepted';
+                        RAISE EXCEPTION 'rollback_subtx';
+                    EXCEPTION
+                        WHEN check_violation THEN
+                            res := 'rejected_23514';
+                        WHEN raise_exception THEN
+                            NULL;
+                    END;
+                    INSERT INTO _boundary_probe VALUES (d, res);
+                END LOOP;
+            END $$;
+            SELECT delta, outcome FROM _boundary_probe ORDER BY delta;
+            ROLLBACK;
+        """).splitlines()
+        self.assertEqual(probe, ["-1|accepted", "0|rejected_23514", "1|rejected_23514"])
+        self.assert_invite_state(invite_id, "pending")
 
 
 def tearDownModule():
