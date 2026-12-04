@@ -346,13 +346,13 @@ func read(w http.ResponseWriter, r *http.Request, v any) error {
 
 // requireEmptyBody rejects any non-empty request body (including "{}", whitespace,
 // or a JSON object) with storage.ErrInvalid, which the caller maps to 400.
+// Using MaxBytesReader with limit 0 also marks oversized bodies so net/http closes
+// the connection without draining arbitrary payload bytes.
 func requireEmptyBody(w http.ResponseWriter, r *http.Request) error {
 	if r.Body == nil {
 		return nil
 	}
-	var buf [1]byte
-	n, err := http.MaxBytesReader(w, r.Body, 1).Read(buf[:])
-	if n > 0 || (err != nil && !errors.Is(err, io.EOF)) {
+	if _, err := io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, 0)); err != nil {
 		return storage.ErrInvalid
 	}
 	return nil
