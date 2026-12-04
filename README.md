@@ -14,7 +14,7 @@ make smoke
 make down
 ```
 
-The API binds to 127.0.0.1:18094 on the host. Set MESSAGING_PORT to choose a different local port. PostgreSQL has no published host port. The startup creates a development signing key and random DB passwords in ignored .local/, builds the static server and starts the database, migration job and API. Keep .local/dev.env with the development volume across restarts. The API container mounts only the public key file. Smoke creates a fresh synthetic group, sends one message as an agent, and reads it as a human. Down preserves the development volume.
+The API binds to 127.0.0.1:18094 on the host. Set MESSAGING_PORT to choose a different local port. PostgreSQL has no published host port. The startup creates a development signing key and random DB passwords in ignored .local/, builds the static server and starts the database, migration job and API. Keep .local/dev.env with the development volume across restarts. On `main`, `make up` uses the Compose project `campusly-messaging-dev`; on any other Git branch or checked-out tag, `Makefile` automatically derives a branch-scoped project name (`campusly-messaging-<ref>`, check with `make project` or override via `COMPOSE_PROJECT_NAME`) so switching branches isolates each branch's PostgreSQL volume and schema version. Run `make down` before switching branches on the same host port. The API container mounts only the public key file. Smoke creates a fresh synthetic group, sends one message as an agent, and reads it as a human. Down preserves the development volume.
 
 ## Reproduce the focused checks
 
