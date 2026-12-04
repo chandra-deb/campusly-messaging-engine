@@ -24,13 +24,20 @@ import (
 )
 
 type Store interface {
-	Create(ctx context.Context, app string, c storage.Conversation) (string, error)
+	Create(ctx context.Context, app, creator string, c storage.Conversation) (string, error)
 	Join(ctx context.Context, app, id, who string) error
 	Leave(ctx context.Context, app, id, who string) error
 	RemoveMember(ctx context.Context, app, id string, target identity.Principal) error
 	SetMemberRole(ctx context.Context, app, id string, target identity.Principal, role string) error
 	Send(ctx context.Context, app, id, who string, input storage.Send) (storage.Message, error)
 	History(ctx context.Context, app, id, who string, after int64, limit int) ([]storage.Message, error)
+	Discover(ctx context.Context, app, admission, cursor string, limit int) (storage.DiscoveryPage, error)
+	CreateInvitation(ctx context.Context, app, conversationID string, actor identity.Principal, input storage.CreateInviteInput) (storage.Invitation, error)
+	ListRoomInvitations(ctx context.Context, app, conversationID string, actor identity.Principal, cursor string, limit int) (storage.InvitationPage, error)
+	RevokeInvitation(ctx context.Context, app, conversationID, inviteID string, actor identity.Principal) error
+	ListIncomingInvitations(ctx context.Context, app string, actor identity.Principal, cursor string, limit int) (storage.InvitationPage, error)
+	AcceptInvitation(ctx context.Context, app, inviteID string, actor identity.Principal) (storage.Invitation, error)
+	DeclineInvitation(ctx context.Context, app, inviteID string, actor identity.Principal) error
 }
 
 var _ Store = storage.Store{}
@@ -48,8 +55,9 @@ type API struct {
 type operation func(http.ResponseWriter, *http.Request, *identity.Claims) (int, error)
 
 var (
-	uuid        = regexp.MustCompile("^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$")
-	errStoreNil = errors.New("nil store")
+	uuid          = regexp.MustCompile("^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$")
+	strictInteger = regexp.MustCompile("^-?(0|[1-9][0-9]*)$")
+	errStoreNil   = errors.New("nil store")
 )
 
 func errorCategory(err error) string {
@@ -149,6 +157,13 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/conversations/{id}/members/role", a.authorize("set_member_role", "members:write", true, a.setMemberRole))
 	mux.HandleFunc("POST /v1/conversations/{id}/messages", a.authorize("send", "send", false, a.send))
 	mux.HandleFunc("GET /v1/conversations/{id}/messages", a.authorize("history", "history", false, a.history))
+	mux.HandleFunc("GET /v1/discover/conversations", a.authorize("discover", "discover", false, a.discover))
+	mux.HandleFunc("POST /v1/conversations/{id}/invitations", a.authorize("create_invitation", "invites:write", false, a.createInvitation))
+	mux.HandleFunc("GET /v1/conversations/{id}/invitations", a.authorize("list_room_invitations", "invites:read", false, a.listRoomInvitations))
+	mux.HandleFunc("POST /v1/conversations/{id}/invitations/{invite_id}/revoke", a.authorize("revoke_invitation", "invites:write", false, a.revokeInvitation))
+	mux.HandleFunc("GET /v1/invitations", a.authorize("list_invitations", "invites:read", false, a.listInvitations))
+	mux.HandleFunc("POST /v1/invitations/{invite_id}/accept", a.authorize("accept_invitation", "join", false, a.acceptInvitation))
+	mux.HandleFunc("POST /v1/invitations/{invite_id}/decline", a.authorize("decline_invitation", "join", false, a.declineInvitation))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.RequestURI == "*" {
@@ -240,16 +255,18 @@ func (a *API) authorize(opName, scope string, serviceOnly bool, op operation) ht
 			)
 			return
 		}
-		if id := r.PathValue("id"); id != "" && !uuid.MatchString(id) {
-			a.clientErrors.Add(1)
-			problem(w, http.StatusBadRequest, "invalid_request")
-			slog.Info("request completed",
-				"operation", opName,
-				"status", http.StatusBadRequest,
-				"outcome", "invalid_request",
-				"duration_ms", time.Since(start).Milliseconds(),
-			)
-			return
+		for _, name := range []string{"id", "invite_id"} {
+			if value := r.PathValue(name); value != "" && !uuid.MatchString(value) {
+				a.clientErrors.Add(1)
+				problem(w, http.StatusBadRequest, "invalid_request")
+				slog.Info("request completed",
+					"operation", opName,
+					"status", http.StatusBadRequest,
+					"outcome", "invalid_request",
+					"duration_ms", time.Since(start).Milliseconds(),
+				)
+				return
+			}
 		}
 
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -288,6 +305,33 @@ func (a *API) authorize(opName, scope string, serviceOnly bool, op operation) ht
 				"operation", opName,
 				"status", http.StatusConflict,
 				"outcome", "last_manager",
+				"duration_ms", time.Since(start).Milliseconds(),
+			)
+		case errors.Is(err, storage.ErrAlreadyMember):
+			a.clientErrors.Add(1)
+			problem(w, http.StatusConflict, "already_member")
+			slog.Info("request completed",
+				"operation", opName,
+				"status", http.StatusConflict,
+				"outcome", "already_member",
+				"duration_ms", time.Since(start).Milliseconds(),
+			)
+		case errors.Is(err, storage.ErrInvitePending):
+			a.clientErrors.Add(1)
+			problem(w, http.StatusConflict, "invite_pending")
+			slog.Info("request completed",
+				"operation", opName,
+				"status", http.StatusConflict,
+				"outcome", "invite_pending",
+				"duration_ms", time.Since(start).Milliseconds(),
+			)
+		case errors.Is(err, storage.ErrInviteAccepted):
+			a.clientErrors.Add(1)
+			problem(w, http.StatusConflict, "invite_accepted")
+			slog.Info("request completed",
+				"operation", opName,
+				"status", http.StatusConflict,
+				"outcome", "invite_accepted",
 				"duration_ms", time.Since(start).Milliseconds(),
 			)
 		case errors.Is(err, storage.ErrHidden):
@@ -354,6 +398,7 @@ func read(w http.ResponseWriter, r *http.Request, v any) error {
 // top-level JSON value with no trailing tokens.
 func validateStrictJSON(raw []byte, target reflect.Type) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
 	if err := validateStrictValue(dec, target); err != nil {
 		return err
 	}
@@ -430,6 +475,21 @@ func validateStrictValue(dec *json.Decoder, t reflect.Type) error {
 			return storage.ErrInvalid
 		}
 		return nil
+	case reflect.Pointer:
+		return validateStrictValue(dec, t.Elem())
+	case reflect.Int, reflect.Int64:
+		tok, err := dec.Token()
+		if err != nil {
+			return storage.ErrInvalid
+		}
+		num, ok := tok.(json.Number)
+		if !ok || !strictInteger.MatchString(num.String()) {
+			return storage.ErrInvalid
+		}
+		if _, err := strconv.ParseInt(num.String(), 10, t.Bits()); err != nil {
+			return storage.ErrInvalid
+		}
+		return nil
 	default:
 		return storage.ErrInvalid
 	}
@@ -463,7 +523,7 @@ func (a *API) create(w http.ResponseWriter, r *http.Request, c *identity.Claims)
 	if a.Store == nil {
 		return 0, errStoreNil
 	}
-	id, err := a.Store.Create(r.Context(), c.App, req)
+	id, err := a.Store.Create(r.Context(), c.App, c.Principal().ID(), req)
 	if err != nil {
 		return 0, err
 	}
@@ -594,4 +654,163 @@ func (a *API) history(w http.ResponseWriter, r *http.Request, c *identity.Claims
 	}
 	write(w, http.StatusOK, map[string]any{"messages": msgs})
 	return http.StatusOK, nil
+}
+
+// parseListQuery enforces the shared list pagination contract: limit defaults
+// to 50 and stays within 1..100, cursor is optional and 1..256 bytes otherwise,
+// and duplicate or unknown parameters are rejected. Discovery additionally
+// accepts an optional exact admission of "open" or "managed".
+func parseListQuery(rawQuery string, allowAdmission bool) (admission, cursor string, limit int, err error) {
+	q, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return "", "", 0, storage.ErrInvalid
+	}
+	limit = 50
+	for key, vals := range q {
+		if len(vals) != 1 {
+			return "", "", 0, storage.ErrInvalid
+		}
+		switch key {
+		case "limit":
+			limit, err = strconv.Atoi(vals[0])
+			if err != nil || limit < 1 || limit > 100 {
+				return "", "", 0, storage.ErrInvalid
+			}
+		case "cursor":
+			cursor = vals[0]
+			if len(cursor) < 1 || len(cursor) > 256 {
+				return "", "", 0, storage.ErrInvalid
+			}
+		case "admission":
+			if !allowAdmission {
+				return "", "", 0, storage.ErrInvalid
+			}
+			admission = vals[0]
+			if admission != "open" && admission != "managed" {
+				return "", "", 0, storage.ErrInvalid
+			}
+		default:
+			return "", "", 0, storage.ErrInvalid
+		}
+	}
+	return admission, cursor, limit, nil
+}
+
+func (a *API) discover(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	admission, cursor, limit, err := parseListQuery(r.URL.RawQuery, true)
+	if err != nil {
+		return 0, err
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
+	page, err := a.Store.Discover(r.Context(), c.App, admission, cursor, limit)
+	if err != nil {
+		return 0, err
+	}
+	if page.Conversations == nil {
+		page.Conversations = []storage.PublicConversation{}
+	}
+	write(w, http.StatusOK, page)
+	return http.StatusOK, nil
+}
+
+func (a *API) createInvitation(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	var req storage.CreateInviteInput
+	if err := read(w, r, &req); err != nil {
+		return 0, err
+	}
+	if _, _, err := req.Validate(); err != nil {
+		return 0, err
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
+	inv, err := a.Store.CreateInvitation(r.Context(), c.App, r.PathValue("id"), c.Principal(), req)
+	if err != nil {
+		return 0, err
+	}
+	write(w, http.StatusOK, inv)
+	return http.StatusOK, nil
+}
+
+func (a *API) listRoomInvitations(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	_, cursor, limit, err := parseListQuery(r.URL.RawQuery, false)
+	if err != nil {
+		return 0, err
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
+	page, err := a.Store.ListRoomInvitations(r.Context(), c.App, r.PathValue("id"), c.Principal(), cursor, limit)
+	if err != nil {
+		return 0, err
+	}
+	if page.Invitations == nil {
+		page.Invitations = []storage.Invitation{}
+	}
+	write(w, http.StatusOK, page)
+	return http.StatusOK, nil
+}
+
+func (a *API) revokeInvitation(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	if err := requireEmptyBody(w, r); err != nil {
+		return 0, err
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
+	if err := a.Store.RevokeInvitation(r.Context(), c.App, r.PathValue("id"), r.PathValue("invite_id"), c.Principal()); err != nil {
+		return 0, err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return http.StatusNoContent, nil
+}
+
+func (a *API) listInvitations(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	_, cursor, limit, err := parseListQuery(r.URL.RawQuery, false)
+	if err != nil {
+		return 0, err
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
+	page, err := a.Store.ListIncomingInvitations(r.Context(), c.App, c.Principal(), cursor, limit)
+	if err != nil {
+		return 0, err
+	}
+	if page.Invitations == nil {
+		page.Invitations = []storage.Invitation{}
+	}
+	write(w, http.StatusOK, page)
+	return http.StatusOK, nil
+}
+
+func (a *API) acceptInvitation(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	if err := requireEmptyBody(w, r); err != nil {
+		return 0, err
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
+	inv, err := a.Store.AcceptInvitation(r.Context(), c.App, r.PathValue("invite_id"), c.Principal())
+	if err != nil {
+		return 0, err
+	}
+	write(w, http.StatusOK, inv)
+	return http.StatusOK, nil
+}
+
+func (a *API) declineInvitation(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	if err := requireEmptyBody(w, r); err != nil {
+		return 0, err
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
+	if err := a.Store.DeclineInvitation(r.Context(), c.App, r.PathValue("invite_id"), c.Principal()); err != nil {
+		return 0, err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return http.StatusNoContent, nil
 }

@@ -15,6 +15,7 @@ import (
 	"net/http/httptrace"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -25,21 +26,31 @@ import (
 	"github.com/lib/pq"
 )
 
-const testRoomID = "11111111-2222-3333-4444-555555555555"
+const (
+	testRoomID   = "11111111-2222-3333-4444-555555555555"
+	testInviteID = "99999999-8888-7777-6666-555555555555"
+)
 
 type fakeStore struct {
-	createFn        func(ctx context.Context, app string, c storage.Conversation) (string, error)
-	joinFn          func(ctx context.Context, app, id, who string) error
-	leaveFn         func(ctx context.Context, app, id, who string) error
-	removeMemberFn  func(ctx context.Context, app, id string, target identity.Principal) error
-	setMemberRoleFn func(ctx context.Context, app, id string, target identity.Principal, role string) error
-	sendFn          func(ctx context.Context, app, id, who string, input storage.Send) (storage.Message, error)
-	historyFn       func(ctx context.Context, app, id, who string, after int64, limit int) ([]storage.Message, error)
+	createFn                  func(ctx context.Context, app, creator string, c storage.Conversation) (string, error)
+	joinFn                    func(ctx context.Context, app, id, who string) error
+	leaveFn                   func(ctx context.Context, app, id, who string) error
+	removeMemberFn            func(ctx context.Context, app, id string, target identity.Principal) error
+	setMemberRoleFn           func(ctx context.Context, app, id string, target identity.Principal, role string) error
+	sendFn                    func(ctx context.Context, app, id, who string, input storage.Send) (storage.Message, error)
+	historyFn                 func(ctx context.Context, app, id, who string, after int64, limit int) ([]storage.Message, error)
+	discoverFn                func(ctx context.Context, app, admission, cursor string, limit int) (storage.DiscoveryPage, error)
+	createInvitationFn        func(ctx context.Context, app, conversationID string, actor identity.Principal, input storage.CreateInviteInput) (storage.Invitation, error)
+	listRoomInvitationsFn     func(ctx context.Context, app, conversationID string, actor identity.Principal, cursor string, limit int) (storage.InvitationPage, error)
+	revokeInvitationFn        func(ctx context.Context, app, conversationID, inviteID string, actor identity.Principal) error
+	listIncomingInvitationsFn func(ctx context.Context, app string, actor identity.Principal, cursor string, limit int) (storage.InvitationPage, error)
+	acceptInvitationFn        func(ctx context.Context, app, inviteID string, actor identity.Principal) (storage.Invitation, error)
+	declineInvitationFn       func(ctx context.Context, app, inviteID string, actor identity.Principal) error
 }
 
-func (f *fakeStore) Create(ctx context.Context, app string, c storage.Conversation) (string, error) {
+func (f *fakeStore) Create(ctx context.Context, app, creator string, c storage.Conversation) (string, error) {
 	if f.createFn != nil {
-		return f.createFn(ctx, app, c)
+		return f.createFn(ctx, app, creator, c)
 	}
 	return testRoomID, nil
 }
@@ -84,6 +95,61 @@ func (f *fakeStore) History(ctx context.Context, app, id, who string, after int6
 		return f.historyFn(ctx, app, id, who, after, limit)
 	}
 	return []storage.Message{}, nil
+}
+
+func (f *fakeStore) Discover(ctx context.Context, app, admission, cursor string, limit int) (storage.DiscoveryPage, error) {
+	if f.discoverFn != nil {
+		return f.discoverFn(ctx, app, admission, cursor, limit)
+	}
+	return storage.DiscoveryPage{Conversations: []storage.PublicConversation{}}, nil
+}
+
+func (f *fakeStore) CreateInvitation(ctx context.Context, app, conversationID string, actor identity.Principal, input storage.CreateInviteInput) (storage.Invitation, error) {
+	if f.createInvitationFn != nil {
+		return f.createInvitationFn(ctx, app, conversationID, actor, input)
+	}
+	return storage.Invitation{
+		ID: testInviteID, ConversationID: testRoomID, Inviter: "service:test", Invitee: "human:test", Status: "pending",
+		CreatedAt: "2026-12-04T00:00:00.000000Z", ExpiresAt: "2026-12-05T00:00:00.000000Z",
+	}, nil
+}
+
+func (f *fakeStore) ListRoomInvitations(ctx context.Context, app, conversationID string, actor identity.Principal, cursor string, limit int) (storage.InvitationPage, error) {
+	if f.listRoomInvitationsFn != nil {
+		return f.listRoomInvitationsFn(ctx, app, conversationID, actor, cursor, limit)
+	}
+	return storage.InvitationPage{Invitations: []storage.Invitation{}}, nil
+}
+
+func (f *fakeStore) RevokeInvitation(ctx context.Context, app, conversationID, inviteID string, actor identity.Principal) error {
+	if f.revokeInvitationFn != nil {
+		return f.revokeInvitationFn(ctx, app, conversationID, inviteID, actor)
+	}
+	return nil
+}
+
+func (f *fakeStore) ListIncomingInvitations(ctx context.Context, app string, actor identity.Principal, cursor string, limit int) (storage.InvitationPage, error) {
+	if f.listIncomingInvitationsFn != nil {
+		return f.listIncomingInvitationsFn(ctx, app, actor, cursor, limit)
+	}
+	return storage.InvitationPage{Invitations: []storage.Invitation{}}, nil
+}
+
+func (f *fakeStore) AcceptInvitation(ctx context.Context, app, inviteID string, actor identity.Principal) (storage.Invitation, error) {
+	if f.acceptInvitationFn != nil {
+		return f.acceptInvitationFn(ctx, app, inviteID, actor)
+	}
+	return storage.Invitation{
+		ID: testInviteID, ConversationID: testRoomID, Inviter: "service:test", Invitee: "human:test", Status: "accepted",
+		CreatedAt: "2026-12-04T00:00:00.000000Z", ExpiresAt: "2026-12-05T00:00:00.000000Z", ResolvedAt: "2026-12-04T00:00:01.000000Z",
+	}, nil
+}
+
+func (f *fakeStore) DeclineInvitation(ctx context.Context, app, inviteID string, actor identity.Principal) error {
+	if f.declineInvitationFn != nil {
+		return f.declineInvitationFn(ctx, app, inviteID, actor)
+	}
+	return nil
 }
 
 type testAuth struct {
@@ -1268,7 +1334,7 @@ func TestStrictJSONKeysContentTypeAndRolePresence(t *testing.T) {
 	called := false
 	api := &API{
 		Store: &fakeStore{
-			createFn: func(_ context.Context, _ string, _ storage.Conversation) (string, error) {
+			createFn: func(_ context.Context, _, _ string, _ storage.Conversation) (string, error) {
 				called = true
 				return testRoomID, nil
 			},
@@ -1406,5 +1472,1020 @@ func TestLeaveHTTP11FramingAndKeepAliveReuse(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(body), "invalid_request") {
 		t.Fatalf("large body leave: status=%d body=%s, want 400 invalid_request", resp.StatusCode, string(body))
+	}
+}
+
+func serve(t *testing.T, h http.Handler, method, path, token, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	var r *http.Request
+	if body == "" {
+		r = httptest.NewRequest(method, path, nil)
+	} else {
+		r = httptest.NewRequest(method, path, strings.NewReader(body))
+	}
+	if token != "" {
+		r.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	return rec
+}
+
+func expectAPIError(t *testing.T, rec *httptest.ResponseRecorder, status int, code string) {
+	t.Helper()
+	if rec.Code != status {
+		t.Fatalf("status = %d, want %d (body=%s)", rec.Code, status, rec.Body.String())
+	}
+	if got := decodeError(t, rec); got != code {
+		t.Fatalf("error = %q, want %q", got, code)
+	}
+}
+
+func decodeObject(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var obj map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &obj); err != nil {
+		t.Fatalf("decode JSON %q: %v", rec.Body.String(), err)
+	}
+	return obj
+}
+
+const groupBody = `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"alice"}]}`
+
+func TestProvisionClientKeyAndCreator(t *testing.T) {
+	auth := newTestAuth(t)
+	svcTok := auth.token(t, "service", "svc-admin", "provision")
+
+	var calls int
+	var gotApp, gotCreator string
+	var gotConversation storage.Conversation
+	api := &API{
+		Store: &fakeStore{
+			createFn: func(_ context.Context, app, creator string, c storage.Conversation) (string, error) {
+				calls++
+				gotApp, gotCreator, gotConversation = app, creator, c
+				return testRoomID, nil
+			},
+		},
+		Auth: auth.verifier,
+	}
+	h := api.Handler()
+
+	valid := []struct {
+		name    string
+		body    string
+		wantKey *string
+	}{
+		{
+			name: "omitted",
+			body: groupBody,
+		},
+		{
+			name:    "valid_key",
+			body:    `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"alice"}],"client_key":"k-1_2.3"}`,
+			wantKey: func() *string { v := "k-1_2.3"; return &v }(),
+		},
+	}
+	for _, tc := range valid {
+		t.Run("valid/"+tc.name, func(t *testing.T) {
+			calls = 0
+			rec := serve(t, h, http.MethodPost, "/v1/conversations", svcTok, tc.body)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+			}
+			payload := decodeObject(t, rec)
+			if payload["id"] != testRoomID {
+				t.Fatalf("id = %v, want %s", payload["id"], testRoomID)
+			}
+			if calls != 1 {
+				t.Fatalf("Store.Create calls = %d, want 1", calls)
+			}
+			if gotApp != "test-app" {
+				t.Fatalf("app = %q, want test-app", gotApp)
+			}
+			if gotCreator != "service:svc-admin" {
+				t.Fatalf("creator = %q, want service:svc-admin", gotCreator)
+			}
+			if tc.wantKey == nil {
+				if gotConversation.ClientKey != nil {
+					t.Fatalf("client_key = %q, want nil", *gotConversation.ClientKey)
+				}
+			} else if gotConversation.ClientKey == nil || *gotConversation.ClientKey != *tc.wantKey {
+				t.Fatalf("client_key = %v, want %q", gotConversation.ClientKey, *tc.wantKey)
+			}
+		})
+	}
+
+	invalid := []struct {
+		name string
+		body string
+	}{
+		{"empty_client_key", `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"alice"}],"client_key":""}`},
+		{"null_client_key", `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"alice"}],"client_key":null}`},
+		{"numeric_client_key", `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"alice"}],"client_key":123}`},
+		{"invalid_client_key_chars", `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"alice"}],"client_key":"bad key"}`},
+		{"oversized_client_key", `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"alice"}],"client_key":"` + strings.Repeat("x", 129) + `"}`},
+		{"direct_with_client_key", `{"kind":"direct","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"alice"},{"kind":"agent","sub":"bot"}],"client_key":"k1"}`},
+		{"case_variant_client_key", `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"alice"}],"Client_Key":"k1"}`},
+		{"duplicate_client_key", `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"alice"}],"client_key":"k1","client_key":"k2"}`},
+		{"unknown_field", `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"alice"}],"extra":true}`},
+		{"trailing_token", groupBody + `{"extra":true}`},
+	}
+	for _, tc := range invalid {
+		t.Run("invalid/"+tc.name, func(t *testing.T) {
+			calls = 0
+			rec := serve(t, h, http.MethodPost, "/v1/conversations", svcTok, tc.body)
+			expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+			if calls != 0 {
+				t.Fatalf("Store.Create called %d times for rejected payload", calls)
+			}
+		})
+	}
+
+	t.Run("key_conflict", func(t *testing.T) {
+		api := &API{
+			Store: &fakeStore{
+				createFn: func(_ context.Context, _, _ string, _ storage.Conversation) (string, error) {
+					return "", storage.ErrConflict
+				},
+			},
+			Auth: auth.verifier,
+		}
+		rec := serve(t, api.Handler(), http.MethodPost, "/v1/conversations", svcTok,
+			`{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"alice"}],"client_key":"k1"}`)
+		expectAPIError(t, rec, http.StatusConflict, "key_conflict")
+	})
+}
+
+func TestDiscover(t *testing.T) {
+	auth := newTestAuth(t)
+	conversation := storage.PublicConversation{
+		ID: testRoomID, Kind: "group", Visibility: "public", Admission: "managed", CreatedAt: "2026-12-04T12:00:00.123456Z",
+	}
+
+	var calls int
+	var gotApp, gotAdmission, gotCursor string
+	var gotLimit int
+	page := storage.DiscoveryPage{Conversations: nil}
+	api := &API{
+		Store: &fakeStore{
+			discoverFn: func(_ context.Context, app, admission, cursor string, limit int) (storage.DiscoveryPage, error) {
+				calls++
+				gotApp, gotAdmission, gotCursor, gotLimit = app, admission, cursor, limit
+				return page, nil
+			},
+		},
+		Auth: auth.verifier,
+	}
+	h := api.Handler()
+	tok := auth.token(t, "human", "alice", "discover")
+
+	t.Run("defaults_and_empty_list", func(t *testing.T) {
+		calls, page = 0, storage.DiscoveryPage{Conversations: nil}
+		rec := serve(t, h, http.MethodGet, "/v1/discover/conversations", tok, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if got := strings.TrimSpace(rec.Body.String()); got != `{"conversations":[]}` {
+			t.Fatalf("body = %s, want {\"conversations\":[]}", got)
+		}
+		if calls != 1 || gotApp != "test-app" || gotAdmission != "" || gotCursor != "" || gotLimit != 50 {
+			t.Fatalf("Store.Discover got app=%q admission=%q cursor=%q limit=%d calls=%d", gotApp, gotAdmission, gotCursor, gotLimit, calls)
+		}
+	})
+
+	t.Run("filters_and_next_cursor", func(t *testing.T) {
+		calls, page = 0, storage.DiscoveryPage{Conversations: []storage.PublicConversation{conversation}, NextCursor: "next-token"}
+		rec := serve(t, h, http.MethodGet, "/v1/discover/conversations?limit=25&admission=managed&cursor=abc", tok, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if calls != 1 || gotAdmission != "managed" || gotCursor != "abc" || gotLimit != 25 {
+			t.Fatalf("Store.Discover got admission=%q cursor=%q limit=%d calls=%d", gotAdmission, gotCursor, gotLimit, calls)
+		}
+		var got storage.DiscoveryPage
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decode page: %v", err)
+		}
+		if len(got.Conversations) != 1 || got.Conversations[0] != conversation || got.NextCursor != "next-token" {
+			t.Fatalf("page = %+v", got)
+		}
+		payload := decodeObject(t, rec)
+		if _, ok := payload["next_cursor"]; !ok {
+			t.Fatalf("missing next_cursor in %s", rec.Body.String())
+		}
+	})
+
+	t.Run("open_admission_and_max_cursor", func(t *testing.T) {
+		calls = 0
+		cursor := strings.Repeat("c", 256)
+		rec := serve(t, h, http.MethodGet, "/v1/discover/conversations?admission=open&cursor="+cursor, tok, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if calls != 1 || gotAdmission != "open" || gotCursor != cursor {
+			t.Fatalf("Store.Discover got admission=%q cursor=%q calls=%d", gotAdmission, gotCursor, calls)
+		}
+	})
+
+	t.Run("any_principal_kind", func(t *testing.T) {
+		for _, kind := range []string{"human", "agent", "service"} {
+			t.Run(kind, func(t *testing.T) {
+				calls = 0
+				rec := serve(t, h, http.MethodGet, "/v1/discover/conversations?limit=1", auth.token(t, kind, "discoverer", "discover"), "")
+				if rec.Code != http.StatusOK {
+					t.Fatalf("%s: status = %d, want 200 (body=%s)", kind, rec.Code, rec.Body.String())
+				}
+				if calls != 1 {
+					t.Fatalf("%s: Store.Discover calls = %d, want 1", kind, calls)
+				}
+			})
+		}
+	})
+
+	t.Run("scope_denied", func(t *testing.T) {
+		calls = 0
+		rec := serve(t, h, http.MethodGet, "/v1/discover/conversations", auth.token(t, "human", "alice", "send"), "")
+		expectAPIError(t, rec, http.StatusForbidden, "scope_denied")
+		if calls != 0 {
+			t.Fatalf("Store.Discover called despite scope denial")
+		}
+	})
+
+	invalidQueries := []string{
+		"?limit=0",
+		"?limit=101",
+		"?limit=abc",
+		"?limit=",
+		"?limit=1&limit=2",
+		"?cursor=",
+		"?cursor=x&cursor=y",
+		"?cursor=" + strings.Repeat("c", 257),
+		"?admission=",
+		"?admission=closed",
+		"?admission=open&admission=managed",
+		"?unknown=1",
+		"?limit=10&extra=1",
+		"?after=0",
+		"?limit=1;limit=2",
+		"?limit=%ZZ",
+	}
+	for _, query := range invalidQueries {
+		t.Run("invalid/"+query, func(t *testing.T) {
+			calls = 0
+			rec := serve(t, h, http.MethodGet, "/v1/discover/conversations"+query, tok, "")
+			expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+			if calls != 0 {
+				t.Fatalf("Store.Discover called for invalid query %q", query)
+			}
+		})
+	}
+
+	t.Run("store_invalid", func(t *testing.T) {
+		api := &API{
+			Store: &fakeStore{discoverFn: func(_ context.Context, _, _, _ string, _ int) (storage.DiscoveryPage, error) {
+				return storage.DiscoveryPage{}, storage.ErrInvalid
+			}},
+			Auth: auth.verifier,
+		}
+		rec := serve(t, api.Handler(), http.MethodGet, "/v1/discover/conversations", tok, "")
+		expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+	})
+
+	t.Run("store_failure", func(t *testing.T) {
+		api := &API{
+			Store: &fakeStore{discoverFn: func(_ context.Context, _, _, _ string, _ int) (storage.DiscoveryPage, error) {
+				return storage.DiscoveryPage{}, errors.New("database exploded")
+			}},
+			Auth: auth.verifier,
+		}
+		rec := serve(t, api.Handler(), http.MethodGet, "/v1/discover/conversations", tok, "")
+		expectAPIError(t, rec, http.StatusServiceUnavailable, "storage_unavailable")
+	})
+}
+
+func TestInvitationHappyPaths(t *testing.T) {
+	auth := newTestAuth(t)
+	writer := auth.token(t, "service", "svc-invites", "invites:write")
+	reader := auth.token(t, "human", "alice", "invites:read")
+	joiner := auth.token(t, "agent", "bot", "join")
+
+	pending := storage.Invitation{
+		ID: testInviteID, ConversationID: testRoomID, Inviter: "service:svc-invites", Invitee: "human:bob",
+		Status: "pending", CreatedAt: "2026-12-04T00:00:00.000000Z", ExpiresAt: "2026-12-05T00:00:00.000000Z",
+	}
+	accepted := pending
+	accepted.Status = "accepted"
+	accepted.ResolvedAt = "2026-12-04T00:00:01.000000Z"
+
+	var gotApp, gotRoom, gotInviteID, gotCursor string
+	var gotActor identity.Principal
+	var gotInput storage.CreateInviteInput
+	var gotLimit int
+	roomPage := storage.InvitationPage{Invitations: []storage.Invitation{pending}, NextCursor: "room-next"}
+	incomingPage := storage.InvitationPage{Invitations: []storage.Invitation{pending}, NextCursor: "incoming-next"}
+
+	api := &API{
+		Store: &fakeStore{
+			createInvitationFn: func(_ context.Context, app, conversationID string, actor identity.Principal, input storage.CreateInviteInput) (storage.Invitation, error) {
+				gotApp, gotRoom, gotActor, gotInput = app, conversationID, actor, input
+				return pending, nil
+			},
+			listRoomInvitationsFn: func(_ context.Context, app, conversationID string, actor identity.Principal, cursor string, limit int) (storage.InvitationPage, error) {
+				gotApp, gotRoom, gotActor, gotCursor, gotLimit = app, conversationID, actor, cursor, limit
+				return roomPage, nil
+			},
+			revokeInvitationFn: func(_ context.Context, app, conversationID, inviteID string, actor identity.Principal) error {
+				gotApp, gotRoom, gotInviteID, gotActor = app, conversationID, inviteID, actor
+				return nil
+			},
+			listIncomingInvitationsFn: func(_ context.Context, app string, actor identity.Principal, cursor string, limit int) (storage.InvitationPage, error) {
+				gotApp, gotActor, gotCursor, gotLimit = app, actor, cursor, limit
+				return incomingPage, nil
+			},
+			acceptInvitationFn: func(_ context.Context, app, inviteID string, actor identity.Principal) (storage.Invitation, error) {
+				gotApp, gotInviteID, gotActor = app, inviteID, actor
+				return accepted, nil
+			},
+			declineInvitationFn: func(_ context.Context, app, inviteID string, actor identity.Principal) error {
+				gotApp, gotInviteID, gotActor = app, inviteID, actor
+				return nil
+			},
+		},
+		Auth: auth.verifier,
+	}
+	h := api.Handler()
+	roomPath := "/v1/conversations/" + testRoomID + "/invitations"
+
+	t.Run("create_invitation", func(t *testing.T) {
+		gotApp, gotRoom, gotActor, gotInput = "", "", identity.Principal{}, storage.CreateInviteInput{}
+		rec := serve(t, h, http.MethodPost, roomPath, writer, `{"kind":"human","sub":"bob","ttl_seconds":60}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		payload := decodeObject(t, rec)
+		for key, want := range map[string]any{
+			"id": testInviteID, "conversation_id": testRoomID, "inviter": "service:svc-invites",
+			"invitee": "human:bob", "status": "pending", "created_at": pending.CreatedAt, "expires_at": pending.ExpiresAt,
+		} {
+			if payload[key] != want {
+				t.Fatalf("response[%q] = %v, want %v (body=%s)", key, payload[key], want, rec.Body.String())
+			}
+		}
+		if _, exists := payload["resolved_at"]; exists {
+			t.Fatalf("pending invitation exposed resolved_at: %s", rec.Body.String())
+		}
+		if gotApp != "test-app" || gotRoom != testRoomID || gotActor != (identity.Principal{Kind: "service", Subject: "svc-invites"}) {
+			t.Fatalf("Store.CreateInvitation got app=%q room=%q actor=%+v", gotApp, gotRoom, gotActor)
+		}
+		if gotInput.Kind != "human" || gotInput.Subject != "bob" || gotInput.TTLSeconds == nil || *gotInput.TTLSeconds != 60 {
+			t.Fatalf("Store.CreateInvitation input = %+v", gotInput)
+		}
+
+		gotInput = storage.CreateInviteInput{}
+		rec = serve(t, h, http.MethodPost, roomPath, writer, `{"kind":"agent","sub":"bot"}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("omitted ttl: status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if gotInput.TTLSeconds != nil {
+			t.Fatalf("omitted ttl_seconds forwarded as %v, want nil", *gotInput.TTLSeconds)
+		}
+	})
+
+	t.Run("list_room_invitations", func(t *testing.T) {
+		roomPage = storage.InvitationPage{Invitations: []storage.Invitation{pending}, NextCursor: "room-next"}
+		rec := serve(t, h, http.MethodGet, roomPath+"?limit=7&cursor=room-cursor", reader, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if gotApp != "test-app" || gotRoom != testRoomID || gotActor != (identity.Principal{Kind: "human", Subject: "alice"}) || gotCursor != "room-cursor" || gotLimit != 7 {
+			t.Fatalf("Store.ListRoomInvitations got app=%q room=%q actor=%+v cursor=%q limit=%d", gotApp, gotRoom, gotActor, gotCursor, gotLimit)
+		}
+		payload := decodeObject(t, rec)
+		if payload["next_cursor"] != "room-next" {
+			t.Fatalf("next_cursor = %v, want room-next", payload["next_cursor"])
+		}
+		invitations, ok := payload["invitations"].([]any)
+		if !ok || len(invitations) != 1 {
+			t.Fatalf("invitations = %v, want one element", payload["invitations"])
+		}
+
+		roomPage = storage.InvitationPage{Invitations: nil}
+		rec = serve(t, h, http.MethodGet, roomPath, reader, "")
+		if got := strings.TrimSpace(rec.Body.String()); got != `{"invitations":[]}` {
+			t.Fatalf("empty room page = %s, want {\"invitations\":[]}", got)
+		}
+	})
+
+	t.Run("revoke_invitation", func(t *testing.T) {
+		rec := serve(t, h, http.MethodPost, roomPath+"/"+testInviteID+"/revoke", writer, "")
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if rec.Body.Len() != 0 {
+			t.Fatalf("204 response body = %q, want empty", rec.Body.String())
+		}
+		if gotApp != "test-app" || gotRoom != testRoomID || gotInviteID != testInviteID ||
+			gotActor != (identity.Principal{Kind: "service", Subject: "svc-invites"}) {
+			t.Fatalf("Store.RevokeInvitation got app=%q room=%q invite=%q actor=%+v", gotApp, gotRoom, gotInviteID, gotActor)
+		}
+	})
+
+	t.Run("list_incoming_invitations", func(t *testing.T) {
+		incomingPage = storage.InvitationPage{Invitations: []storage.Invitation{pending}, NextCursor: "incoming-next"}
+		rec := serve(t, h, http.MethodGet, "/v1/invitations?limit=9&cursor=incoming-cursor", reader, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if gotApp != "test-app" || gotActor != (identity.Principal{Kind: "human", Subject: "alice"}) || gotCursor != "incoming-cursor" || gotLimit != 9 {
+			t.Fatalf("Store.ListIncomingInvitations got app=%q actor=%+v cursor=%q limit=%d", gotApp, gotActor, gotCursor, gotLimit)
+		}
+		payload := decodeObject(t, rec)
+		if payload["next_cursor"] != "incoming-next" {
+			t.Fatalf("next_cursor = %v, want incoming-next", payload["next_cursor"])
+		}
+
+		incomingPage = storage.InvitationPage{}
+		rec = serve(t, h, http.MethodGet, "/v1/invitations", reader, "")
+		if got := strings.TrimSpace(rec.Body.String()); got != `{"invitations":[]}` {
+			t.Fatalf("empty incoming page = %s, want {\"invitations\":[]}", got)
+		}
+	})
+
+	t.Run("accept_invitation", func(t *testing.T) {
+		rec := serve(t, h, http.MethodPost, "/v1/invitations/"+testInviteID+"/accept", joiner, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		payload := decodeObject(t, rec)
+		if payload["status"] != "accepted" || payload["resolved_at"] != accepted.ResolvedAt || payload["conversation_id"] != testRoomID {
+			t.Fatalf("unexpected accepted invitation: %s", rec.Body.String())
+		}
+		if gotApp != "test-app" || gotInviteID != testInviteID || gotActor != (identity.Principal{Kind: "agent", Subject: "bot"}) {
+			t.Fatalf("Store.AcceptInvitation got app=%q invite=%q actor=%+v", gotApp, gotInviteID, gotActor)
+		}
+	})
+
+	t.Run("decline_invitation", func(t *testing.T) {
+		rec := serve(t, h, http.MethodPost, "/v1/invitations/"+testInviteID+"/decline", joiner, "")
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if rec.Body.Len() != 0 {
+			t.Fatalf("204 response body = %q, want empty", rec.Body.String())
+		}
+		if gotApp != "test-app" || gotInviteID != testInviteID || gotActor != (identity.Principal{Kind: "agent", Subject: "bot"}) {
+			t.Fatalf("Store.DeclineInvitation got app=%q invite=%q actor=%+v", gotApp, gotInviteID, gotActor)
+		}
+	})
+}
+
+func TestInvitationAuthScopeAndUUIDValidation(t *testing.T) {
+	auth := newTestAuth(t)
+	called := false
+	store := &fakeStore{
+		discoverFn: func(_ context.Context, _, _, _ string, _ int) (storage.DiscoveryPage, error) {
+			called = true
+			return storage.DiscoveryPage{}, nil
+		},
+		createInvitationFn: func(_ context.Context, _, _ string, _ identity.Principal, _ storage.CreateInviteInput) (storage.Invitation, error) {
+			called = true
+			return storage.Invitation{}, nil
+		},
+		listRoomInvitationsFn: func(_ context.Context, _, _ string, _ identity.Principal, _ string, _ int) (storage.InvitationPage, error) {
+			called = true
+			return storage.InvitationPage{}, nil
+		},
+		revokeInvitationFn: func(_ context.Context, _, _, _ string, _ identity.Principal) error {
+			called = true
+			return nil
+		},
+		listIncomingInvitationsFn: func(_ context.Context, _ string, _ identity.Principal, _ string, _ int) (storage.InvitationPage, error) {
+			called = true
+			return storage.InvitationPage{}, nil
+		},
+		acceptInvitationFn: func(_ context.Context, _, _ string, _ identity.Principal) (storage.Invitation, error) {
+			called = true
+			return storage.Invitation{}, nil
+		},
+		declineInvitationFn: func(_ context.Context, _, _ string, _ identity.Principal) error {
+			called = true
+			return nil
+		},
+	}
+	api := &API{Store: store, Auth: auth.verifier}
+	h := api.Handler()
+
+	roomInvites := "/v1/conversations/" + testRoomID + "/invitations"
+	routes := []struct {
+		name, method, path, body, scope string
+		want                            int
+	}{
+		{"discover", http.MethodGet, "/v1/discover/conversations", "", "discover", http.StatusOK},
+		{"create_invitation", http.MethodPost, roomInvites, `{"kind":"human","sub":"bob"}`, "invites:write", http.StatusOK},
+		{"list_room_invitations", http.MethodGet, roomInvites, "", "invites:read", http.StatusOK},
+		{"revoke_invitation", http.MethodPost, roomInvites + "/" + testInviteID + "/revoke", "", "invites:write", http.StatusNoContent},
+		{"list_invitations", http.MethodGet, "/v1/invitations", "", "invites:read", http.StatusOK},
+		{"accept_invitation", http.MethodPost, "/v1/invitations/" + testInviteID + "/accept", "", "join", http.StatusOK},
+		{"decline_invitation", http.MethodPost, "/v1/invitations/" + testInviteID + "/decline", "", "join", http.StatusNoContent},
+	}
+
+	for _, route := range routes {
+		t.Run("scope_denied/"+route.name, func(t *testing.T) {
+			called = false
+			rec := serve(t, h, route.method, route.path, auth.token(t, "human", "alice", "send"), route.body)
+			expectAPIError(t, rec, http.StatusForbidden, "scope_denied")
+			if called {
+				t.Fatalf("store invoked despite scope denial")
+			}
+		})
+	}
+
+	for _, route := range routes {
+		for _, kind := range []string{"human", "agent", "service"} {
+			t.Run("any_kind/"+route.name+"/"+kind, func(t *testing.T) {
+				called = false
+				rec := serve(t, h, route.method, route.path, auth.token(t, kind, kind+"-subject", route.scope), route.body)
+				if rec.Code != route.want {
+					t.Fatalf("%s: status = %d, want %d (body=%s)", kind, rec.Code, route.want, rec.Body.String())
+				}
+				if !called {
+					t.Fatalf("%s: store was not invoked", kind)
+				}
+			})
+		}
+	}
+
+	invalidUUIDs := []struct {
+		name, method, path, body, scope string
+	}{
+		{"create_invalid_room", http.MethodPost, "/v1/conversations/not-a-uuid/invitations", `{"kind":"human","sub":"bob"}`, "invites:write"},
+		{"list_invalid_room", http.MethodGet, "/v1/conversations/not-a-uuid/invitations", "", "invites:read"},
+		{"revoke_invalid_room", http.MethodPost, "/v1/conversations/not-a-uuid/invitations/" + testInviteID + "/revoke", "", "invites:write"},
+		{"revoke_invalid_invite", http.MethodPost, roomInvites + "/not-a-uuid/revoke", "", "invites:write"},
+		{"accept_invalid_invite", http.MethodPost, "/v1/invitations/not-a-uuid/accept", "", "join"},
+		{"decline_invalid_invite", http.MethodPost, "/v1/invitations/not-a-uuid/decline", "", "join"},
+	}
+	for _, tc := range invalidUUIDs {
+		t.Run(tc.name, func(t *testing.T) {
+			called = false
+			rec := serve(t, h, tc.method, tc.path, auth.token(t, "human", "alice", tc.scope), tc.body)
+			expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+			if called {
+				t.Fatalf("store invoked despite invalid UUID")
+			}
+		})
+	}
+}
+
+func TestInvitationEmptyBody(t *testing.T) {
+	auth := newTestAuth(t)
+	called := false
+	store := &fakeStore{
+		revokeInvitationFn: func(_ context.Context, _, _, _ string, _ identity.Principal) error {
+			called = true
+			return nil
+		},
+		acceptInvitationFn: func(_ context.Context, _, _ string, _ identity.Principal) (storage.Invitation, error) {
+			called = true
+			return storage.Invitation{ID: testInviteID, Status: "accepted"}, nil
+		},
+		declineInvitationFn: func(_ context.Context, _, _ string, _ identity.Principal) error {
+			called = true
+			return nil
+		},
+	}
+	api := &API{Store: store, Auth: auth.verifier}
+	h := api.Handler()
+
+	routes := []struct {
+		name, path, scope string
+		want              int
+	}{
+		{"revoke", "/v1/conversations/" + testRoomID + "/invitations/" + testInviteID + "/revoke", "invites:write", http.StatusNoContent},
+		{"accept", "/v1/invitations/" + testInviteID + "/accept", "join", http.StatusOK},
+		{"decline", "/v1/invitations/" + testInviteID + "/decline", "join", http.StatusNoContent},
+	}
+	for _, route := range routes {
+		tok := auth.token(t, "human", "alice", route.scope)
+		t.Run(route.name+"/rejects_bodies", func(t *testing.T) {
+			for _, body := range []string{`{}`, `{"extra":true}`, `" "`, ` `, "\n\t"} {
+				called = false
+				rec := serve(t, h, http.MethodPost, route.path, tok, body)
+				expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+				if called {
+					t.Fatalf("store invoked for body %q", body)
+				}
+			}
+		})
+
+		t.Run(route.name+"/rejects_chunked_payload", func(t *testing.T) {
+			called = false
+			req := httptest.NewRequest(http.MethodPost, route.path, nil)
+			req.Body = io.NopCloser(strings.NewReader(`{}`))
+			req.ContentLength = -1
+			req.Header.Set("Authorization", "Bearer "+tok)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+			if called {
+				t.Fatalf("store invoked for chunked payload")
+			}
+		})
+
+		t.Run(route.name+"/accepts_empty_bodies", func(t *testing.T) {
+			called = false
+			rec := serve(t, h, http.MethodPost, route.path, tok, "")
+			if rec.Code != route.want {
+				t.Fatalf("fixed empty body: status = %d, want %d (body=%s)", rec.Code, route.want, rec.Body.String())
+			}
+			if !called {
+				t.Fatalf("fixed empty body: store not invoked")
+			}
+
+			called = false
+			req := httptest.NewRequest(http.MethodPost, route.path, nil)
+			req.Body = io.NopCloser(strings.NewReader(""))
+			req.ContentLength = -1
+			req.Header.Set("Authorization", "Bearer "+tok)
+			rec = httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != route.want {
+				t.Fatalf("chunked empty body: status = %d, want %d (body=%s)", rec.Code, route.want, rec.Body.String())
+			}
+			if !called {
+				t.Fatalf("chunked empty body: store not invoked")
+			}
+		})
+	}
+}
+
+func TestCreateInvitationStrictJSON(t *testing.T) {
+	auth := newTestAuth(t)
+	tok := auth.token(t, "service", "svc-invites", "invites:write")
+	var calls int
+	var gotTTL *int64
+	api := &API{
+		Store: &fakeStore{
+			createInvitationFn: func(_ context.Context, _, _ string, _ identity.Principal, input storage.CreateInviteInput) (storage.Invitation, error) {
+				calls++
+				gotTTL = input.TTLSeconds
+				return storage.Invitation{ID: testInviteID, Status: "pending"}, nil
+			},
+		},
+		Auth: auth.verifier,
+	}
+	h := api.Handler()
+	path := "/v1/conversations/" + testRoomID + "/invitations"
+
+	valid := []struct {
+		name string
+		body string
+		ttl  *int64
+	}{
+		{"omitted", `{"kind":"human","sub":"bob"}`, nil},
+		{"minimum", `{"kind":"human","sub":"bob","ttl_seconds":1}`, func() *int64 { v := int64(1); return &v }()},
+		{"default", `{"kind":"human","sub":"bob","ttl_seconds":86400}`, func() *int64 { v := int64(86400); return &v }()},
+		{"maximum", `{"kind":"human","sub":"bob","ttl_seconds":604800}`, func() *int64 { v := int64(604800); return &v }()},
+	}
+	for _, tc := range valid {
+		t.Run("valid/"+tc.name, func(t *testing.T) {
+			calls, gotTTL = 0, nil
+			rec := serve(t, h, http.MethodPost, path, tok, tc.body)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+			}
+			if calls != 1 {
+				t.Fatalf("Store.CreateInvitation calls = %d, want 1", calls)
+			}
+			if tc.ttl == nil {
+				if gotTTL != nil {
+					t.Fatalf("ttl = %d, want nil", *gotTTL)
+				}
+			} else if gotTTL == nil || *gotTTL != *tc.ttl {
+				t.Fatalf("ttl = %v, want %d", gotTTL, *tc.ttl)
+			}
+		})
+	}
+
+	invalid := []struct {
+		name string
+		body string
+	}{
+		{"ttl_zero", `{"kind":"human","sub":"bob","ttl_seconds":0}`},
+		{"ttl_negative", `{"kind":"human","sub":"bob","ttl_seconds":-1}`},
+		{"ttl_above_max", `{"kind":"human","sub":"bob","ttl_seconds":604801}`},
+		{"ttl_float_zero", `{"kind":"human","sub":"bob","ttl_seconds":1.0}`},
+		{"ttl_float_fraction", `{"kind":"human","sub":"bob","ttl_seconds":1.5}`},
+		{"ttl_exponent_zero", `{"kind":"human","sub":"bob","ttl_seconds":1e0}`},
+		{"ttl_exponent_two", `{"kind":"human","sub":"bob","ttl_seconds":1e2}`},
+		{"ttl_negative_zero", `{"kind":"human","sub":"bob","ttl_seconds":-0}`},
+		{"ttl_null", `{"kind":"human","sub":"bob","ttl_seconds":null}`},
+		{"ttl_string", `{"kind":"human","sub":"bob","ttl_seconds":"60"}`},
+		{"ttl_bool", `{"kind":"human","sub":"bob","ttl_seconds":true}`},
+		{"ttl_overflow", `{"kind":"human","sub":"bob","ttl_seconds":9223372036854775808}`},
+		{"ttl_object", `{"kind":"human","sub":"bob","ttl_seconds":{}}`},
+		{"ttl_array", `{"kind":"human","sub":"bob","ttl_seconds":[]}`},
+		{"ttl_duplicate", `{"kind":"human","sub":"bob","ttl_seconds":60,"ttl_seconds":61}`},
+		{"ttl_case_variant", `{"kind":"human","sub":"bob","TTL_SECONDS":60}`},
+		{"unknown_field", `{"kind":"human","sub":"bob","ttl_seconds":60,"extra":true}`},
+		{"trailing_token", `{"kind":"human","sub":"bob","ttl_seconds":60}{"extra":true}`},
+		{"missing_kind", `{"sub":"bob"}`},
+		{"missing_sub", `{"kind":"human"}`},
+		{"null_kind", `{"kind":null,"sub":"bob"}`},
+		{"null_sub", `{"kind":"human","sub":null}`},
+		{"invalid_kind", `{"kind":"alien","sub":"bob"}`},
+		{"invalid_sub", `{"kind":"human","sub":"bob smith"}`},
+		{"empty_sub", `{"kind":"human","sub":""}`},
+		{"empty_body", ``},
+	}
+	for _, tc := range invalid {
+		t.Run("invalid/"+tc.name, func(t *testing.T) {
+			calls = 0
+			rec := serve(t, h, http.MethodPost, path, tok, tc.body)
+			expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+			if calls != 0 {
+				t.Fatalf("Store.CreateInvitation called for rejected body %q", tc.body)
+			}
+		})
+	}
+}
+
+func TestInvitationErrorMappingAndCounters(t *testing.T) {
+	auth := newTestAuth(t)
+	var storeErr error
+	store := &fakeStore{
+		discoverFn: func(_ context.Context, _, _, _ string, _ int) (storage.DiscoveryPage, error) {
+			return storage.DiscoveryPage{}, storeErr
+		},
+		createInvitationFn: func(_ context.Context, _, _ string, _ identity.Principal, _ storage.CreateInviteInput) (storage.Invitation, error) {
+			return storage.Invitation{}, storeErr
+		},
+		listRoomInvitationsFn: func(_ context.Context, _, _ string, _ identity.Principal, _ string, _ int) (storage.InvitationPage, error) {
+			return storage.InvitationPage{}, storeErr
+		},
+		revokeInvitationFn: func(_ context.Context, _, _, _ string, _ identity.Principal) error {
+			return storeErr
+		},
+		listIncomingInvitationsFn: func(_ context.Context, _ string, _ identity.Principal, _ string, _ int) (storage.InvitationPage, error) {
+			return storage.InvitationPage{}, storeErr
+		},
+		acceptInvitationFn: func(_ context.Context, _, _ string, _ identity.Principal) (storage.Invitation, error) {
+			return storage.Invitation{}, storeErr
+		},
+		declineInvitationFn: func(_ context.Context, _, _ string, _ identity.Principal) error {
+			return storeErr
+		},
+	}
+	api := &API{Store: store, Auth: auth.verifier}
+	h := api.Handler()
+
+	routes := []struct {
+		name, method, path, body, scope string
+	}{
+		{"discover", http.MethodGet, "/v1/discover/conversations", "", "discover"},
+		{"create_invitation", http.MethodPost, "/v1/conversations/" + testRoomID + "/invitations", `{"kind":"human","sub":"bob"}`, "invites:write"},
+		{"list_room_invitations", http.MethodGet, "/v1/conversations/" + testRoomID + "/invitations", "", "invites:read"},
+		{"revoke_invitation", http.MethodPost, "/v1/conversations/" + testRoomID + "/invitations/" + testInviteID + "/revoke", "", "invites:write"},
+		{"list_invitations", http.MethodGet, "/v1/invitations", "", "invites:read"},
+		{"accept_invitation", http.MethodPost, "/v1/invitations/" + testInviteID + "/accept", "", "join"},
+		{"decline_invitation", http.MethodPost, "/v1/invitations/" + testInviteID + "/decline", "", "join"},
+	}
+	errorsBySentinel := []struct {
+		name       string
+		err        error
+		status     int
+		code       string
+		clientSide bool
+	}{
+		{"already_member", storage.ErrAlreadyMember, http.StatusConflict, "already_member", true},
+		{"invite_pending", storage.ErrInvitePending, http.StatusConflict, "invite_pending", true},
+		{"invite_accepted", storage.ErrInviteAccepted, http.StatusConflict, "invite_accepted", true},
+		{"hidden", storage.ErrHidden, http.StatusNotFound, "unavailable", true},
+		{"invalid", storage.ErrInvalid, http.StatusBadRequest, "invalid_request", true},
+		{"conflict", storage.ErrConflict, http.StatusConflict, "key_conflict", true},
+		{"last_manager", storage.ErrLastManager, http.StatusConflict, "last_manager", true},
+		{"raw", errors.New("raw database failure with secret"), http.StatusServiceUnavailable, "storage_unavailable", false},
+	}
+
+	clientErrors, storageErrors := 0, 0
+	for _, route := range routes {
+		tok := auth.token(t, "service", "svc", route.scope)
+		for _, tc := range errorsBySentinel {
+			t.Run(tc.name+"/"+route.name, func(t *testing.T) {
+				storeErr = tc.err
+				rec := serve(t, h, route.method, route.path, tok, route.body)
+				expectAPIError(t, rec, tc.status, tc.code)
+			})
+			if tc.clientSide {
+				clientErrors++
+			} else {
+				storageErrors++
+			}
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	for _, want := range []string{
+		"messaging_client_errors_total " + strconv.Itoa(clientErrors) + "\n",
+		"messaging_storage_errors_total " + strconv.Itoa(storageErrors) + "\n",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("/metrics missing %q:\n%s", want, body)
+		}
+	}
+}
+
+func TestInvitationPrivacyLogging(t *testing.T) {
+	auth := newTestAuth(t)
+	logs := captureLogs(t)
+
+	const (
+		callerSub       = "privacy-caller-subject"
+		inviterSubject  = "privacy-inviter-subject"
+		inviteeSubject  = "privacy-invitee-subject"
+		clientKey       = "privacy-client-key-value"
+		cursor          = "privacy-cursor-value"
+		rawError        = "privacy raw database error detail"
+		secretInviteID  = "aaaaaaaa-1111-2222-3333-444444444444"
+		invalidInviteID = "privacy-invalid-invite-id"
+	)
+	pending := storage.Invitation{
+		ID: secretInviteID, ConversationID: testRoomID, Inviter: "human:" + inviterSubject, Invitee: "human:" + inviteeSubject,
+		Status: "pending", CreatedAt: "2026-12-04T00:00:00.000000Z", ExpiresAt: "2026-12-05T00:00:00.000000Z",
+	}
+	accepted := pending
+	accepted.Status = "accepted"
+	accepted.ResolvedAt = "2026-12-04T00:00:01.000000Z"
+
+	var storeErr error
+	store := &fakeStore{
+		createFn: func(_ context.Context, _, _ string, _ storage.Conversation) (string, error) {
+			return testRoomID, nil
+		},
+		discoverFn: func(_ context.Context, _, _, _ string, _ int) (storage.DiscoveryPage, error) {
+			return storage.DiscoveryPage{Conversations: []storage.PublicConversation{{
+				ID: testRoomID, Kind: "group", Visibility: "public", Admission: "managed", CreatedAt: pending.CreatedAt,
+			}}}, nil
+		},
+		createInvitationFn: func(_ context.Context, _, _ string, _ identity.Principal, _ storage.CreateInviteInput) (storage.Invitation, error) {
+			return pending, storeErr
+		},
+		listRoomInvitationsFn: func(_ context.Context, _, _ string, _ identity.Principal, _ string, _ int) (storage.InvitationPage, error) {
+			return storage.InvitationPage{Invitations: []storage.Invitation{pending}}, storeErr
+		},
+		revokeInvitationFn: func(_ context.Context, _, _, _ string, _ identity.Principal) error {
+			return storeErr
+		},
+		listIncomingInvitationsFn: func(_ context.Context, _ string, _ identity.Principal, _ string, _ int) (storage.InvitationPage, error) {
+			return storage.InvitationPage{Invitations: []storage.Invitation{pending}}, storeErr
+		},
+		acceptInvitationFn: func(_ context.Context, _, _ string, _ identity.Principal) (storage.Invitation, error) {
+			return accepted, storeErr
+		},
+		declineInvitationFn: func(_ context.Context, _, _ string, _ identity.Principal) error {
+			return storeErr
+		},
+	}
+	api := &API{Store: store, Auth: auth.verifier}
+	h := api.Handler()
+
+	svcProvision := auth.token(t, "service", "privacy-provisioner", "provision")
+	writer := auth.token(t, "human", callerSub, "invites:write")
+	reader := auth.token(t, "agent", callerSub, "invites:read")
+	joiner := auth.token(t, "service", "privacy-joiner", "join")
+	discoverer := auth.token(t, "human", callerSub, "discover")
+	roomInvites := "/v1/conversations/" + testRoomID + "/invitations"
+
+	requests := []struct {
+		method, path, body, token string
+	}{
+		{http.MethodPost, "/v1/conversations", `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"alice"}],"client_key":"` + clientKey + `"}`, svcProvision},
+		{http.MethodGet, "/v1/discover/conversations?cursor=" + cursor + "&admission=managed", "", discoverer},
+		{http.MethodPost, roomInvites, `{"kind":"human","sub":"` + inviteeSubject + `"}`, writer},
+		{http.MethodGet, roomInvites + "?cursor=" + cursor, "", reader},
+		{http.MethodPost, roomInvites + "/" + secretInviteID + "/revoke", "", writer},
+		{http.MethodGet, "/v1/invitations?cursor=" + cursor, "", reader},
+		{http.MethodPost, "/v1/invitations/" + secretInviteID + "/accept", "", joiner},
+		{http.MethodPost, "/v1/invitations/" + secretInviteID + "/decline", "", joiner},
+		{http.MethodPost, "/v1/invitations/" + invalidInviteID + "/accept", "", joiner},
+	}
+	for _, req := range requests {
+		serve(t, h, req.method, req.path, req.token, req.body)
+	}
+
+	// Error logs must only contain allowlisted low-cardinality fields.
+	storeErr = errors.New(rawError)
+	serve(t, h, http.MethodPost, "/v1/invitations/"+secretInviteID+"/accept", joiner, "")
+
+	combined := logs.String()
+	if strings.TrimSpace(combined) == "" {
+		t.Fatal("expected request logs")
+	}
+	for _, sensitive := range []string{
+		svcProvision, writer, reader, joiner, discoverer,
+		callerSub, inviterSubject, inviteeSubject, clientKey, cursor, rawError,
+		secretInviteID, invalidInviteID, testRoomID, "alice",
+	} {
+		if strings.Contains(combined, sensitive) {
+			t.Fatalf("logs leaked sensitive value %q:\n%s", sensitive, combined)
+		}
+	}
+	for _, line := range strings.Split(strings.TrimSpace(combined), "\n") {
+		entry := parseLogEntry(t, line)
+		for _, key := range []string{"id", "invite_id", "cursor", "client_key", "inviter", "invitee", "subject", "sub", "body", "payload", "authorization", "token"} {
+			if _, exists := entry[key]; exists {
+				t.Fatalf("log entry contains high-cardinality key %q: %+v", key, entry)
+			}
+		}
+		for _, required := range []string{"operation", "status", "outcome", "duration_ms"} {
+			if _, exists := entry[required]; !exists {
+				t.Fatalf("log entry missing %q: %+v", required, entry)
+			}
+		}
+	}
+}
+
+func TestNewRoutesWrongMethods(t *testing.T) {
+	auth := newTestAuth(t)
+	api := &API{Store: &fakeStore{}, Auth: auth.verifier}
+	h := api.Handler()
+
+	cases := []struct {
+		method, path string
+		wantAllow    []string
+	}{
+		{http.MethodGet, "/v1/conversations", []string{"POST"}},
+		{http.MethodPost, "/v1/discover/conversations", []string{"GET"}},
+		{http.MethodDelete, "/v1/discover/conversations", []string{"GET"}},
+		{http.MethodPost, "/v1/invitations", []string{"GET"}},
+		{http.MethodDelete, "/v1/conversations/" + testRoomID + "/invitations", []string{"GET", "POST"}},
+		{http.MethodGet, "/v1/conversations/" + testRoomID + "/invitations/" + testInviteID + "/revoke", []string{"POST"}},
+		{http.MethodGet, "/v1/invitations/" + testInviteID + "/accept", []string{"POST"}},
+		{http.MethodDelete, "/v1/invitations/" + testInviteID + "/decline", []string{"POST"}},
+	}
+	for _, tc := range cases {
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("%s %s: status = %d, want 405 (body=%s)", tc.method, tc.path, rec.Code, rec.Body.String())
+		}
+		if got := decodeError(t, rec); got != "method_not_allowed" {
+			t.Fatalf("%s %s: error = %q, want method_not_allowed", tc.method, tc.path, got)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+			t.Fatalf("%s %s: Cache-Control = %q, want no-store", tc.method, tc.path, got)
+		}
+		allow := rec.Header().Get("Allow")
+		for _, want := range tc.wantAllow {
+			if !strings.Contains(allow, want) {
+				t.Fatalf("%s %s: Allow = %q, want containing %q", tc.method, tc.path, allow, want)
+			}
+		}
+	}
+}
+
+func TestInvitationNilStore(t *testing.T) {
+	auth := newTestAuth(t)
+	h := (&API{Auth: auth.verifier}).Handler()
+	roomInvites := "/v1/conversations/" + testRoomID + "/invitations"
+
+	valid := []struct {
+		name, method, path, body, scope string
+	}{
+		{"discover", http.MethodGet, "/v1/discover/conversations", "", "discover"},
+		{"create_invitation", http.MethodPost, roomInvites, `{"kind":"human","sub":"bob"}`, "invites:write"},
+		{"list_room_invitations", http.MethodGet, roomInvites, "", "invites:read"},
+		{"revoke_invitation", http.MethodPost, roomInvites + "/" + testInviteID + "/revoke", "", "invites:write"},
+		{"list_invitations", http.MethodGet, "/v1/invitations", "", "invites:read"},
+		{"accept_invitation", http.MethodPost, "/v1/invitations/" + testInviteID + "/accept", "", "join"},
+		{"decline_invitation", http.MethodPost, "/v1/invitations/" + testInviteID + "/decline", "", "join"},
+	}
+	for _, tc := range valid {
+		t.Run("valid/"+tc.name, func(t *testing.T) {
+			rec := serve(t, h, tc.method, tc.path, auth.token(t, "service", "svc", tc.scope), tc.body)
+			expectAPIError(t, rec, http.StatusServiceUnavailable, "storage_unavailable")
+		})
+	}
+
+	invalid := []struct {
+		name, method, path, body, scope string
+	}{
+		{"discover_bad_query", http.MethodGet, "/v1/discover/conversations?limit=0", "", "discover"},
+		{"create_bad_ttl", http.MethodPost, roomInvites, `{"kind":"human","sub":"bob","ttl_seconds":0}`, "invites:write"},
+		{"list_room_bad_query", http.MethodGet, roomInvites + "?admission=open", "", "invites:read"},
+		{"revoke_nonempty_body", http.MethodPost, roomInvites + "/" + testInviteID + "/revoke", `{}`, "invites:write"},
+		{"list_incoming_bad_query", http.MethodGet, "/v1/invitations?cursor=", "", "invites:read"},
+		{"accept_nonempty_body", http.MethodPost, "/v1/invitations/" + testInviteID + "/accept", `{}`, "join"},
+		{"decline_nonempty_body", http.MethodPost, "/v1/invitations/" + testInviteID + "/decline", ` `, "join"},
+	}
+	for _, tc := range invalid {
+		t.Run("invalid/"+tc.name, func(t *testing.T) {
+			rec := serve(t, h, tc.method, tc.path, auth.token(t, "service", "svc", tc.scope), tc.body)
+			expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+		})
 	}
 }
