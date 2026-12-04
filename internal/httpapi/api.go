@@ -23,6 +23,9 @@ import (
 type Store interface {
 	Create(ctx context.Context, app string, c storage.Conversation) (string, error)
 	Join(ctx context.Context, app, id, who string) error
+	Leave(ctx context.Context, app, id, who string) error
+	RemoveMember(ctx context.Context, app, id string, target identity.Principal) error
+	SetMemberRole(ctx context.Context, app, id string, target identity.Principal, role string) error
 	Send(ctx context.Context, app, id, who string, input storage.Send) (storage.Message, error)
 	History(ctx context.Context, app, id, who string, after int64, limit int) ([]storage.Message, error)
 }
@@ -133,10 +136,13 @@ func (a *API) Handler() http.Handler {
 			a.clientErrors.Load(),
 		)
 	})
-	mux.HandleFunc("POST /v1/conversations", a.authorize("provision", a.create))
-	mux.HandleFunc("POST /v1/conversations/{id}/join", a.authorize("join", a.join))
-	mux.HandleFunc("POST /v1/conversations/{id}/messages", a.authorize("send", a.send))
-	mux.HandleFunc("GET /v1/conversations/{id}/messages", a.authorize("history", a.history))
+	mux.HandleFunc("POST /v1/conversations", a.authorize("provision", "provision", true, a.create))
+	mux.HandleFunc("POST /v1/conversations/{id}/join", a.authorize("join", "join", false, a.join))
+	mux.HandleFunc("POST /v1/conversations/{id}/leave", a.authorize("leave", "leave", false, a.leave))
+	mux.HandleFunc("POST /v1/conversations/{id}/members/remove", a.authorize("remove_member", "members:write", true, a.removeMember))
+	mux.HandleFunc("POST /v1/conversations/{id}/members/role", a.authorize("set_member_role", "members:write", true, a.setMemberRole))
+	mux.HandleFunc("POST /v1/conversations/{id}/messages", a.authorize("send", "send", false, a.send))
+	mux.HandleFunc("GET /v1/conversations/{id}/messages", a.authorize("history", "history", false, a.history))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.RequestURI == "*" {
@@ -187,7 +193,7 @@ func (a *API) Handler() http.Handler {
 	})
 }
 
-func (a *API) authorize(scope string, op operation) http.HandlerFunc {
+func (a *API) authorize(opName, scope string, serviceOnly bool, op operation) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		a.requests.Add(1)
@@ -198,7 +204,7 @@ func (a *API) authorize(scope string, op operation) http.HandlerFunc {
 			a.authFailures.Add(1)
 			problem(w, http.StatusUnauthorized, "invalid_credential")
 			slog.Info("request completed",
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusUnauthorized,
 				"outcome", "invalid_credential",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -210,18 +216,18 @@ func (a *API) authorize(scope string, op operation) http.HandlerFunc {
 			a.authFailures.Add(1)
 			problem(w, http.StatusUnauthorized, "invalid_credential")
 			slog.Info("request completed",
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusUnauthorized,
 				"outcome", "invalid_credential",
 				"duration_ms", time.Since(start).Milliseconds(),
 			)
 			return
 		}
-		if !c.Allows(scope) || (scope == "provision" && c.Kind != "service") {
+		if !c.Allows(scope) || (serviceOnly && c.Kind != "service") {
 			a.authFailures.Add(1)
 			problem(w, http.StatusForbidden, "scope_denied")
 			slog.Info("request completed",
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusForbidden,
 				"outcome", "scope_denied",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -232,7 +238,7 @@ func (a *API) authorize(scope string, op operation) http.HandlerFunc {
 			a.clientErrors.Add(1)
 			problem(w, http.StatusBadRequest, "invalid_request")
 			slog.Info("request completed",
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusBadRequest,
 				"outcome", "invalid_request",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -243,7 +249,7 @@ func (a *API) authorize(scope string, op operation) http.HandlerFunc {
 			a.failures.Add(1)
 			problem(w, http.StatusServiceUnavailable, "storage_unavailable")
 			slog.Error("storage operation failed",
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusServiceUnavailable,
 				"outcome", "storage_unavailable",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -258,7 +264,7 @@ func (a *API) authorize(scope string, op operation) http.HandlerFunc {
 		switch {
 		case err == nil:
 			slog.Info("request completed",
-				"operation", scope,
+				"operation", opName,
 				"status", status,
 				"outcome", "ok",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -267,7 +273,7 @@ func (a *API) authorize(scope string, op operation) http.HandlerFunc {
 			a.clientErrors.Add(1)
 			problem(w, http.StatusBadRequest, "invalid_request")
 			slog.Info("request completed",
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusBadRequest,
 				"outcome", "invalid_request",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -276,16 +282,25 @@ func (a *API) authorize(scope string, op operation) http.HandlerFunc {
 			a.clientErrors.Add(1)
 			problem(w, http.StatusConflict, "key_conflict")
 			slog.Info("request completed",
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusConflict,
 				"outcome", "key_conflict",
+				"duration_ms", time.Since(start).Milliseconds(),
+			)
+		case errors.Is(err, storage.ErrLastManager):
+			a.clientErrors.Add(1)
+			problem(w, http.StatusConflict, "last_manager")
+			slog.Info("request completed",
+				"operation", opName,
+				"status", http.StatusConflict,
+				"outcome", "last_manager",
 				"duration_ms", time.Since(start).Milliseconds(),
 			)
 		case errors.Is(err, storage.ErrHidden):
 			a.clientErrors.Add(1)
 			problem(w, http.StatusNotFound, "unavailable")
 			slog.Info("request completed",
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusNotFound,
 				"outcome", "unavailable",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -295,7 +310,7 @@ func (a *API) authorize(scope string, op operation) http.HandlerFunc {
 			cat := errorCategory(err)
 			problem(w, http.StatusServiceUnavailable, "storage_unavailable")
 			attrs := []any{
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusServiceUnavailable,
 				"outcome", "storage_unavailable",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -329,6 +344,20 @@ func read(w http.ResponseWriter, r *http.Request, v any) error {
 	return nil
 }
 
+// requireEmptyBody rejects any non-empty request body (including "{}", whitespace,
+// or a JSON object) with storage.ErrInvalid, which the caller maps to 400.
+func requireEmptyBody(w http.ResponseWriter, r *http.Request) error {
+	if r.Body == nil {
+		return nil
+	}
+	var buf [1]byte
+	n, err := http.MaxBytesReader(w, r.Body, 1).Read(buf[:])
+	if n > 0 || (err != nil && !errors.Is(err, io.EOF)) {
+		return storage.ErrInvalid
+	}
+	return nil
+}
+
 func (a *API) create(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
 	var req storage.Conversation
 	if err := read(w, r, &req); err != nil {
@@ -344,6 +373,52 @@ func (a *API) create(w http.ResponseWriter, r *http.Request, c *identity.Claims)
 
 func (a *API) join(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
 	if err := a.Store.Join(r.Context(), c.App, r.PathValue("id"), c.Principal().ID()); err != nil {
+		return 0, err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return http.StatusNoContent, nil
+}
+
+func (a *API) leave(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	if err := requireEmptyBody(w, r); err != nil {
+		return 0, err
+	}
+	if err := a.Store.Leave(r.Context(), c.App, r.PathValue("id"), c.Principal().ID()); err != nil {
+		return 0, err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return http.StatusNoContent, nil
+}
+
+func (a *API) removeMember(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	var req identity.Principal
+	if err := read(w, r, &req); err != nil {
+		return 0, err
+	}
+	if !req.Valid() {
+		return 0, storage.ErrInvalid
+	}
+	if err := a.Store.RemoveMember(r.Context(), c.App, r.PathValue("id"), req); err != nil {
+		return 0, err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return http.StatusNoContent, nil
+}
+
+func (a *API) setMemberRole(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	var req struct {
+		Kind    string `json:"kind"`
+		Subject string `json:"sub"`
+		Role    string `json:"role"`
+	}
+	if err := read(w, r, &req); err != nil {
+		return 0, err
+	}
+	target := identity.Principal{Kind: req.Kind, Subject: req.Subject}
+	if !target.Valid() || (req.Role != "member" && req.Role != "manager") {
+		return 0, storage.ErrInvalid
+	}
+	if err := a.Store.SetMemberRole(r.Context(), c.App, r.PathValue("id"), target, req.Role); err != nil {
 		return 0, err
 	}
 	w.WriteHeader(http.StatusNoContent)
