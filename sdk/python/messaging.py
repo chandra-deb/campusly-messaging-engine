@@ -31,10 +31,11 @@ class Client:
             with self.http.open(req, timeout=10) as reply:
                 return json.load(reply) if reply.status != 204 else None
         except HTTPError as error:
-            try:
-                code = json.load(error)["error"]
-            except (KeyError, ValueError, TypeError):
-                code = "http_error"
+            with error:
+                try:
+                    code = json.load(error)["error"]
+                except (KeyError, ValueError, TypeError):
+                    code = "http_error"
             raise MessagingError(error.code, code) from error
 
     def provision(self, kind, members, visibility="private", admission="managed"):

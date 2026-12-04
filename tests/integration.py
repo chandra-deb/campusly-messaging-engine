@@ -106,7 +106,8 @@ class Foundation(unittest.TestCase):
                     self.assertIn(b"messaging_requests_total", response.read())
         with self.assertRaises(HTTPError) as rejected:
             urlopen(Request(BASE + "/v1/conversations", data=b"{}"), timeout=2)
-        self.assertEqual(rejected.exception.code, 401)
+        with rejected.exception as response:
+            self.assertEqual(response.code, 401)
 
     def test_outbox_rollback_restart_and_schema(self):
         room = uuid.UUID(self.room)
