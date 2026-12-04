@@ -32,7 +32,7 @@ Begin with scripts/smoke.py. Follow send from SDK request through HTTP authoriza
 | Confused-deputy revoke nesting | `POST /v1/conversations/{id}/invitations/{invite_id}/revoke` binds the invitation to the named room. An app-scoped `invites:write` service cannot revoke room B's invitation through room A; a cross-room attempt is `404`. |
 | Superseded invitation | A pending invitation consumed by the invitee's open-group `POST /join`, so it cannot be reused after a later leave or removal. An overdue pending invitation becomes `expired` instead. |
 | False-safety `409 invite_accepted` | Revoking an accepted invitation returns `409`, not `204`, because acceptance is terminal and revocation is not removal. If the invitee is currently present, the membership still exists; use `members/remove` with `members:write` to remove current access. |
-| Lazy expiry | List and accept paths treat `expires_at <= statement_timestamp()` as not live without writing. `revoke`, re-invite, or open join may transition an overdue row to `expired`; the row can remain physically `pending` until then. |
+| Lazy expiry | List, accept, and decline paths treat `expires_at <= statement_timestamp()` as not live without writing. `revoke`, re-invite, or open join may transition an overdue row to `expired`; the row can remain physically `pending` until then. |
 
 **Teach-back questions**
 

@@ -27,7 +27,7 @@ The F1.2 design is recorded in [invitations-discovery.md:5-23](../decisions/invi
 
 A keyless group create always allocates a new conversation. That is deliberate F0/F1.1 behaviour, not an accident: [conversations.go:208-211](../../internal/storage/conversations.go#L208-L211) inserts a fresh group row, and the contract states that "without `client_key`, group creation always allocates a new ID, including on retry" ([protocol.md:13](../contracts/protocol.md#L13)). A direct pair is different: it is canonical by the unordered pair, so a retry finds the existing room ([conversations.go:169-189](../../internal/storage/conversations.go#L169-L189)).
 
-The failure appears when a **group** create commits and the caller never sees the response. The caller cannot distinguish "never committed" from "committed, response lost." Retrying a keyless create produces a second group with the same name, the same seed members, and a different ID. Both rooms are real. Both are public if the request said `visibility="public"`. Every later invitation, message, and cursor now has two candidate destinations.
+The failure appears when a **group** create commits and the caller never sees the response. The caller cannot distinguish "never committed" from "committed, response lost." Retrying a keyless create produces a second group with the same visibility, admission, and seed members, and a different ID. Both rooms are real. Both are public if the request said `visibility="public"`. Every later invitation, message, and cursor now has two candidate destinations.
 
 The obvious fix is an idempotency table:
 
@@ -205,8 +205,8 @@ The cursor is attacker-controlled. `decodePageCursor` rejects, before any SQL:
 
 - an empty cursor is the first page at the storage codec; the HTTP query parser never passes `cursor=` because it requires 1..256 characters, and a non-empty cursor longer than 256 characters or containing CR/LF is `400` ([discovery.go:55-60](../../internal/storage/discovery.go#L55-L60));
 - non-canonical or padded base64url, because it uses `base64.RawURLEncoding.Strict()` ([discovery.go:61-64](../../internal/storage/discovery.go#L61-L64));
-- duplicate JSON keys, because struct unmarshalling would silently keep the last one; the decoder walks tokens and records `seen` ([discovery.go:65-96](../../internal/storage/discovery.go#L65-L96));
-- non-string/non-number values, unknown field counts, a missing or wrong `v`, a non-UUID `id`, a non-canonical integer `t` (no leading zeros), or trailing tokens ([discovery.go:98-103](../../internal/storage/discovery.go#L98-L103));
+- duplicate JSON keys, because struct unmarshalling would silently keep the last one; the decoder walks tokens and tracks keys in `fields` ([discovery.go:65-96](../../internal/storage/discovery.go#L65-L96));
+- non-string/non-number values ([discovery.go:84-89](../../internal/storage/discovery.go#L84-L89)), trailing tokens ([discovery.go:94-96](../../internal/storage/discovery.go#L94-L96)), a missing or wrong `v`, a non-UUID `id`, a non-canonical integer `t` (no leading zeros) ([discovery.go:98-103](../../internal/storage/discovery.go#L98-L103)), and exact field counts ([discovery.go:108-114](../../internal/storage/discovery.go#L108-L114));
 - a `t` outside `0..253402300799999999` microseconds ([discovery.go:104-107](../../internal/storage/discovery.go#L104-L107)).
 
 The upper bound is `9999-12-31T23:59:59.999999Z`, the last instant that round-trips cleanly through the timestamp format and stays inside the range the API is willing to hand to PostgreSQL. A forged value near `int64` maximum would otherwise become a `time.Time` far outside the API's 0001–9999 contract. Handing that to the driver is at best a meaningless row position and at worst a timestamp encoding/range failure; either way the request has reached storage, and a failure in the API's default branch becomes `503 storage_unavailable` and increments `messaging_storage_errors_total`. Repeated forged cursors become a cheap error and log generator. The bound converts all of it into a `400 invalid_request` with **zero** storage calls. The test sends a cursor with `t=9223372036854775807` plus malformed base64, wrong versions, bad UUIDs, and duplicate/unknown query parameters, and asserts `400` and an unchanged storage-error counter ([integration.py:1305-1335](../../tests/integration.py#L1305-L1335)).
@@ -353,7 +353,7 @@ WHERE app=$1 AND conversation=$2 AND invitee=$3 AND status='pending'
 
 at [conversations.go:244-247](../../internal/storage/conversations.go#L244-L247). A live invitee who joins an open group therefore consumes the invitation as `superseded`; an overdue one becomes `expired`. The distinction is recorded, not erased.
 
-Why do this? Because the invitation is a single-use admission path. If the invitee joined openly, then left or was removed, a still-pending invitation would be a second admission path that survives the first one. That would let the invitee re-enter a managed room later through an invitation that was never accepted, or make the room's admission history ambiguous. Closing the invitation at join time means "you entered; the invitation is spent." The test creates a live invite and an overdue invite, joins both open rooms, and observes `superseded` and `expired` respectively; it then removes the member and confirms that accepting either invitation is `404` and does not re-admit ([integration.py:1569-1585](../../tests/integration.py#L1569-L1585)).
+Why do this? Because the invitation is a single-use admission path. If the invitee joined openly, then left or was removed, a still-pending invitation would be a second admission path that survives the first one. That would let the invitee re-enter through an invitation that was never accepted (or leave a stale pending invitation visible after joining and leaving), making the room's admission history ambiguous. Closing the invitation at join time means "you entered; the invitation is spent." The test creates a live invite and an overdue invite, joins both open rooms, and observes `superseded` and `expired` respectively; it then removes the member and confirms that accepting either invitation is `404` and does not re-admit ([integration.py:1569-1585](../../tests/integration.py#L1569-L1585)).
 
 ### 5.5 Removing an absent invitee is not cancelling an invitation
 
@@ -372,7 +372,7 @@ The most delicate rule is accepted-invitation replay. The code checks, in order:
 The consequences are exact:
 
 - **Replay while the invitee is a member:** `200` with the original invitation. If the invitee was promoted to `manager`, the replay does not downgrade them. The test promotes Bob, replays the accept, and still sees `manager` ([integration.py:1549-1551](../../tests/integration.py#L1549-L1551)).
-- **Replay while the invitee is absent:** `404 unavailable`, and the replay never re-admits. The test removes Bob and gets `404` for both accept and decline ([integration.py:1552-1555](../../tests/integration.py#L1552-L1555)).
+- **Replay while the invitee is absent:** `404 unavailable`, and the replay never re-admits. Bob leaves the room and gets `404` for both accept and decline ([integration.py:1552-1555](../../tests/integration.py#L1552-L1555)); service removal after accept likewise returns `404` on replay ([integration.py:1727-1730](../../tests/integration.py#L1727-L1730)).
 - **Replay after an independent rejoin:** `200` again, because the invitation is `accepted` and the invitee is now in `members`; the code returns before any membership write. The test rejoins Bob through the open group, captures the `members` row's `xmin`, replays the old accept, and asserts the `xmin` is unchanged ([integration.py:1557-1566](../../tests/integration.py#L1557-L1566)). Not even an update to the same role is allowed, because that would create a new row version and rewrite the membership audit trail.
 - **Decline after acceptance while a member:** `409 invite_accepted`; after leave/removal while absent: `404` ([invitations.go:298-306](../../internal/storage/invitations.go#L298-L306)).
 
@@ -424,9 +424,10 @@ flowchart TD
     I1 -- "yes" --> I2["invitations: pending and live for lists; empty body for revoke"]
 
     R -- "accept or decline" --> J["join, any kind"]
-    J --> J1{"Storage gate: invitee equals caller and live pending?"}
-    J1 -- "no" --> E404
-    J1 -- "yes" --> J2["members role=member; invitation accepted"]
+    J --> J1{"Storage gate: invitee equals caller?"}
+    J1 -- "no or inactive" --> E404
+    J1 -- "accept" --> J2["live pending: role=member + accepted 200; accepted member replay: 200"]
+    J1 -- "decline" --> J3["live pending or declined: 204; accepted member: 409 invite_accepted"]
 
     R -- "members/remove or members/role" --> M["members:write, service only"]
     M --> M1["Storage gate: conversation, member, last-manager rule"]
@@ -498,7 +499,7 @@ stateDiagram-v2
     [*] --> Pending: create on a managed or open group
     Pending --> Accepted: accept before expires_at
     Pending --> Declined: decline before expires_at
-    Pending --> Revoked: revoke by manager or service
+    Pending --> Revoked: revoke by manager or service before expires_at
     Pending --> Expired: lazy transition after expiry
     Pending --> Superseded: invitee joins an open group
     Pending --> Expired: open join after expiry
@@ -544,8 +545,8 @@ sequenceDiagram
         MGR->>DB: lock conversations FOR UPDATE, then update invitation
         MGR->>DB: COMMIT status=revoked
         DB-->>INV: conversation lock granted
-        INV->>DB: new statement: status, expires_at > statement_timestamp()
-        DB-->>INV: status=revoked, live=false
+        INV->>DB: membership read, then status & expires_at > statement_timestamp()
+        DB-->>INV: status=revoked (rejected by status != pending)
         Note over INV: 404 unavailable, zero membership writes
     else Accept wins the queue
         DB-->>INV: conversation lock granted
@@ -605,7 +606,7 @@ Read the registry first:
 4. **Apply missing versions in order.** Only registry entries not already applied are executed; each successful SQL execution inserts its version and checksum ([migrate.go:159-169](../../migrations/migrate.go#L159-L169)). The whole thing commits atomically ([migrate.go:171](../../migrations/migrate.go#L171)); a failed 003 rolls back the DDL and the version row together.
 5. **Compatibility, not just migration.** `CheckCompatibility` requires `count > 0`, `minVer == 1`, `count == maxVer` (contiguous), and `maxVer` inside `3..3` ([migrate.go:174-186](../../migrations/migrate.go#L174-L186)). The API calls it before serving and from `/readyz`; an incompatible schema fails startup with `category="unsupported_schema"` and a low-cardinality `migration_version` field.
 
-**What the tests prove.** `test_fresh_concurrent_migrators` starts two migrators against one empty scratch database, asserts both exit zero, checks exact v3 checksums, and asserts the exact column, constraint, table, and index definitions ([integration.py:323-394](../../tests/integration.py#L323-L394)). `test_legacy_schema_backfill` creates an F0 v1 database, runs the v3 API (it must refuse to start), runs `migrate` twice, asserts the v3 checksums and the unchanged v1 rows, and checks finite backfilled `created_at` ([integration.py:396-433](../../tests/integration.py#L396-L433)). `test_v2_to_v3_upgrade` does the same from an F1.1 v2 database, then starts a disposable API and discovers the pre-existing public groups; the two public rows share the migration timestamp and still paginate deterministically by `id DESC` ([integration.py:435-484](../../tests/integration.py#L435-L484)). `assert_upgrade` is the shared proof: API refusal, two idempotent migrations, exact checksums, preserved rows, finite timestamps, zero invitations, and identical second-run results ([integration.py:487-518](../../tests/integration.py#L487-L518)).
+**What the tests prove.** `test_fresh_concurrent_migrators` starts two migrators against one empty scratch database, asserts both exit zero, checks exact v3 checksums, and asserts the exact column, constraint, table, and index definitions ([integration.py:323-394](../../tests/integration.py#L323-L394)). `test_legacy_schema_backfill` creates an F0 v1 database, runs the v3 API (it must refuse to start), runs `migrate` twice, asserts the v3 checksums and the unchanged v1 rows, and checks finite backfilled `created_at` ([integration.py:396-433](../../tests/integration.py#L396-L433)). `test_v2_to_v3_upgrade` does the same from an F1.1 v2 database, then starts a disposable API and discovers the pre-existing public groups; the two public rows share the migration timestamp and still paginate deterministically by `id DESC` ([integration.py:435-485](../../tests/integration.py#L435-L485)). `assert_upgrade` is the shared proof: API refusal, two idempotent migrations, exact checksums, preserved rows, finite timestamps, zero invitations, and identical second-run results ([integration.py:487-518](../../tests/integration.py#L487-L518)).
 
 **Operational caveat.** The migration is additive but not zero-downtime across schema versions: v2 rejects v3 at startup, and v3 rejects v1/v2. Operators drain older API instances before applying 003. A failed migration rolls back atomically, but restoring a pre-upgrade backup discards every subsequent invitation, acceptance, revocation, and keyed provision; reconcile access before reopening traffic ([invitations-discovery.md:21-25](../decisions/invitations-discovery.md#L21-L25)).
 
@@ -629,7 +630,7 @@ Read `validateMembers` first: [conversations.go:87-126](../../internal/storage/c
 1. Validate and, if keyed, require a valid `service:` creator and compute the hash ([conversations.go:148-162](../../internal/storage/conversations.go#L148-L162)). The API's `provision` route is `serviceOnly`, but the storage check is independent: a caller that reaches `Create` directly still cannot key a room as a human or agent.
 2. Begin `READ COMMITTED` ([conversations.go:163](../../internal/storage/conversations.go#L163)).
 3. Direct path: sort the two IDs, look up `direct_pair`, insert with `ON CONFLICT DO NOTHING`, and on conflict re-look-up in the new snapshot ([conversations.go:169-189](../../internal/storage/conversations.go#L169-L189)). Direct pairs are canonical and unaffected by `client_key`.
-4. Keyed group path: the `INSERT ... ON CONFLICT ... DO NOTHING RETURNING id` at [conversations.go:190-194](../../internal/storage/conversations.go#L190-L194); on no row, the fresh `SELECT id, provision_hash` at [conversations.go:195-199](../../internal/storage/conversations.go#L195-L199); on mismatch, `ErrConflict` at [conversations.go:203-204](../../internal/storage/conversations.go#L203-L204); on match, return the original ID and commit at [conversations.go:205-206](../../internal/storage/conversations.go#L205-L206).
+4. Keyed group path: the `INSERT ... ON CONFLICT ... DO NOTHING RETURNING id` at [conversations.go:190-194](../../internal/storage/conversations.go#L190-L194); on no row, the fresh `SELECT id, provision_hash` at [conversations.go:195-199](../../internal/storage/conversations.go#L195-L199); on mismatch, `ErrConflict` at [conversations.go:203-204](../../internal/storage/conversations.go#L203-L204); on match, return the original ID and commit at [conversations.go:206](../../internal/storage/conversations.go#L206).
 5. Keyless group path: a plain insert that always allocates a new ID ([conversations.go:208-211](../../internal/storage/conversations.go#L208-L211)).
 6. Seed members in one `unnest` insert with roles ([conversations.go:215-220](../../internal/storage/conversations.go#L215-L220)). This is the only write after the conversation insert; if it fails, the whole transaction rolls back, including the keyed conversation.
 
@@ -741,7 +742,7 @@ then `lockInvitationGroup`. The first statement is unlocked and binds the invite
 `DeclineInvitation` is [invitations.go:270-322](../../internal/storage/invitations.go#L270-L322):
 
 - It uses the same pre-read and lock.
-- `status == "declined"` is idempotent `204` before any membership check ([invitations.go:298-300](../../internal/storage/invitations.go#L298-L300)).
+- `status == "declined"` returns idempotent `204` regardless of `isMember` (checked before the `accepted && isMember` branch; `invitationMembership` already ran at [invitations.go:285-288](../../internal/storage/invitations.go#L285-L288) to preserve `conversations -> members -> invitations`) ([invitations.go:298-300](../../internal/storage/invitations.go#L298-L300)).
 - `status == "accepted" && isMember` is `ErrInviteAccepted` -> `409` ([invitations.go:301-303](../../internal/storage/invitations.go#L301-L303)).
 - A non-pending or non-live invitation is `404` ([invitations.go:304-306](../../internal/storage/invitations.go#L304-L306)).
 - A live pending invitation is updated to `declined` with the post-lock time; `RowsAffected() != 1` is `404` ([invitations.go:308-320](../../internal/storage/invitations.go#L308-L320)).
@@ -812,7 +813,7 @@ The handlers are thin by design:
 - `create` reads and validates the body, calls `Store.Create`, and returns `{"id": id}` with `200` ([api.go:519-536](../../internal/httpapi/api.go#L519-L536)).
 - `discover` parses the list query, calls `Store.Discover`, and returns the page with `[]` if needed ([api.go:703-720](../../internal/httpapi/api.go#L703-L720)).
 - `createInvitation` reads and validates the strict `{kind, sub, ttl_seconds?}` body, then calls `Store.CreateInvitation` ([api.go:722-739](../../internal/httpapi/api.go#L722-L739)).
-- `listRoomInvitations` and `listInvitations` parse a cursor-only list query and return `{"invitations":[]}` for an empty page ([api.go:741-791](../../internal/httpapi/api.go#L741-L791)).
+- `listRoomInvitations` and `listInvitations` parse a `limit`/`cursor` list query (without `admission`) and return `{"invitations":[]}` for an empty page ([api.go:741-758](../../internal/httpapi/api.go#L741-L758), [api.go:774-791](../../internal/httpapi/api.go#L774-L791)).
 - `revokeInvitation` requires an empty body and calls `Store.RevokeInvitation` with both path UUIDs ([api.go:760-772](../../internal/httpapi/api.go#L760-L772)).
 - `acceptInvitation` and `declineInvitation` require an empty body and pass only `invite_id`; the invitee is derived from the credential inside storage ([api.go:793-820](../../internal/httpapi/api.go#L793-L820)).
 
@@ -835,8 +836,8 @@ The SDK does not retry a keyed create, an accept, a decline, or a revoke. That i
 
 The suite is not a happy-path suite. Read the harness before the tests:
 
-- **Disposable-lab guard.** `disposable_compose()` refuses to run unless the Compose project matches `msg-f0-<hex>`, the sentinel file exists, and the token matches the project ([integration.py:26-57](../../tests/integration.py#L26-L57)). This is why the suite can create triggers, policies, and scratch databases without touching a shared instance.
-- **Advisory gate.** `transaction_gate` opens a psql transaction that holds an advisory lock and prints its backend PID ([integration.py:637-660](../../tests/integration.py#L637-L660)); `advisory_gate` uses `pg_advisory_xact_lock(19480, 1)` ([integration.py:662-663](../../tests/integration.py#L662-L663)).
+- **Disposable-lab guard.** `disposable_compose()` refuses to run unless the Compose project matches `msg-f0-<hex>`, the sentinel file exists, and the token matches the project ([integration.py:26-55](../../tests/integration.py#L26-L55)). This is why the suite can create triggers, policies, and scratch databases without touching a shared instance.
+- **Lock gate.** `transaction_gate(lock_sql)` opens a psql transaction that executes the supplied lock statement (advisory lock, `LOCK TABLE`, or `SELECT ... FOR UPDATE`) and prints its backend PID ([integration.py:637-660](../../tests/integration.py#L637-L660)); `advisory_gate` wraps it with `pg_advisory_xact_lock(19480, 1)` ([integration.py:662-663](../../tests/integration.py#L662-L663)).
 - **Blocker observation.** `waiting_backend` polls `pg_stat_activity` for an active `messaging` backend whose `pg_blocking_pids(pid)` contains the expected blocker and whose predicate matches ([integration.py:665-681](../../tests/integration.py#L665-L681)). It also checks that only one backend matches and that the request is still pending. `wait_at_gate` adds `wait_event='advisory' AND backend_xmin IS NOT NULL` to prove the first HTTP backend has an active snapshot ([integration.py:683-687](../../tests/integration.py#L683-L687)).
 - **Ordered writes.** `write_gate` installs a `BEFORE INSERT/DELETE/UPDATE` trigger that takes the advisory gate; `ordered_writes` pauses the first request inside its write statement, after its conversation lock, and submits the second once the first is provably at the gate ([integration.py:689-715](../../tests/integration.py#L689-L715)). `ordered_requests` releases the gate before waiting for results, including on failure ([integration.py:717-734](../../tests/integration.py#L717-L734)).
 - **HTTP-level actor.** `response` keeps the raw status and JSON so race assertions can distinguish `204`, `404`, and `409` without the SDK unwrapping success ([integration.py:632-635](../../tests/integration.py#L632-L635)).
@@ -847,7 +848,7 @@ Then read the claims in groups:
 - **Act II.** `test_discovery_visibility_filters_and_access` checks the exact five-field shape, app isolation, admission filters, cursor mismatch, scope denial, and the `public/managed` versus `public/open` access difference ([integration.py:1231-1277](../../tests/integration.py#L1231-L1277)). `test_discovery_keyset_ties_and_microseconds` checks equal timestamps, reverse-UUID ties, and 1-microsecond separation with `limit=1` ([integration.py:1279-1303](../../tests/integration.py#L1279-L1303)). `test_invalid_discovery_queries_do_not_reach_storage` checks malformed cursors and query parameters, and asserts the storage-error counter does not move ([integration.py:1305-1335](../../tests/integration.py#L1305-L1335)).
 - **Act III/IV.** `test_manager_and_service_invitation_lifecycle` covers the shape, lists, accept/replay, service non-membership, and `404` for non-managers ([integration.py:1378-1407](../../tests/integration.py#L1378-L1407)). `test_invitation_scope_and_authority_denials` covers scope `403`, ordinary-member/outsider `404`, direct/missing/cross-app `404`, and cross-room revoke `404` ([integration.py:1409-1447](../../tests/integration.py#L1409-L1447)). `test_invitation_cross_app_colliding_ids` proves app-scoped IDs and invitations do not leak across apps ([integration.py:1449-1478](../../tests/integration.py#L1449-L1478)). `test_invitation_strict_json_and_empty_bodies` covers `ttl_seconds` `1.0`, `1e0`, `0`, `604801`, `null`, duplicate/case/unknown keys, and non-empty revoke/accept/decline bodies ([integration.py:1480-1498](../../tests/integration.py#L1480-L1498)). `test_invitation_typed_and_dot_subjects` covers human/agent/service and `.`/`..` invitees ([integration.py:1500-1515](../../tests/integration.py#L1500-L1515)). `test_invitation_decline_revoke_and_reinvite` covers `409 already_member`, `409 invite_pending`, idempotent decline/revoke, remove-absent not cancelling a pending invite, and re-invite ([integration.py:1517-1540](../../tests/integration.py#L1517-L1540)). `test_accepted_invitation_replay_after_role_change_leave_and_rejoin` covers `409 invite_accepted`, manager preservation, `404` while absent, and `200` with an unchanged `xmin` after independent rejoin ([integration.py:1542-1567](../../tests/integration.py#L1542-L1567)). `test_open_join_closes_live_and_overdue_invitations` covers `superseded`/`expired`, the post-removal `404`, and list pagination ([integration.py:1569-1602](../../tests/integration.py#L1569-L1602)). `test_invitation_expiry_and_lazy_resolution` covers hidden overdue rows, `accept` `404`, lazy `expired`, and a fresh pending invitation ([integration.py:1604-1624](../../tests/integration.py#L1604-L1624)).
 - **Barriers.** `test_accept_and_revoke_orderings` runs both orders and asserts `409 invite_accepted` or `404` with no partial membership ([integration.py:1626-1648](../../tests/integration.py#L1626-L1648)). `test_concurrent_accept_replays_same_invitation` runs two accepts and asserts identical `200` responses and one member ([integration.py:1650-1661](../../tests/integration.py#L1650-L1661)). `test_invitation_authority_loss_orderings` runs all eight manager create/revoke versus remove/demote pairings with a second manager present ([integration.py:1663-1712](../../tests/integration.py#L1663-L1712)). `test_accept_and_remove_invitee_orderings` covers accept/remove in both orders ([integration.py:1714-1741](../../tests/integration.py#L1714-L1741)). `test_accept_waits_past_expiry_and_strict_microsecond_boundary` is the two-layer expiry proof: the queued accept is blocked while live, released after expiry, gets `404` with no membership, and the rolled-back `-1/0/+1` probe returns `accepted`/`rejected_23514`/`rejected_23514` ([integration.py:1743-1799](../../tests/integration.py#L1743-L1799)).
-- **Migrations.** `test_fresh_concurrent_migrators`, `test_legacy_schema_backfill`, and `test_v2_to_v3_upgrade` are described in §8.2 ([integration.py:323-394](../../tests/integration.py#L323-L394), [integration.py:396-433](../../tests/integration.py#L396-L433), [integration.py:435-484](../../tests/integration.py#L435-L484)).
+- **Migrations.** `test_fresh_concurrent_migrators`, `test_legacy_schema_backfill`, and `test_v2_to_v3_upgrade` are described in §8.2 ([integration.py:323-394](../../tests/integration.py#L323-L394), [integration.py:396-433](../../tests/integration.py#L396-L433), [integration.py:435-485](../../tests/integration.py#L435-L485)).
 
 ## 9. Hands-on local fault drills
 
@@ -867,7 +868,7 @@ export MESSAGING_PORT="$PORT"
 export BASE="http://127.0.0.1:$PORT"
 ```
 
-`make up` builds the API image, starts PostgreSQL, runs the `migrate` service, and starts the API; `make smoke` waits for `/readyz` and performs one send/history round trip. The Compose port and API environment are defined at [compose.yaml:34-48](../../compose.yaml#L34-L48); the Make targets at [Makefile:18-27](../../Makefile#L18-L27). The Python helpers in [smoke.py:31-42](../../scripts/smoke.py#L31-L42) mint tokens with `.local/devissuer` and point the SDK at `BASE`.
+`make up` builds the API image, starts PostgreSQL, runs the `migrate` service, and starts the API; `make smoke` waits for `/readyz` and performs one send/history round trip. The Compose port and API environment are defined at [compose.yaml:34-48](../../compose.yaml#L34-L48); the Make targets at [Makefile:18-27](../../Makefile#L18-L27). The Python helpers in [smoke.py:31-41](../../scripts/smoke.py#L31-L41) mint tokens with `.local/devissuer` and point the SDK at `BASE`.
 
 A quick token sanity check:
 
@@ -1107,7 +1108,7 @@ The first invite is `expired` because `revoke` observed it overdue; the second i
 
 ### 9.4 Drill 4 — inspect the real PostgreSQL barriers and the microsecond probe
 
-**Part A — run the disposable verifier.** `make verify` allocates a fresh `msg-f0-<hex>` Compose project, sentinel file, volume, and port; it refuses to use a shared database by construction ([verify.sh:5-37](../../scripts/verify.sh#L5-L37), [integration.py:26-57](../../tests/integration.py#L26-L57)). Run:
+**Part A — run the disposable verifier.** `make verify` allocates a fresh `msg-f0-<hex>` Compose project, sentinel file, volume, and port; it refuses to use a shared database by construction ([verify.sh:5-37](../../scripts/verify.sh#L5-L37), [integration.py:26-55](../../tests/integration.py#L26-L55)). Run:
 
 ```bash
 set -o pipefail
