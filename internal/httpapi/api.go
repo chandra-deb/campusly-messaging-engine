@@ -166,6 +166,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/invitations/{invite_id}/decline", a.authorize("decline_invitation", "join", false, a.declineInvitation))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		if r.RequestURI == "*" {
 			mux.ServeHTTP(w, r)
 			return
@@ -374,8 +375,11 @@ func read(w http.ResponseWriter, r *http.Request, v any) error {
 	if r.Body == nil {
 		return storage.ErrInvalid
 	}
-	if ct := r.Header.Get("Content-Type"); ct != "" {
-		mediaType, _, err := mime.ParseMediaType(ct)
+	if cts := r.Header.Values("Content-Type"); len(cts) > 0 {
+		if len(cts) != 1 {
+			return storage.ErrInvalid
+		}
+		mediaType, _, err := mime.ParseMediaType(cts[0])
 		if err != nil || mediaType != "application/json" {
 			return storage.ErrInvalid
 		}

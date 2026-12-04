@@ -2489,3 +2489,60 @@ func TestInvitationNilStore(t *testing.T) {
 		})
 	}
 }
+
+func TestCanonicalRedirectNoStoreAndMultiContentType(t *testing.T) {
+	auth := newTestAuth(t)
+	store := &fakeStore{}
+	api := &API{
+		Store:      store,
+		ReadyCheck: func(context.Context) error { return nil },
+		Auth:       auth.verifier,
+	}
+	h := api.Handler()
+
+	// Canonical-path 301 redirects preserve query strings (e.g., cursors) and must carry no-store.
+	for _, rawPath := range []string{
+		"/v1//invitations?cursor=opaque",
+		"/v1/./discover/conversations?cursor=opaque",
+	} {
+		req := httptest.NewRequest(http.MethodGet, rawPath, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusMovedPermanently {
+			t.Fatalf("GET %s: status = %d, want 301", rawPath, rec.Code)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+			t.Fatalf("GET %s: Cache-Control = %q, want no-store", rawPath, got)
+		}
+	}
+
+	// Operational endpoints also receive Cache-Control: no-store from the outer wrapper.
+	for _, opPath := range []string{"/healthz", "/readyz", "/metrics"} {
+		req := httptest.NewRequest(http.MethodGet, opPath, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+			t.Fatalf("GET %s: Cache-Control = %q, want no-store", opPath, got)
+		}
+	}
+
+	// Explicit empty or multiple Content-Type headers are rejected before storage.
+	tok := auth.token(t, "service", "svc", "invites:write")
+	for _, tc := range []struct {
+		name   string
+		values []string
+	}{
+		{"empty_header", []string{""}},
+		{"conflicting_second_header", []string{"application/json", "text/plain"}},
+		{"duplicate_json_header", []string{"application/json", "application/json"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/v1/conversations/"+testRoomID+"/invitations", strings.NewReader(`{"kind":"human","sub":"bob"}`))
+			req.Header.Set("Authorization", "Bearer "+tok)
+			req.Header["Content-Type"] = tc.values
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+		})
+	}
+}
