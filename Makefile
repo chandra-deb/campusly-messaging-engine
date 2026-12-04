@@ -5,9 +5,8 @@ COMPOSE_PROJECT_NAME := $(shell ref=$$(git symbolic-ref --quiet --short HEAD 2>/
 	echo "campusly-messaging-$${slug:-dev}"; fi)
 endif
 COMPOSE = docker compose --env-file .local/dev.env -p $(COMPOSE_PROJECT_NAME)
+.DEFAULT_GOAL := check
 .PHONY: check prepare up down reset smoke verify project
-project:
-	@echo $(COMPOSE_PROJECT_NAME)
 prepare:
 	bash scripts/prepare.sh
 check:
@@ -25,3 +24,5 @@ smoke:
 	COMPOSE_PROJECT_NAME=$(COMPOSE_PROJECT_NAME) python3 scripts/smoke.py
 verify: check prepare
 	bash scripts/verify.sh
+project:
+	@echo $(COMPOSE_PROJECT_NAME)

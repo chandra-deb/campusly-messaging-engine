@@ -18,6 +18,8 @@ The API binds to 127.0.0.1:18094 on the host. Set MESSAGING_PORT to choose a dif
 
 ## Reproduce the focused checks
 
+Ensure `go` is on `PATH` first (use the `export PATH=...` command above if running with the workstation's cached toolchain):
+
 ```bash
 make check
 make verify

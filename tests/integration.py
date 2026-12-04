@@ -1,5 +1,7 @@
 """Focused F0 checks against the disposable Compose project created by verify.sh."""
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -10,9 +12,11 @@ from time import monotonic, sleep
 import unittest
 import uuid
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
 from smoke import BASE, client, ready
 from messaging import MessagingError
 
@@ -50,12 +54,46 @@ def disposable_compose():
 
 
 COMPOSE = disposable_compose()
-PSQL = COMPOSE + ["exec", "-T", "db", "psql", "-XqAt", "-v", "ON_ERROR_STOP=1",
-                  "-U", "postgres", "-d", "messaging"]
 
 
-def sql(query, timeout=10):
-    return subprocess.check_output(PSQL, input=query, text=True, timeout=timeout).strip()
+def psql_cmd(database="messaging"):
+    return COMPOSE + ["exec", "-T", "db", "psql", "-XqAt", "-v", "ON_ERROR_STOP=1",
+                      "-U", "postgres", "-d", database]
+
+
+PSQL = psql_cmd("messaging")
+
+
+def sql(query, timeout=10, database="messaging"):
+    return subprocess.check_output(psql_cmd(database), input=query, text=True, timeout=timeout).strip()
+
+
+def messaging_password():
+    env_path = ROOT / ".local" / "dev.env"
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        key, sep, value = line.partition("=")
+        if sep and key.strip() == "MESSAGING_PASSWORD":
+            return value.strip()
+    raise RuntimeError("MESSAGING_PASSWORD not found in .local/dev.env")
+
+
+def scratch_database_url(database):
+    return f"postgres://messaging:{quote(messaging_password(), safe='')}@db:5432/{database}?sslmode=disable"
+
+
+def parse_json_logs(text):
+    entries = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(entry, dict):
+            entries.append(entry)
+    return entries
 
 
 class Foundation(unittest.TestCase):
@@ -81,6 +119,8 @@ class Foundation(unittest.TestCase):
 
     def test_identity_and_membership(self):
         self.denied(403, self.alice.provision, "group", self.members)
+        agent_with_provision = self.signed_client("agent", "a", "provision join send history")
+        self.denied(403, agent_with_provision.provision, "group", self.members)
         self.denied(403, self.provisioner.history, self.room)
         for room in (self.room, str(uuid.uuid4())):
             self.denied(404, self.outsider.history, room)
@@ -221,11 +261,124 @@ class Foundation(unittest.TestCase):
         self.assertEqual(self.alice.history(self.room), [])
 
     def test_concurrent_migrators(self):
-        command = COMPOSE + ["run", "--rm", "--no-deps", "migrate"]
+        command = COMPOSE + ["run", "--rm", "--no-deps", "-T", "migrate"]
         with ThreadPoolExecutor(max_workers=2) as pool:
             runs = [pool.submit(subprocess.run, command, check=True, timeout=45) for _ in range(2)]
             for run in runs:
                 self.assertEqual(run.result().returncode, 0)
+
+    def test_fresh_concurrent_migrators(self):
+        scratch_db = f"scratch_{uuid.uuid4().hex[:12]}"
+        foundation_sql = (ROOT / "migrations" / "001_foundation.sql").read_text(encoding="utf-8")
+        expected_checksum = hashlib.sha256(foundation_sql.encode("utf-8")).hexdigest()
+        sql(f"CREATE DATABASE {scratch_db} OWNER messaging;", database="postgres")
+        try:
+            env = {**os.environ, "DATABASE_URL": scratch_database_url(scratch_db)}
+            command = COMPOSE + ["run", "--rm", "--no-deps", "-T", "-e", "DATABASE_URL", "migrate"]
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                runs = [
+                    pool.submit(subprocess.run, command, env=env, capture_output=True, text=True, timeout=45)
+                    for _ in range(2)
+                ]
+                for run in runs:
+                    res = run.result()
+                    self.assertEqual(res.returncode, 0, res.stderr)
+
+            rows = sql(
+                "SELECT version, checksum, applied_at IS NOT NULL FROM schema_versions ORDER BY version;",
+                database=scratch_db,
+            ).splitlines()
+            self.assertEqual(len(rows), 1)
+            version, checksum, has_applied_at = rows[0].split("|")
+            self.assertEqual(version, "1")
+            self.assertRegex(checksum, r"^[0-9a-f]{64}$")
+            self.assertEqual(checksum, expected_checksum)
+            self.assertEqual(has_applied_at, "t")
+
+            tables = sql(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = 'public' AND table_name IN ('conversations','members','messages','outbox') "
+                "ORDER BY table_name;",
+                database=scratch_db,
+            ).splitlines()
+            self.assertEqual(tables, ["conversations", "members", "messages", "outbox"])
+        finally:
+            sql(f"DROP DATABASE IF EXISTS {scratch_db} WITH (FORCE);", database="postgres")
+
+    def test_legacy_schema_backfill(self):
+        scratch_db = f"scratch_{uuid.uuid4().hex[:12]}"
+        foundation_sql = (ROOT / "migrations" / "001_foundation.sql").read_text(encoding="utf-8")
+        expected_checksum = hashlib.sha256(foundation_sql.encode("utf-8")).hexdigest()
+        sql(f"CREATE DATABASE {scratch_db} OWNER messaging;", database="postgres")
+        try:
+            setup_sql = (
+                "SET ROLE messaging;\n"
+                + foundation_sql
+                + "\nCREATE TABLE schema_versions (version integer PRIMARY KEY);\n"
+                + "INSERT INTO schema_versions(version) VALUES (1);\n"
+            )
+            sql(setup_sql, database=scratch_db)
+            cols_before = sql(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema = 'public' AND table_name = 'schema_versions' ORDER BY column_name;",
+                database=scratch_db,
+            ).splitlines()
+            self.assertEqual(cols_before, ["version"])
+
+            env = {**os.environ, "DATABASE_URL": scratch_database_url(scratch_db)}
+            res = subprocess.run(
+                COMPOSE + ["run", "--rm", "--no-deps", "-T", "-e", "DATABASE_URL", "migrate"],
+                env=env, capture_output=True, text=True, timeout=45,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+
+            rows = sql(
+                "SELECT version, checksum, applied_at IS NOT NULL FROM schema_versions ORDER BY version;",
+                database=scratch_db,
+            ).splitlines()
+            self.assertEqual(len(rows), 1)
+            version, checksum, has_applied_at = rows[0].split("|")
+            self.assertEqual(version, "1")
+            self.assertEqual(checksum, expected_checksum)
+            self.assertEqual(has_applied_at, "t")
+        finally:
+            sql(f"DROP DATABASE IF EXISTS {scratch_db} WITH (FORCE);", database="postgres")
+
+    def test_startup_compatibility_gate(self):
+        try:
+            sql("INSERT INTO schema_versions(version) VALUES (999)")
+            res = subprocess.run(
+                COMPOSE + ["run", "--rm", "--no-deps", "-T", "api"],
+                capture_output=True, text=True, timeout=30,
+            )
+        finally:
+            sql("DELETE FROM schema_versions WHERE version = 999")
+        self.assertNotEqual(res.returncode, 0)
+        entries = parse_json_logs(res.stderr)
+        self.assertTrue(
+            any(
+                entry.get("reason") == "database compatibility check failed"
+                and entry.get("category") == "unsupported_schema"
+                and entry.get("migration_version") == 999
+                for entry in entries
+            ),
+            f"expected unsupported_schema migration_version=999 log in stderr, got: {res.stderr}",
+        )
+
+        bad_dsn = "postgres://messaging:invalid@127.0.0.1:1/messaging?sslmode=disable&connect_timeout=1"
+        res = subprocess.run(
+            COMPOSE + ["run", "--rm", "--no-deps", "-T", "-e", f"DATABASE_URL={bad_dsn}", "api"],
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertNotEqual(res.returncode, 0)
+        entries = parse_json_logs(res.stderr)
+        self.assertTrue(
+            any(entry.get("reason") == "database compatibility check failed" for entry in entries),
+            f"expected database compatibility check failed log in stderr, got: {res.stderr}",
+        )
+        combined = res.stdout + "\n" + res.stderr
+        for forbidden in ("invalid", bad_dsn, "postgres://", "127.0.0.1:1"):
+            self.assertNotIn(forbidden, combined)
 
     def test_readiness_and_liveness_with_incompatible_schema(self):
         try:
