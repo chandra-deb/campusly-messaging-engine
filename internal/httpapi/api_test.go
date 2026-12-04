@@ -8,9 +8,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1190,10 +1192,217 @@ func TestMemberLifecycleWrongMethods(t *testing.T) {
 			if got := decodeError(t, rec); got != "method_not_allowed" {
 				t.Fatalf("%s %s: error=%q want method_not_allowed", method, path, got)
 			}
+			if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+				t.Fatalf("%s %s: Cache-Control=%q want no-store", method, path, got)
+			}
 			allow := rec.Header().Get("Allow")
-			if !strings.Contains(allow, http.MethodPost) {
-				t.Fatalf("%s %s: Allow header=%q want containing POST", method, path, allow)
+			if allow != http.MethodPost {
+				t.Fatalf("%s %s: Allow header=%q want POST", method, path, allow)
 			}
 		}
+	}
+}
+
+func TestNilStoreValidatesBeforeStorageError(t *testing.T) {
+	auth := newTestAuth(t)
+	api := &API{Store: nil, Auth: auth.verifier}
+	h := api.Handler()
+
+	leaveTok := auth.token(t, "human", "alice", "leave")
+	svcTok := auth.token(t, "service", "admin", "provision members:write")
+	sendTok := auth.token(t, "human", "alice", "send history")
+
+	invalidCases := []struct {
+		name, method, path, tok, body string
+	}{
+		{"leave_nonempty", http.MethodPost, "/v1/conversations/" + testRoomID + "/leave", leaveTok, `{}`},
+		{"remove_malformed", http.MethodPost, "/v1/conversations/" + testRoomID + "/members/remove", svcTok, `{"kind":"human","sub":""}`},
+		{"role_malformed", http.MethodPost, "/v1/conversations/" + testRoomID + "/members/role", svcTok, `{"kind":"human","sub":"a","role":"owner"}`},
+		{"provision_invalid", http.MethodPost, "/v1/conversations", svcTok, `{"kind":"direct","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"a","role":""},{"kind":"agent","sub":"a"}]}`},
+		{"send_invalid", http.MethodPost, "/v1/conversations/" + testRoomID + "/messages", sendTok, `{"client_key":"k1","text":"   "}`},
+		{"history_invalid_query", http.MethodGet, "/v1/conversations/" + testRoomID + "/messages?limit=0", sendTok, ""},
+	}
+	for _, tc := range invalidCases {
+		t.Run("invalid/"+tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Authorization", "Bearer "+tc.tok)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest || decodeError(t, rec) != "invalid_request" {
+				t.Fatalf("%s: got status=%d body=%s, want 400 invalid_request", tc.name, rec.Code, rec.Body.String())
+			}
+		})
+	}
+	// None of the invalid inputs above may increment messaging_storage_errors_total.
+	metricsRec := httptest.NewRecorder()
+	h.ServeHTTP(metricsRec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(metricsRec.Body.String(), "messaging_storage_errors_total 0\n") {
+		t.Fatalf("invalid bodies incremented storage_errors_total:\n%s", metricsRec.Body.String())
+	}
+
+	validCases := []struct {
+		name, method, path, tok, body string
+	}{
+		{"leave_valid", http.MethodPost, "/v1/conversations/" + testRoomID + "/leave", leaveTok, ""},
+		{"remove_valid", http.MethodPost, "/v1/conversations/" + testRoomID + "/members/remove", svcTok, `{"kind":"human","sub":"a"}`},
+		{"role_valid", http.MethodPost, "/v1/conversations/" + testRoomID + "/members/role", svcTok, `{"kind":"human","sub":"a","role":"manager"}`},
+		{"provision_valid", http.MethodPost, "/v1/conversations", svcTok, `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"a"}]}`},
+		{"send_valid", http.MethodPost, "/v1/conversations/" + testRoomID + "/messages", sendTok, `{"client_key":"k1","text":"hello"}`},
+		{"history_valid", http.MethodGet, "/v1/conversations/" + testRoomID + "/messages", sendTok, ""},
+	}
+	for _, tc := range validCases {
+		t.Run("valid/"+tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Authorization", "Bearer "+tc.tok)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusServiceUnavailable || decodeError(t, rec) != "storage_unavailable" {
+				t.Fatalf("%s: got status=%d body=%s, want 503 storage_unavailable", tc.name, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestStrictJSONKeysContentTypeAndRolePresence(t *testing.T) {
+	auth := newTestAuth(t)
+	called := false
+	api := &API{
+		Store: &fakeStore{
+			createFn: func(_ context.Context, _ string, _ storage.Conversation) (string, error) {
+				called = true
+				return testRoomID, nil
+			},
+			removeMemberFn: func(_ context.Context, _, _ string, _ identity.Principal) error {
+				called = true
+				return nil
+			},
+			setMemberRoleFn: func(_ context.Context, _, _ string, _ identity.Principal, _ string) error {
+				called = true
+				return nil
+			},
+		},
+		Auth: auth.verifier,
+	}
+	h := api.Handler()
+	svcTok := auth.token(t, "service", "admin", "provision members:write")
+
+	badCases := []struct {
+		name, path, contentType, body string
+	}{
+		{"remove_uppercase_SUB", "/v1/conversations/" + testRoomID + "/members/remove", "application/json", `{"kind":"human","SUB":"a"}`},
+		{"remove_case_variant_overwrite", "/v1/conversations/" + testRoomID + "/members/remove", "application/json", `{"kind":"human","sub":"safe","SUB":"victim"}`},
+		{"remove_duplicate_key", "/v1/conversations/" + testRoomID + "/members/remove", "application/json", `{"kind":"human","sub":"a","sub":"b"}`},
+		{"remove_null_sub", "/v1/conversations/" + testRoomID + "/members/remove", "application/json", `{"kind":"human","sub":null}`},
+		{"remove_text_plain", "/v1/conversations/" + testRoomID + "/members/remove", "text/plain", `{"kind":"human","sub":"a"}`},
+		{"role_uppercase_ROLE", "/v1/conversations/" + testRoomID + "/members/role", "application/json", `{"kind":"human","sub":"a","ROLE":"manager"}`},
+		{"role_duplicate_role", "/v1/conversations/" + testRoomID + "/members/role", "application/json", `{"kind":"human","sub":"a","role":"member","role":"manager"}`},
+		{"role_text_plain", "/v1/conversations/" + testRoomID + "/members/role", "text/plain", `{"kind":"human","sub":"a","role":"manager"}`},
+		{"direct_explicit_empty_role", "/v1/conversations", "application/json", `{"kind":"direct","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"a","role":""},{"kind":"agent","sub":"a"}]}`},
+		{"direct_explicit_null_role", "/v1/conversations", "application/json", `{"kind":"direct","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"a","role":null},{"kind":"agent","sub":"a"}]}`},
+		{"direct_explicit_member_role", "/v1/conversations", "application/json", `{"kind":"direct","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"a","role":"member"},{"kind":"agent","sub":"a"}]}`},
+		{"group_explicit_empty_role", "/v1/conversations", "application/json", `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"a","role":""}]}`},
+		{"group_explicit_null_role", "/v1/conversations", "application/json", `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"a","role":null}]}`},
+		{"group_uppercase_member_key", "/v1/conversations", "application/json", `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","SUB":"a"}]}`},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			called = false
+			req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Authorization", "Bearer "+svcTok)
+			if tc.contentType != "" {
+				req.Header.Set("Content-Type", tc.contentType)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest || decodeError(t, rec) != "invalid_request" {
+				t.Fatalf("%s: status=%d body=%s, want 400 invalid_request", tc.name, rec.Code, rec.Body.String())
+			}
+			if called {
+				t.Fatalf("%s: store must not be called on rejected payload", tc.name)
+			}
+		})
+	}
+
+	// application/json with charset parameter must still succeed.
+	called = false
+	req := httptest.NewRequest(http.MethodPost, "/v1/conversations/"+testRoomID+"/members/remove", strings.NewReader(`{"kind":"human","sub":"a"}`))
+	req.Header.Set("Authorization", "Bearer "+svcTok)
+	req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent || !called {
+		t.Fatalf("application/json; charset=utf-8: status=%d called=%v, want 204 true", rec.Code, called)
+	}
+}
+
+func TestLeaveHTTP11FramingAndKeepAliveReuse(t *testing.T) {
+	auth := newTestAuth(t)
+	api := &API{Store: &fakeStore{}, Auth: auth.verifier}
+	srv := httptest.NewServer(api.Handler())
+	defer srv.Close()
+
+	tok := auth.token(t, "human", "alice", "leave")
+	client := srv.Client()
+	url := srv.URL + "/v1/conversations/" + testRoomID + "/leave"
+
+	// 1) Fixed-length empty body -> 204, followed by a second request reusing the same TCP connection.
+	reused := false
+	for i := range 2 {
+		req, err := http.NewRequest(http.MethodPost, url, http.NoBody)
+		if err != nil {
+			t.Fatalf("new request %d: %v", i, err)
+		}
+		req.Header.Set("Authorization", "Bearer "+tok)
+		if i == 1 {
+			req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
+				GotConn: func(info httptrace.GotConnInfo) { reused = info.Reused },
+			}))
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatalf("empty fixed-length leave %d: %v", i, err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("empty fixed-length leave %d: status=%d want 204", i, resp.StatusCode)
+		}
+	}
+	if !reused {
+		t.Fatal("expected HTTP/1.1 keep-alive connection reuse after empty /leave")
+	}
+
+	// 2) Empty chunked body (unknown ContentLength = -1, EOF immediately) -> 204.
+	chunkedEmpty := io.NopCloser(bytes.NewReader(nil))
+	req, err := http.NewRequest(http.MethodPost, url, chunkedEmpty)
+	if err != nil {
+		t.Fatalf("new chunked request: %v", err)
+	}
+	req.ContentLength = -1
+	req.Header.Set("Authorization", "Bearer "+tok)
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("empty chunked leave: %v", err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("empty chunked leave: status=%d want 204", resp.StatusCode)
+	}
+
+	// 3) Large non-empty body -> 400 invalid_request.
+	largeReq, err := http.NewRequest(http.MethodPost, url, strings.NewReader(strings.Repeat("x", 128*1024)))
+	if err != nil {
+		t.Fatalf("new large request: %v", err)
+	}
+	largeReq.Header.Set("Authorization", "Bearer "+tok)
+	resp, err = client.Do(largeReq)
+	if err != nil {
+		t.Fatalf("large body leave: %v", err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(body), "invalid_request") {
+		t.Fatalf("large body leave: status=%d body=%s, want 400 invalid_request", resp.StatusCode, string(body))
 	}
 }

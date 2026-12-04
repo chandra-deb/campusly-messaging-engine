@@ -134,12 +134,12 @@ func Apply(ctx context.Context, db *sql.DB) error {
 	}
 
 	applied := make(map[int]bool, len(existing))
-	for _, row := range existing {
+	for i, row := range existing {
 		if row.version > MaxSupportedVersion {
 			return &SchemaVersionError{Err: ErrUnsupportedSchema, Version: row.version}
 		}
 		m, ok := known[row.version]
-		if !ok {
+		if !ok || row.version != i+1 {
 			return &SchemaVersionError{Err: ErrUnsupportedSchema, Version: row.version}
 		}
 		if !row.checksum.Valid {
@@ -171,12 +171,12 @@ func CheckCompatibility(ctx context.Context, db *sql.DB) error {
 	if db == nil {
 		return errors.New("nil database")
 	}
-	var version int
-	if err := db.QueryRowContext(ctx, "SELECT COALESCE(MAX(version), 0) FROM schema_versions").Scan(&version); err != nil {
+	var count, minVer, maxVer int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*), COALESCE(MIN(version), 0), COALESCE(MAX(version), 0) FROM schema_versions").Scan(&count, &minVer, &maxVer); err != nil {
 		return err
 	}
-	if version < MinSupportedVersion || version > MaxSupportedVersion {
-		return &SchemaVersionError{Err: ErrUnsupportedSchema, Version: version}
+	if count == 0 || minVer != 1 || count != maxVer || maxVer < MinSupportedVersion || maxVer > MaxSupportedVersion {
+		return &SchemaVersionError{Err: ErrUnsupportedSchema, Version: maxVer}
 	}
 	return nil
 }

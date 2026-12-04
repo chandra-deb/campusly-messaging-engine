@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -52,6 +53,48 @@ func TestCreateValidation(t *testing.T) {
 	}
 }
 
+func TestSeedMemberUnmarshalJSON(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		raw  string
+		want SeedMember
+	}{
+		{"omitted role", `{"kind":"human","sub":"a"}`, SeedMember{Kind: "human", Subject: "a"}},
+		{"explicit member", `{"kind":"human","sub":"a","role":"member"}`, SeedMember{Kind: "human", Subject: "a", Role: "member"}},
+		{"explicit manager", `{"kind":"agent","sub":"b","role":"manager"}`, SeedMember{Kind: "agent", Subject: "b", Role: "manager"}},
+	} {
+		t.Run("valid/"+tc.name, func(t *testing.T) {
+			var got SeedMember
+			if err := json.Unmarshal([]byte(tc.raw), &got); err != nil {
+				t.Fatalf("Unmarshal(%s) failed: %v", tc.raw, err)
+			}
+			if got != tc.want {
+				t.Fatalf("Unmarshal(%s) = %+v, want %+v", tc.raw, got, tc.want)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name string
+		raw  string
+	}{
+		{"empty role string", `{"kind":"human","sub":"a","role":""}`},
+		{"null role", `{"kind":"human","sub":"a","role":null}`},
+		{"invalid role", `{"kind":"human","sub":"a","role":"owner"}`},
+		{"null kind", `{"kind":null,"sub":"a"}`},
+		{"null sub", `{"kind":"human","sub":null}`},
+		{"uppercase key", `{"kind":"human","SUB":"a"}`},
+		{"unknown key", `{"kind":"human","sub":"a","extra":1}`},
+		{"null object", `null`},
+	} {
+		t.Run("invalid/"+tc.name, func(t *testing.T) {
+			var got SeedMember
+			if err := json.Unmarshal([]byte(tc.raw), &got); err == nil {
+				t.Fatalf("Unmarshal(%s) = %+v, want error", tc.raw, got)
+			}
+		})
+	}
+}
+
 func TestSendValidation(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -95,7 +138,7 @@ func TestSendMembershipAndReplay(t *testing.T) {
 		{"different replay", "changed", []sqlStep{lock, member, replay, {op: "rollback"}}, ErrConflict},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			store := scriptedStore(t, append([]sqlStep{{op: "begin"}}, tc.steps...)...)
+			store := scriptedStore(t, append([]sqlStep{{op: "begin", isolation: sql.LevelReadCommitted}}, tc.steps...)...)
 			got, err := store.Send(t.Context(), "demo", "room", "human:a", Send{"retry", tc.text})
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("Send error = %v, want %v", err, tc.want)

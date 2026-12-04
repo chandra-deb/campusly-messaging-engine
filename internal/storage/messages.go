@@ -21,12 +21,19 @@ type Send struct {
 
 var clientKey = regexp.MustCompile("^[A-Za-z0-9._-]{1,128}$")
 
+func (in Send) Validate() error {
+	if !clientKey.MatchString(in.ClientKey) || strings.TrimSpace(in.Text) == "" || len(in.Text) > 8192 || strings.ContainsRune(in.Text, 0) {
+		return ErrInvalid
+	}
+	return nil
+}
+
 func (s Store) Send(ctx context.Context, app, id, who string, input Send) (Message, error) {
 	var m Message
-	if !clientKey.MatchString(input.ClientKey) || strings.TrimSpace(input.Text) == "" || len(input.Text) > 8192 || strings.ContainsRune(input.Text, 0) {
-		return m, ErrInvalid
+	if err := input.Validate(); err != nil {
+		return m, err
 	}
-	tx, err := s.DB.BeginTx(ctx, nil)
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return m, err
 	}

@@ -194,7 +194,9 @@ components:
             Group members may carry an optional role. The server rejects duplicate (kind, sub) members even
             when their roles differ.
       allOf:
-        - if: { properties: { kind: {const: direct} } }
+        - if:
+            required: [kind]
+            properties: { kind: {const: direct} }
           then:
             properties:
               visibility: {const: private}

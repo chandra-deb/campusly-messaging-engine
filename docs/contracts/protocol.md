@@ -10,7 +10,7 @@ To rotate keys, deploy the new and old public keys on all verifiers, switch issu
 
 ## Conversations and recovery
 
-A direct pair has two distinct typed identities. Provisioning the same pair in either order returns one canonical conversation. Group creation always allocates a new ID, including on retry. Adapters must resolve an uncertain group creation before retry or wait for idempotent provisioning in F1. F0 members can send and read all retained conversation history, including older messages after an open join. Both abilities also require a credential scope. The provisioner invites nobody implicitly and does not become a member unless explicitly included.
+A direct pair has two distinct typed identities. Provisioning the same pair in either order returns one canonical conversation. Group creation always allocates a new ID, including on retry. Adapters must resolve an uncertain group creation before retry or wait for idempotent provisioning in F1.2. F0 members can send and read all retained conversation history, including older messages after an open join. Both abilities also require a credential scope. The provisioner invites nobody implicitly and does not become a member unless explicitly included.
 
 Visibility controls eligibility for future discovery. There is no listing endpoint in F0. Admission controls joining when the ID is known. A private/open group permits anyone in the app with its ID and join scope to enter. Use private/managed for invite-only behavior. F0 supports only seeded members in managed groups. A conversation ID alone never grants message access. Closed direct pairs cannot admit a third participant.
 
@@ -26,7 +26,7 @@ F1.1 adds group leave and app-scoped service management. The manager role is sto
 
 ### Lock order under `READ COMMITTED`
 
-Every write — `Send`, `Join`, `Leave`, `Remove`, `SetRole` — acquires the conversation row lock first, then checks or mutates `members` in later statements, so PostgreSQL `EvalPlanQual` never re-evaluates a stale `members` snapshot. Statement 1 locks `conversations(app, id) FOR UPDATE`; Statement 2+ predicates bind `app=$1` and the typed `kind:sub`. This is the single `conversations -> members` order used by `Send`, so concurrent sends serialize cleanly and cannot deadlock against removal or role changes.
+Every write — `Send`, `Join`, `Leave`, `RemoveMember`, `SetMemberRole` — acquires the conversation row lock first, then checks or mutates `members` in later statements, so PostgreSQL `EvalPlanQual` never re-evaluates a stale `members` snapshot. Statement 1 locks `conversations(app, id) FOR UPDATE` under explicit `READ COMMITTED` isolation (protecting against non-default `REPEATABLE READ` lock-only anomalies); Statement 2+ predicates bind `app=$1` and the typed `kind:sub`. This is the single `conversations -> members` order used by `Send`, so concurrent sends serialize cleanly and cannot deadlock against removal or role changes. Because `Leave` locks the conversation row before reading `members`, non-members receive uniform `404 unavailable` on non-timeout paths, while extreme lock contention remains a bounded timing/timeout side channel rather than an HTTP status oracle.
 
 ### Post-removal `Send` retry
 

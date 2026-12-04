@@ -1,8 +1,10 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"sort"
 	"strings"
@@ -30,6 +32,40 @@ func (m SeedMember) Principal() identity.Principal {
 	return identity.Principal{Kind: m.Kind, Subject: m.Subject}
 }
 
+// UnmarshalJSON distinguishes an omitted role from explicit "role": "" or
+// "role": null and enforces exact case-sensitive field names.
+func (m *SeedMember) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil || raw == nil {
+		return ErrInvalid
+	}
+	var out SeedMember
+	for k, v := range raw {
+		trimmed := bytes.TrimSpace(v)
+		switch k {
+		case "kind":
+			if bytes.Equal(trimmed, []byte("null")) || json.Unmarshal(trimmed, &out.Kind) != nil {
+				return ErrInvalid
+			}
+		case "sub":
+			if bytes.Equal(trimmed, []byte("null")) || json.Unmarshal(trimmed, &out.Subject) != nil {
+				return ErrInvalid
+			}
+		case "role":
+			if bytes.Equal(trimmed, []byte("null")) || json.Unmarshal(trimmed, &out.Role) != nil {
+				return ErrInvalid
+			}
+			if out.Role != "member" && out.Role != "manager" {
+				return ErrInvalid
+			}
+		default:
+			return ErrInvalid
+		}
+	}
+	*m = out
+	return nil
+}
+
 type Conversation struct {
 	Kind       string       `json:"kind"`
 	Visibility string       `json:"visibility"`
@@ -37,19 +73,24 @@ type Conversation struct {
 	Members    []SeedMember `json:"members"`
 }
 
-func (s Store) Create(ctx context.Context, app string, c Conversation) (string, error) {
+func (c Conversation) Validate() error {
+	_, _, err := c.validateMembers()
+	return err
+}
+
+func (c Conversation) validateMembers() ([]string, []string, error) {
 	if len(c.Members) < 1 || len(c.Members) > 64 || (c.Visibility != "private" && c.Visibility != "public") ||
 		(c.Admission != "managed" && c.Admission != "open") {
-		return "", ErrInvalid
+		return nil, nil, ErrInvalid
 	}
 	switch c.Kind {
 	case "direct":
 		if len(c.Members) != 2 || c.Visibility != "private" || c.Admission != "managed" {
-			return "", ErrInvalid
+			return nil, nil, ErrInvalid
 		}
 	case "group":
 	default:
-		return "", ErrInvalid
+		return nil, nil, ErrInvalid
 	}
 	ids := make([]string, 0, len(c.Members))
 	roles := make([]string, 0, len(c.Members))
@@ -58,7 +99,7 @@ func (s Store) Create(ctx context.Context, app string, c Conversation) (string, 
 		p := m.Principal()
 		principal := p.ID()
 		if !p.Valid() || seen[principal] || (c.Kind == "direct" && m.Role != "") {
-			return "", ErrInvalid
+			return nil, nil, ErrInvalid
 		}
 		role := m.Role
 		switch role {
@@ -66,11 +107,19 @@ func (s Store) Create(ctx context.Context, app string, c Conversation) (string, 
 			role = "member"
 		case "member", "manager":
 		default:
-			return "", ErrInvalid
+			return nil, nil, ErrInvalid
 		}
 		ids = append(ids, principal)
 		roles = append(roles, role)
 		seen[principal] = true
+	}
+	return ids, roles, nil
+}
+
+func (s Store) Create(ctx context.Context, app string, c Conversation) (string, error) {
+	ids, roles, err := c.validateMembers()
+	if err != nil {
+		return "", err
 	}
 	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {

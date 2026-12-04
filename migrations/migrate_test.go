@@ -231,19 +231,24 @@ func (c *stubConn) QueryContext(ctx context.Context, query string, _ []driver.Na
 		}
 		return &stubRows{cols: []string{"version", "checksum"}, data: rows}, nil
 
-	case "SELECT COALESCE(MAX(version), 0) FROM schema_versions":
+	case "SELECT COUNT(*), COALESCE(MIN(version), 0), COALESCE(MAX(version), 0) FROM schema_versions":
 		if !c.state.tableExists {
 			return nil, errors.New("relation schema_versions does not exist")
 		}
-		var maxVer int64
+		var count, minVer, maxVer int64
 		first := true
 		for k := range c.state.versions {
-			if first || int64(k) > maxVer {
-				maxVer = int64(k)
-				first = false
+			v := int64(k)
+			count++
+			if first || v < minVer {
+				minVer = v
 			}
+			if first || v > maxVer {
+				maxVer = v
+			}
+			first = false
 		}
-		return &stubRows{cols: []string{"coalesce"}, data: [][]driver.Value{{maxVer}}}, nil
+		return &stubRows{cols: []string{"count", "min", "max"}, data: [][]driver.Value{{count, minVer, maxVer}}}, nil
 
 	default:
 		return nil, fmt.Errorf("unexpected query SQL: %q", q)
@@ -472,6 +477,7 @@ func TestApplyUnsupportedSchema(t *testing.T) {
 		{"future_version", 99},
 		{"unknown_low_version", 0},
 		{"negative_version", -1},
+		{"non_contiguous_gap_version_2_only", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := &stubDBState{
@@ -516,6 +522,8 @@ func TestCheckCompatibility(t *testing.T) {
 	}{
 		{"empty_table", 0, nil},
 		{"unmigrated_f0", 1, map[int]*string{1: strPtr(Registry()[0].Checksum)}},
+		{"missing_version_1_gap", 2, map[int]*string{2: strPtr(Registry()[1].Checksum)}},
+		{"negative_and_version_2", 2, map[int]*string{-1: nil, 2: strPtr(Registry()[1].Checksum)}},
 		{"next_future_version", 3, map[int]*string{1: nil, 2: nil, 3: nil}},
 		{"future_version", 99, map[int]*string{1: nil, 2: nil, 99: nil}},
 	} {
