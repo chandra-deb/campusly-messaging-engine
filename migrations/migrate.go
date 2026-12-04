@@ -2,41 +2,160 @@ package migrations
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	_ "embed"
+	"encoding/hex"
 	"errors"
+	"fmt"
+)
+
+const (
+	MinSupportedVersion = 1
+	MaxSupportedVersion = 1
+)
+
+var (
+	ErrUnsupportedSchema = errors.New("unsupported schema version")
+	ErrChecksumMismatch  = errors.New("migration checksum mismatch")
 )
 
 //go:embed 001_foundation.sql
 var foundation string
 
+type Migration struct {
+	Version  int
+	Name     string
+	SQL      string
+	Checksum string
+}
+
+var registry = []Migration{
+	newMigration(1, "001_foundation", foundation),
+}
+
+func newMigration(version int, name, sqlText string) Migration {
+	return Migration{
+		Version:  version,
+		Name:     name,
+		SQL:      sqlText,
+		Checksum: sha256Hex(sqlText),
+	}
+}
+
+func sha256Hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+// Registry returns a copy of the ordered migration list.
+func Registry() []Migration {
+	out := make([]Migration, len(registry))
+	copy(out, registry)
+	return out
+}
+
 func Apply(ctx context.Context, db *sql.DB) error {
+	if db == nil {
+		return errors.New("nil database")
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+
 	if _, err = tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(385962741)"); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS schema_versions (version integer PRIMARY KEY)"); err != nil {
+	if _, err = tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_versions (
+  version integer PRIMARY KEY,
+  checksum text,
+  applied_at timestamptz NOT NULL DEFAULT now()
+)`); err != nil {
 		return err
+	}
+	if _, err = tx.ExecContext(ctx, "ALTER TABLE schema_versions ADD COLUMN IF NOT EXISTS checksum text"); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "ALTER TABLE schema_versions ADD COLUMN IF NOT EXISTS applied_at timestamptz NOT NULL DEFAULT now()"); err != nil {
+		return err
+	}
+
+	rows, err := tx.QueryContext(ctx, "SELECT version, checksum FROM schema_versions ORDER BY version")
+	if err != nil {
+		return err
+	}
+	type appliedRow struct {
+		version  int
+		checksum sql.NullString
+	}
+	var existing []appliedRow
+	for rows.Next() {
+		var row appliedRow
+		if err = rows.Scan(&row.version, &row.checksum); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		existing = append(existing, row)
+	}
+	if err = rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	if err = rows.Close(); err != nil {
+		return err
+	}
+
+	known := make(map[int]Migration, len(registry))
+	for _, m := range registry {
+		known[m.Version] = m
+	}
+
+	applied := make(map[int]bool, len(existing))
+	for _, row := range existing {
+		if row.version > MaxSupportedVersion {
+			return fmt.Errorf("%w: %d", ErrUnsupportedSchema, row.version)
+		}
+		m, ok := known[row.version]
+		if !ok {
+			return fmt.Errorf("%w: %d", ErrUnsupportedSchema, row.version)
+		}
+		if !row.checksum.Valid {
+			if _, err = tx.ExecContext(ctx, "UPDATE schema_versions SET checksum=$1 WHERE version=$2", m.Checksum, m.Version); err != nil {
+				return err
+			}
+		} else if row.checksum.String != m.Checksum {
+			return fmt.Errorf("%w: version %d", ErrChecksumMismatch, m.Version)
+		}
+		applied[row.version] = true
+	}
+
+	for _, m := range registry {
+		if applied[m.Version] {
+			continue
+		}
+		if _, err = tx.ExecContext(ctx, m.SQL); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO schema_versions(version, checksum) VALUES ($1, $2)", m.Version, m.Checksum); err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit()
+}
+
+func CheckCompatibility(ctx context.Context, db *sql.DB) error {
+	if db == nil {
+		return errors.New("nil database")
 	}
 	var version int
-	if err = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(version),0) FROM schema_versions").Scan(&version); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT COALESCE(MAX(version), 0) FROM schema_versions").Scan(&version); err != nil {
 		return err
 	}
-	switch version {
-	case 0:
-		if _, err = tx.ExecContext(ctx, foundation); err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO schema_versions VALUES (1)"); err != nil {
-			return err
-		}
-	case 1:
-	default:
-		return errors.New("unsupported schema version")
+	if version < MinSupportedVersion || version > MaxSupportedVersion {
+		return fmt.Errorf("%w: %d", ErrUnsupportedSchema, version)
 	}
-	return tx.Commit()
+	return nil
 }
