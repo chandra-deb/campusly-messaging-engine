@@ -90,7 +90,7 @@ The code makes the order explicit:
 
 ### 2.2 Trap 2 — a lock is not an update: `HEAP_XMAX_LOCK_ONLY` under `REPEATABLE READ`
 
-`Leave` and `RemoveMember` never update the `conversations` row. They read `kind` and `last_seq` under `FOR UPDATE`, then delete or update `members`. The parent row's only trace of the revocation is a **lock**.
+`Leave` and `RemoveMember` never update the `conversations` row. They select `kind` (never `last_seq`, which only `Send` selects) under `FOR UPDATE`, then delete from `members` — while `SetMemberRole` locks `kind` under `FOR UPDATE` and updates `members`. The parent row's only trace of any membership mutation is a **lock**.
 
 In PostgreSQL, a row that is locked but not updated has its `xmax` set to the locker's transaction ID and is marked `HEAP_XMAX_LOCK_ONLY`. There is no new tuple version. That matters under `REPEATABLE READ`, where a transaction's snapshot is fixed at its first query. A `Send` that began before the revocation, then waited on the parent lock, does not necessarily get PostgreSQL's `could not serialize access due to concurrent update` error, because there is no newer tuple version for its snapshot to conflict with. It can resume with its old snapshot and its second statement can still see the deleted member row. The revocation is silently bypassed.
 
@@ -334,10 +334,10 @@ stateDiagram-v2
     state "Legacy, 0 managers" as Legacy
     state "Governed, 2+ managers" as Governed
     state "Sole manager with others" as SoleWithOthers
-    state "Sole occupant, 1 member" as SoleOccupant
+    state "Sole manager, 1 member" as SoleOccupant
     state "Empty, 0 members" as Empty
 
-    [*] --> Legacy: provision group, every role omitted
+    [*] --> Legacy: provision group, member roles only or omitted
     [*] --> Governed: provision with two or more managers
     [*] --> SoleWithOthers: provision with one manager and other members
     [*] --> SoleOccupant: provision with one manager alone
@@ -347,9 +347,9 @@ stateDiagram-v2
     Legacy --> Legacy: leave or remove, members remain
     Legacy --> Empty: leave or remove the last member
 
-    Governed --> Governed: remove or demote one of three or more managers
-    Governed --> SoleWithOthers: remove or demote one of two managers, others remain
-    Governed --> SoleOccupant: remove one of two managers, no other members
+    Governed --> Governed: leave, remove, or demote one of 3+ managers
+    Governed --> SoleWithOthers: leave, remove, or demote one of two managers, others remain
+    Governed --> SoleOccupant: leave or remove one of two managers, no other members
 
     SoleWithOthers --> Governed: promote a member to manager
     SoleWithOthers --> SoleWithOthers: remove or leave another member
@@ -392,7 +392,7 @@ flowchart TD
     H -- "no" --> OK["200 canonical body or 204 empty"]
 ```
 
-Two details are worth memorizing for the walkthrough:
+Two details are worth memorizing for the walkthrough (note that unmatched `/v1/*` paths and wrong HTTP methods short-circuit in `Handler()` to `404 unavailable` / `405 method_not_allowed` before Stage 1 Bearer verification, and `join` does not inspect a request body before checking `a.Store == nil`):
 
 - **Stage 2 precedes Stage 3.** A caller lacking the scope gets `403` even if the conversation UUID is malformed. Scope is checked before resource syntax, deliberately.
 - **Stage 4 is a wiring guard.** `errStoreNil` is not a database failure; every operation checks `a.Store == nil` after body validation and returns `503 storage_unavailable` if the API was constructed without a store. Real storage errors also map to `503` in the final `default` branch ([api.go:302-315](../../internal/httpapi/api.go#L302-L315)). The distinction matters in tests and in the "not a status oracle" argument: a timeout is not a `404`.
@@ -593,7 +593,14 @@ PY
 echo "$ROOM"
 ```
 
-`ROOM` is local to this shell. Copy the printed UUID and run `export ROOM=<uuid>` in each of the other terminals, or save it with `printf 'export ROOM=%q\n' "$ROOM" > /tmp/opencode/f11-room.env` and source that file in each terminal.
+`PROJECT`, `MESSAGING_PORT`, `BASE`, and `ROOM` are local to Terminal 1. Save them to a scratch env file in `/tmp` and source it in Terminals 2–5 so every shell targets the same branch-scoped Compose project and loopback port:
+
+```bash
+printf 'export PROJECT=%q MESSAGING_PORT=%q BASE=%q ROOM=%q\n' \
+  "$PROJECT" "$MESSAGING_PORT" "$BASE" "$ROOM" > /tmp/f11-drill1.env
+```
+
+In each of Terminals 2–5, start with `source /tmp/f11-drill1.env`. (Remove `/tmp/f11-drill1.env` after finishing the drill.)
 
 **Terminal 2 — open psql and hold the transaction.**
 
@@ -939,7 +946,7 @@ These are the questions a careful reviewer is most likely to ask Professor Xingp
 This is a teaching chapter for F1.1, not a claim that the messaging engine is finished. The following are deliberately outside this scope:
 
 - **Peer member-manager powers.** Only a `service` with `members:write` holds non-self management authority in F1.1. A member-manager cannot remove or demote another member. The role is stored, migrated, and protected, but peer administration is deferred ([membership.md:21](../decisions/membership.md#L21)).
-- **Invitations, discovery, idempotent group provisioning.** F1.2 remains future work ([membership.md:21](../decisions/membership.md#L21)).
+- **Invitations, discovery, idempotent group provisioning.** F1.2 remains future work ([roadmap.md:8](../engineering/roadmap.md#L8), [F1.1.md:29](../handoff/F1.1.md#L29)).
 - **Live revocation and push.** F2 adds sockets, outbox publication, and live revocation. F1.1's revocation guarantee is request-time: a fresh `History` call after removal is `404`; an in-flight call may finish with a pre-revocation prefix. There is no server-push invalidation yet.
 - **Timing-side-channel elimination.** The anti-enumeration guarantee is status-level on non-timeout paths. Extreme row-lock contention can produce a `503` after the five-second operation deadline; the decision acknowledges this boundary ([membership.md:7](../decisions/membership.md#L7), [protocol.md:29](../contracts/protocol.md#L29)).
 - **Multi-replica, crash, broker, or database-replica testing.** The verified environment is one API process and one PostgreSQL 15.16 instance in a disposable local Compose project. F3–F5 fault isolation and benchmarks are separate.
