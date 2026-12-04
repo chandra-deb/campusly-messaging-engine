@@ -138,8 +138,9 @@ def wait_http(base, path, expected, timeout=25):
                 if response.status == expected:
                     return
         except HTTPError as error:
-            if error.code == expected:
-                return
+            with error:
+                if error.code == expected:
+                    return
         except OSError:
             pass
         if monotonic() >= deadline:
@@ -213,7 +214,8 @@ class MessagingTests(unittest.TestCase):
             subprocess.run(["docker", "rm", "-f", name], check=False, capture_output=True, timeout=15)
 
     @contextmanager
-    def disposable_worker(self, app, database="messaging", redis_url=None, extra_env=None, wait_ready=True):
+    def disposable_worker(self, app, database="messaging", redis_url=None, extra_env=None,
+                          wait_ready=True, auto_remove=True):
         name = f"{os.environ['COMPOSE_PROJECT_NAME']}-worker-{uuid.uuid4().hex[:12]}"
         extra_env = dict(extra_env or {})
         env = {
@@ -223,7 +225,10 @@ class MessagingTests(unittest.TestCase):
             "REDIS_URL": redis_url or f"redis://testsub:{redis_test_password()}@redis:6379/0",
             **extra_env,
         }
-        command = COMPOSE + ["run", "-d", "--rm", "--no-deps", "--name", name]
+        command = COMPOSE + ["run", "-d"]
+        if auto_remove:
+            command.append("--rm")
+        command.extend(["--no-deps", "--name", name])
         for key in ("DATABASE_URL", "APP_ID", "REDIS_URL", *extra_env):
             command.extend(["-e", key])
         command.extend(["-p", "127.0.0.1::8091", "worker"])
@@ -241,13 +246,17 @@ class MessagingTests(unittest.TestCase):
     @contextmanager
     def redis_subscriber(self, *channels):
         self.assertTrue(channels)
+        env = {**os.environ, "REDISCLI_AUTH": redis_test_password()}
         process = subprocess.Popen(
-            COMPOSE + ["exec", "-T", "-e", f"REDISCLI_AUTH={redis_test_password()}",
-                       "redis", "redis-cli", "--user", "testsub", "-h", "127.0.0.1",
-                       "--raw", "SUBSCRIBE", *channels],
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            COMPOSE + [
+                "exec", "-T", "-e", "REDISCLI_AUTH", "redis", "sh", "-c",
+                'echo $$; exec redis-cli --user testsub -h 127.0.0.1 --raw SUBSCRIBE "$@"',
+                "_", *channels,
+            ],
+            env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
         buffer = bytearray()
+        sub_pid = None
 
         def read_line(timeout):
             deadline = monotonic() + timeout
@@ -264,6 +273,9 @@ class MessagingTests(unittest.TestCase):
             return line.rstrip(b"\r").decode("utf-8")
 
         try:
+            pid_line = read_line(10).strip()
+            self.assertTrue(pid_line.isdigit(), f"unexpected Redis subscriber pid line: {pid_line!r}")
+            sub_pid = pid_line
             acknowledged = set()
             while len(acknowledged) < len(channels):
                 frame = (read_line(10), read_line(10), read_line(10))
@@ -285,6 +297,11 @@ class MessagingTests(unittest.TestCase):
             next_hint.last_raw = None
             yield next_hint
         finally:
+            if sub_pid:
+                subprocess.run(
+                    COMPOSE + ["exec", "-T", "redis", "kill", sub_pid],
+                    check=False, capture_output=True, text=True, timeout=10,
+                )
             if process.poll() is None:
                 process.terminate()
             try:
@@ -292,16 +309,6 @@ class MessagingTests(unittest.TestCase):
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.communicate()
-            # docker exec may leave redis-cli running in the container when its
-            # client disconnects, so terminate this subscriber's exact command.
-            pattern = " ".join(channels)
-            subprocess.run(
-                COMPOSE + ["exec", "-T", "redis", "sh", "-c",
-                           "ps -eo pid,args | awk -v p='redis-cli --user testsub "
-                           f"-h 127.0.0.1 --raw SUBSCRIBE {pattern}' "
-                           "'$2 == \"redis-cli\" && index($0,p) {print $1}' | xargs -r kill"],
-                check=False, capture_output=True, text=True, timeout=10,
-            )
 
     @staticmethod
     def http_status_headers(base, path):
@@ -323,12 +330,16 @@ class MessagingTests(unittest.TestCase):
 
     @staticmethod
     def redis_cli(*arguments, auth=None, user=None, timeout=10):
-        command = COMPOSE + ["exec", "-T", "-e", f"REDISCLI_AUTH={auth or ''}", "redis",
-                             "redis-cli", "-h", "127.0.0.1", "--raw"]
+        env = dict(os.environ)
+        command = COMPOSE + ["exec", "-T"]
+        if auth is not None:
+            env["REDISCLI_AUTH"] = auth
+            command.extend(["-e", "REDISCLI_AUTH"])
+        command.extend(["redis", "redis-cli", "-h", "127.0.0.1", "--raw"])
         if user:
             command.extend(["--user", user])
         command.extend(arguments)
-        return subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+        return subprocess.run(command, env=env, capture_output=True, text=True, timeout=timeout)
 
     @staticmethod
     def app_client(base, app, kind, subject, scopes):
@@ -763,6 +774,7 @@ class Foundation(MessagingTests):
             upgraded = sql("""
                 SELECT version, checksum, applied_at FROM schema_versions ORDER BY version;
                 SELECT id, created_at, provision_creator, client_key, provision_hash FROM conversations ORDER BY app,id;
+                SELECT id, attempt_count, next_attempt_at, leased_until, lease_token FROM outbox ORDER BY app,conversation,seq;
             """, database=database)
             if first_upgrade is None:
                 first_upgrade = upgraded
@@ -2247,8 +2259,8 @@ class OutboxWorker(PostgresMessagingTests):
             self.assertEqual(hint["conversation_id"], room.lower())
             self.assertEqual(hint["seq"], 2)
             self.assertRegex(hint["created_at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$")
-            for forbidden in (secret, "human:a", client_key, "sender", "client_key", "lease_token",
-                              "attempt_count", first["text"]):
+            for forbidden in (secret, second["id"], "human:a", client_key, "sender", "client_key",
+                              "lease_token", "attempt_count", first["text"]):
                 self.assertNotIn(forbidden, payload)
 
             for path in ("/healthz", "/readyz"):
@@ -2265,8 +2277,9 @@ class OutboxWorker(PostgresMessagingTests):
             logs = subprocess.check_output(
                 ["docker", "logs", name], stderr=subprocess.STDOUT, text=True, timeout=10,
             )
-            for forbidden in (app, room, room.lower(), row["id"], row["id"].lower(), secret, first["text"],
-                              client_key, redis_password(), redis_test_password()):
+            for forbidden in (app, room, room.lower(), row["id"], row["id"].lower(), second["id"],
+                              secret, first["text"], client_key, messaging_password(),
+                              redis_password(), redis_test_password()):
                 self.assertNotIn(forbidden, body)
                 self.assertNotIn(forbidden, logs)
 
@@ -2321,7 +2334,7 @@ class OutboxWorker(PostgresMessagingTests):
 
             row = self.wait_until("worker recovery and publication", recovered, timeout=40)
             self.assertEqual((row["leased"], row["has_leased_until"], row["has_next_attempt"]), (False, False, False))
-            self.assertGreaterEqual(row["attempts"], 1)
+            self.assertGreaterEqual(row["attempts"], 2)
             self.wait_metrics(worker_base, lambda metrics: (
                 metrics.get("messaging_outbox_backlog") == 0
                 and metrics.get("messaging_outbox_oldest_unpublished_age_seconds") == 0
@@ -2374,6 +2387,10 @@ class OutboxWorker(PostgresMessagingTests):
                          rolled_back["leased"], rolled_back["has_leased_until"]),
                         (False, 1, True, True),
                     )
+                    # A real worker's committed lease holds no PostgreSQL row lock across Redis I/O.
+                    self.assertEqual(sql(f"""
+                        SELECT id FROM outbox WHERE id='{row["id"]}' AND app='{app}' FOR UPDATE NOWAIT;
+                    """), row["id"])
                 with self.disposable_worker(app=app, extra_env={
                     "OUTBOX_LEASE_DURATION": "2s", "OUTBOX_PUBLISH_TIMEOUT": "1s",
                     "OUTBOX_MARK_TIMEOUT": "2s", "OUTBOX_DRAIN_TIMEOUT": "5s",
@@ -2420,18 +2437,48 @@ class OutboxWorker(PostgresMessagingTests):
                 sleep(.5)
                 sql(f"""
                     UPDATE outbox SET lease_token='{token}'::uuid,
-                        leased_until=statement_timestamp() + interval '1 second',
-                        next_attempt_at=statement_timestamp() + interval '1 second',
+                        leased_until=statement_timestamp() + interval '10 seconds',
+                        next_attempt_at=statement_timestamp() + interval '10 seconds',
                         attempt_count=1
                     WHERE id='{row["id"]}' AND app='{app}';
                 """)
-                self.assertEqual(sql(f"""
-                    SELECT id FROM outbox WHERE id='{row["id"]}' AND app='{app}' FOR UPDATE NOWAIT;
-                """), row["id"])
                 self.wait_metrics(metrics_base, lambda metrics: (
                     metrics.get("messaging_outbox_active_leases") == 1
                     and metrics.get("messaging_outbox_backlog") == 1
-                ), timeout=10, description="active lease observable without a row lock")
+                ), timeout=10, description="active lease observable via /metrics")
+                # Isolate lease_token fencing while published_at IS NULL and a replacement lease is active.
+                replacement_token = str(uuid.uuid4())
+                sql(f"""
+                    UPDATE outbox SET lease_token='{replacement_token}'::uuid,
+                        leased_until=statement_timestamp() + interval '10 seconds',
+                        next_attempt_at=statement_timestamp() + interval '10 seconds',
+                        attempt_count=2
+                    WHERE id='{row["id"]}' AND app='{app}';
+                """)
+                self.assertEqual(sql(f"""
+                    WITH updated AS (
+                        UPDATE outbox SET published_at=statement_timestamp(), leased_until=NULL,
+                            lease_token=NULL, next_attempt_at=NULL
+                        WHERE id='{row["id"]}' AND app='{app}' AND published_at IS NULL
+                          AND lease_token='{token}' RETURNING 1
+                    ) SELECT count(*) FROM updated;
+                """), "0")
+                self.assertEqual(sql(f"""
+                    WITH updated AS (
+                        UPDATE outbox SET leased_until=NULL, lease_token=NULL,
+                            next_attempt_at=statement_timestamp()
+                        WHERE id='{row["id"]}' AND app='{app}' AND published_at IS NULL
+                          AND lease_token='{token}' RETURNING 1
+                    ) SELECT count(*) FROM updated;
+                """), "0")
+                # Restore token_A with a short lease so Worker B reclaims it after expiry.
+                sql(f"""
+                    UPDATE outbox SET lease_token='{token}'::uuid,
+                        leased_until=statement_timestamp() + interval '200 milliseconds',
+                        next_attempt_at=statement_timestamp() + interval '200 milliseconds',
+                        attempt_count=1
+                    WHERE id='{row["id"]}' AND app='{app}';
+                """)
             self.wait_until(
                 "simulated lease expiry",
                 lambda: sql(f"""
@@ -2479,6 +2526,11 @@ class OutboxWorker(PostgresMessagingTests):
                 room = rooms[index % 2]
                 sent = sender.send(room, f"concurrent-{index}", f"concurrent body {index}")
                 self.assertEqual(sent["seq"], index // 2 + 1)
+            # Park all 20 events until both workers are ready, then release together for real contention.
+            sql(f"""
+                UPDATE outbox SET next_attempt_at=statement_timestamp() + interval '1 hour'
+                WHERE app='{app}' AND conversation IN ('{uuid.UUID(rooms[0])}','{uuid.UUID(rooms[1])}');
+            """)
             with self.redis_subscriber(*channels) as next_hint:
                 with ExitStack() as stack:
                     workers = [
@@ -2487,6 +2539,10 @@ class OutboxWorker(PostgresMessagingTests):
                         ))
                         for _ in range(2)
                     ]
+                    sql(f"""
+                        UPDATE outbox SET next_attempt_at=statement_timestamp()
+                        WHERE app='{app}' AND conversation IN ('{uuid.UUID(rooms[0])}','{uuid.UUID(rooms[1])}');
+                    """)
                     received = [next_hint(timeout=30) for _ in range(20)]
                     sequences = {channel: [] for channel in channels}
                     event_ids = set()
@@ -2560,6 +2616,7 @@ class OutboxWorker(PostgresMessagingTests):
             sent = sender.send(room, "auth-failure", "must not be delivered")
             self.wait_metrics(worker_base, lambda metrics: (
                 metrics.get("messaging_outbox_publish_errors_total", 0) >= 1
+                and metrics.get("messaging_outbox_retries_scheduled_total", 0) >= 1
             ), timeout=20, description="redis auth publish failure")
             row = self.outbox_row(app, room)
             self.assertFalse(row["published"])
@@ -2570,8 +2627,8 @@ class OutboxWorker(PostgresMessagingTests):
                 any(entry.get("category") == "redis_auth_error" for entry in parse_json_logs(logs)),
                 f"expected a sanitized redis_auth_error log entry, got: {logs}",
             )
-            for forbidden in (bad_password, bad_url, self.channel(app, room), room, row["id"],
-                              sent["text"], "redis://"):
+            for forbidden in (bad_password, bad_url, app, self.channel(app, room), room, row["id"],
+                              "auth-failure", sent["text"], "redis://"):
                 self.assertNotIn(forbidden, logs)
 
         app_a, app_b = self.new_app(), self.new_app()
@@ -2597,20 +2654,17 @@ class OutboxWorker(PostgresMessagingTests):
             self.remove_seeded(app_b, room_b)
 
         app = self.new_app()
-        with self.disposable_worker(app=app) as (worker_name, _):
-            with ThreadPoolExecutor(max_workers=1) as pool:
-                waiter = pool.submit(
-                    subprocess.check_output, ["docker", "wait", worker_name], text=True, timeout=30,
-                )
-                stop = subprocess.run(
-                    ["docker", "stop", "-t", "12", worker_name],
-                    capture_output=True, text=True, timeout=30,
-                )
-                self.assertEqual(stop.returncode, 0, stop.stderr)
-                try:
-                    self.assertEqual(waiter.result(timeout=30).strip(), "0")
-                except subprocess.CalledProcessError as error:
-                    self.fail(f"graceful worker shutdown did not exit cleanly: {error}")
+        with self.disposable_worker(app=app, auto_remove=False) as (worker_name, _):
+            stop = subprocess.run(
+                ["docker", "stop", "-t", "12", worker_name],
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(stop.returncode, 0, stop.stderr)
+            exit_code = subprocess.check_output(
+                ["docker", "inspect", "--format", "{{.State.ExitCode}}", worker_name],
+                text=True, timeout=10,
+            ).strip()
+            self.assertEqual(exit_code, "0")
 
     def test_outbox_check_constraints_and_future_timestamp_stats(self):
         app = self.new_app()
