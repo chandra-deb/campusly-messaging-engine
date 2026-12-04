@@ -23,11 +23,11 @@ def client(kind, subject, scopes):
     return Client(BASE, lambda: credential)
 
 
-def ready():
+def ready(base=BASE):
     deadline = monotonic() + 25
     while monotonic() < deadline:
         try:
-            with urlopen(BASE + "/readyz", timeout=2) as response:
+            with urlopen(base + "/readyz", timeout=2) as response:
                 if response.status == 200:
                     return
         except OSError:

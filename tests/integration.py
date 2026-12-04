@@ -99,7 +99,10 @@ class Foundation(unittest.TestCase):
         self.assertEqual(m["seq"], 1)
         subprocess.run(COMPOSE + ["run", "--rm", "--no-deps", "migrate"], check=True)
         subprocess.run(COMPOSE + ["restart", "api"], check=True)
-        ready()
+        # Docker may assign a new ephemeral host port on restart.
+        port = subprocess.check_output(COMPOSE + ["port", "api", "8090"], text=True).strip().rsplit(":", 1)[1]
+        self.alice.base = "http://127.0.0.1:" + port
+        ready(self.alice.base)
         self.assertEqual([m], self.alice.history(self.room))
         self.assertEqual(m, self.alice.send(self.room, "retry", "recover"))
 
