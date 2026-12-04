@@ -1,6 +1,6 @@
 # Roadmap and task briefs
 
-F0 is the authorized bootstrap. Subsequent milestones are proposals until selected by the owner. Each exit requires a scoped commit, exact positive/negative test commands, a reproducible record, changed contracts/diagram, a report revision, a blog or learning update, remaining risks and the next task ID. Record owner acceptance separately. All experiments require a frozen protocol. Keep historical Core read-only.
+F0 is the authorized bootstrap. Subsequent milestones are proposals until selected by the owner; the active target is full completion of the standalone engine, SDK, study and report through F6 (F7 and F8 remain separately authorized). Follow [AGENTS.md](../../AGENTS.md) for branch/worktree isolation, pre-design architecture consultancy, multi-model orchestration and cross-family review. Each milestone exit requires clean verification (`make check` and `make verify`), a scoped commit, SHA-pinned evidence with exact positive/negative test commands, changed contracts/diagrams, a living report revision, a story-driven teaching chapter under `docs/learning/` (plus blog updates where specified), remaining risks, the next task ID and an immutable annotated local tag (`<milestone>-verified`) on the verified baseline plus evidence and handoff commit. Record owner acceptance separately. All experiments require a frozen protocol. Keep historical Core read-only.
 
 | ID and dependency | Deliverable and boundary | Acceptance and evidence | Report and writing |
 | --- | --- | --- | --- |
