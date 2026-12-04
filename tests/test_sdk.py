@@ -2,7 +2,8 @@
 
 Stubs Client.http.open to exercise the real Client.request serialization, URL
 quoting, headers, 204 -> None, HTTPError -> MessagingError(status, code), and
-URLError preservation, plus the new group-lifecycle methods.
+URLError preservation, plus the group-lifecycle, discovery, provisioning-key
+and invitation methods.
 """
 import io
 import json
@@ -100,11 +101,199 @@ class ProvisionTest(ClientTest):
             "admission": "managed",
             "members": [{"kind": "human", "sub": "a"}, {"kind": "agent", "sub": "a"}],
         })
+        self.assertNotIn("client_key", self.body_of(client))
 
         client.http.respond(200, b'{"id": "room-2"}')
         client.provision("group", [{"kind": "human", "sub": "a", "role": "manager"}])
         self.assertEqual(self.body_of(client)["members"],
                          [{"kind": "human", "sub": "a", "role": "manager"}])
+
+    def test_provision_client_key_none_k1_and_empty(self):
+        client = self.make_client()
+        members = [{"kind": "human", "sub": "a"}]
+
+        client.http.respond(200, b'{"id": "room-none"}')
+        self.assertEqual(client.provision("group", members, client_key=None), "room-none")
+        self.assertEqual(self.body_of(client), {
+            "kind": "group",
+            "visibility": "private",
+            "admission": "managed",
+            "members": members,
+        })
+
+        client.http.respond(200, b'{"id": "room-k1"}')
+        self.assertEqual(client.provision("group", members, client_key="k1"), "room-k1")
+        self.assertEqual(self.body_of(client)["client_key"], "k1")
+
+        # An explicit empty key is transmitted, not treated as omitted; the
+        # server owns the 400 invalid_request decision.
+        client.http.respond(200, b'{"id": "room-empty"}')
+        self.assertEqual(client.provision("group", members, client_key=""), "room-empty")
+        self.assertEqual(self.body_of(client)["client_key"], "")
+
+
+class DiscoverTest(ClientTest):
+    def test_discover_defaults_and_returns_full_envelope(self):
+        client = self.make_client()
+        payload = {
+            "conversations": [{
+                "id": "room-1", "kind": "group", "visibility": "public",
+                "admission": "open", "created_at": "2026-12-04T12:00:00.123456Z",
+            }],
+            "next_cursor": "next",
+        }
+        client.http.respond(200, json.dumps(payload).encode("utf-8"))
+        self.assertEqual(client.discover(), payload)
+        req = self.last(client)
+        self.assertEqual(req.get_method(), "GET")
+        self.assertEqual(req.full_url,
+                         "http://example.test/v1/discover/conversations?limit=50")
+        self.assertIsNone(req.data)
+
+    def test_discover_cursor_admission_and_url_encoding(self):
+        client = self.make_client()
+        client.http.respond(200, b'{"conversations": []}')
+        self.assertEqual(
+            client.discover(limit=10, cursor="a+b/c=", admission="managed"),
+            {"conversations": []},
+        )
+        self.assertEqual(
+            self.last(client).full_url,
+            "http://example.test/v1/discover/conversations"
+            "?limit=10&cursor=a%2Bb%2Fc%3D&admission=managed",
+        )
+
+    def test_discover_admission_without_cursor_omits_cursor(self):
+        client = self.make_client()
+        client.http.respond(200, b'{"conversations": []}')
+        client.discover(admission="open")
+        self.assertEqual(
+            self.last(client).full_url,
+            "http://example.test/v1/discover/conversations?limit=50&admission=open",
+        )
+
+
+class CreateInvitationTest(ClientTest):
+    def test_create_without_ttl_and_returns_invitation(self):
+        client = self.make_client()
+        payload = {
+            "id": "inv-1", "conversation_id": "room-1",
+            "inviter": "service:app", "invitee": "human:a.b-c",
+            "status": "pending", "created_at": "2026-12-04T12:00:00.123456Z",
+            "expires_at": "2026-12-05T12:00:00.123456Z",
+        }
+        client.http.respond(200, json.dumps(payload).encode("utf-8"))
+        self.assertEqual(
+            client.create_invitation("room-1", kind="human", sub="a.b-c"), payload)
+        req = self.last(client)
+        self.assertEqual(req.get_method(), "POST")
+        self.assertEqual(req.full_url,
+                         "http://example.test/v1/conversations/room-1/invitations")
+        self.assertEqual(self.body_of(client), {"kind": "human", "sub": "a.b-c"})
+
+    def test_create_transmits_ttl_seconds_including_zero(self):
+        client = self.make_client()
+        for ttl in (3600, 0):
+            client.http.respond(200, b'{"id": "inv-1"}')
+            client.create_invitation("room-1", kind="agent", sub="a", ttl_seconds=ttl)
+            self.assertEqual(
+                self.body_of(client),
+                {"kind": "agent", "sub": "a", "ttl_seconds": ttl},
+            )
+
+    def test_create_edge_subjects_stay_in_body(self):
+        client = self.make_client()
+        for subject in (".", ".."):
+            client.http.respond(200, b'{"id": "inv-1"}')
+            client.create_invitation("room-1", kind="human", sub=subject)
+            req = self.last(client)
+            self.assertEqual(req.full_url,
+                             "http://example.test/v1/conversations/room-1/invitations")
+            self.assertEqual(self.body_of(client), {"kind": "human", "sub": subject})
+
+
+class ListRoomInvitationsTest(ClientTest):
+    def test_default_and_cursor_pages_with_room_quoting(self):
+        client = self.make_client()
+        payload = {"invitations": [], "next_cursor": "n2"}
+        client.http.respond(200, json.dumps(payload).encode("utf-8"))
+        self.assertEqual(client.list_room_invitations("room-1"), payload)
+        self.assertEqual(self.last(client).get_method(), "GET")
+        self.assertEqual(self.last(client).full_url,
+                         "http://example.test/v1/conversations/room-1/invitations?limit=50")
+        self.assertIsNone(self.last(client).data)
+
+        client.http.respond(200, b'{"invitations": []}')
+        client.list_room_invitations("a/b c", limit=2, cursor="x+y/z=")
+        self.assertEqual(
+            self.last(client).full_url,
+            "http://example.test/v1/conversations/a%2Fb%20c/invitations"
+            "?limit=2&cursor=x%2By%2Fz%3D",
+        )
+
+
+class RevokeInvitationTest(ClientTest):
+    def test_empty_body_204_and_both_path_segments_quoted(self):
+        client = self.make_client()
+        client.http.respond(204, None)
+        self.assertIsNone(client.revoke_invitation("a/b c", "i/d 1"))
+        req = self.last(client)
+        self.assertEqual(req.get_method(), "POST")
+        self.assertEqual(
+            req.full_url,
+            "http://example.test/v1/conversations/a%2Fb%20c/invitations/i%2Fd%201/revoke",
+        )
+        self.assertIsNone(req.data)
+
+
+class ListInvitationsTest(ClientTest):
+    def test_default_and_cursor_pages(self):
+        client = self.make_client()
+        payload = {"invitations": []}
+        client.http.respond(200, json.dumps(payload).encode("utf-8"))
+        self.assertEqual(client.list_invitations(), payload)
+        self.assertEqual(self.last(client).get_method(), "GET")
+        self.assertEqual(self.last(client).full_url,
+                         "http://example.test/v1/invitations?limit=50")
+        self.assertIsNone(self.last(client).data)
+
+        client.http.respond(200, b'{"invitations": []}')
+        client.list_invitations(limit=3, cursor="a+b/c=")
+        self.assertEqual(
+            self.last(client).full_url,
+            "http://example.test/v1/invitations?limit=3&cursor=a%2Bb%2Fc%3D",
+        )
+
+
+class AcceptInvitationTest(ClientTest):
+    def test_empty_body_returns_invitation_and_quotes_id(self):
+        client = self.make_client()
+        payload = {
+            "id": "inv-1", "conversation_id": "room-1",
+            "inviter": "service:app", "invitee": "human:a",
+            "status": "accepted", "created_at": "2026-12-04T12:00:00.123456Z",
+            "expires_at": "2026-12-05T12:00:00.123456Z",
+            "resolved_at": "2026-12-04T12:01:00.123456Z",
+        }
+        client.http.respond(200, json.dumps(payload).encode("utf-8"))
+        self.assertEqual(client.accept_invitation("i/d 1"), payload)
+        req = self.last(client)
+        self.assertEqual(req.get_method(), "POST")
+        self.assertEqual(req.full_url,
+                         "http://example.test/v1/invitations/i%2Fd%201/accept")
+        self.assertIsNone(req.data)
+
+
+class DeclineInvitationTest(ClientTest):
+    def test_empty_body_204_and_quotes_id(self):
+        client = self.make_client()
+        client.http.respond(204, None)
+        self.assertIsNone(client.decline_invitation("i/d 1"))
+        req = self.last(client)
+        self.assertEqual(req.get_method(), "POST")
+        self.assertEqual(req.full_url,
+                         "http://example.test/v1/invitations/i%2Fd%201/decline")
+        self.assertIsNone(req.data)
 
 
 class LeaveTest(ClientTest):
@@ -181,6 +370,20 @@ class ErrorTest(ClientTest):
             with self.assertRaises(MessagingError) as ctx:
                 client.leave("room-1")
             self.assertEqual((ctx.exception.status, ctx.exception.code), (status, code))
+
+    def test_new_invitation_error_codes(self):
+        for code in ("already_member", "invite_pending"):
+            client = self.make_client()
+            client.http.error(409, json.dumps({"error": code}).encode("utf-8"))
+            with self.assertRaises(MessagingError) as ctx:
+                client.create_invitation("room-1", kind="human", sub="a")
+            self.assertEqual((ctx.exception.status, ctx.exception.code), (409, code))
+
+        client = self.make_client()
+        client.http.error(409, json.dumps({"error": "invite_accepted"}).encode("utf-8"))
+        with self.assertRaises(MessagingError) as ctx:
+            client.revoke_invitation("room-1", "inv-1")
+        self.assertEqual((ctx.exception.status, ctx.exception.code), (409, "invite_accepted"))
 
     def test_malformed_error_body_falls_back_to_http_error(self):
         client = self.make_client()

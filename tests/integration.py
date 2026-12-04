@@ -1,4 +1,5 @@
 """Messaging integration checks against the disposable Compose project in verify.sh."""
+from base64 import urlsafe_b64encode
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import hashlib
@@ -13,13 +14,13 @@ from time import monotonic, sleep
 import unittest
 import uuid
 from urllib.error import HTTPError
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from smoke import BASE, client, ready
-from messaging import MessagingError
+from messaging import Client, MessagingError
 
 
 def disposable_compose():
@@ -65,6 +66,12 @@ def psql_cmd(database="messaging"):
 PSQL = psql_cmd("messaging")
 ADVISORY_GATE = "19480, 1"
 SNAPSHOT_CLAIM = "19480, 2"
+CONVERSATION_LOCK_WAIT = ("wait_event IN ('transactionid','tuple') "
+                          "AND query LIKE 'SELECT % FROM conversations % FOR UPDATE'")
+MIGRATION_FILES = (
+    "001_foundation.sql", "002_group_manager_lookup.sql", "003_invitations_discovery_provisioning.sql",
+)
+MIGRATION_DIR = ROOT / "migrations"
 
 
 def sql(query, timeout=10, database="messaging"):
@@ -113,6 +120,44 @@ class MessagingTests(unittest.TestCase):
         self.assertEqual(status, error.exception.status)
         if code is not None:
             self.assertEqual(code, error.exception.code)
+
+    @staticmethod
+    def http_response(actor, method, path, body=None):
+        headers = {"Authorization": "Bearer " + actor.token(), "Content-Type": "application/json"}
+        req = Request(actor.base + path, body, headers, method=method)
+        try:
+            response = actor.http.open(req, timeout=10)
+        except HTTPError as error:
+            response = error
+        with response:
+            return response.status, None if response.status == 204 else json.load(response)
+
+    @contextmanager
+    def disposable_api(self, database="messaging", app="demo"):
+        name = f"{os.environ['COMPOSE_PROJECT_NAME']}-api-{uuid.uuid4().hex[:12]}"
+        env = {**os.environ, "DATABASE_URL": scratch_database_url(database), "APP_ID": app}
+        try:
+            subprocess.run(
+                COMPOSE + ["run", "-d", "--rm", "--no-deps", "--name", name,
+                           "-e", "DATABASE_URL", "-e", "APP_ID", "-p", "127.0.0.1::8090", "api"],
+                env=env, check=True, capture_output=True, text=True, timeout=30,
+            )
+            mapping = subprocess.check_output(
+                ["docker", "port", name, "8090/tcp"], text=True, timeout=10,
+            ).strip()
+            base = "http://127.0.0.1:" + mapping.rsplit(":", 1)[1]
+            ready(base)
+            yield base
+        finally:
+            subprocess.run(["docker", "rm", "-f", name], check=False, capture_output=True, timeout=15)
+
+    @staticmethod
+    def app_client(base, app, kind, subject, scopes):
+        token = subprocess.check_output(
+            [ROOT / ".local/devissuer", "token", "-app", app, ROOT / ".local/issuer",
+             kind, subject, scopes], text=True,
+        ).strip()
+        return Client(base, lambda: token)
 
 
 class Foundation(MessagingTests):
@@ -290,22 +335,68 @@ class Foundation(MessagingTests):
                     res = run.result()
                     self.assertEqual(res.returncode, 0, res.stderr)
 
-            self.assert_schema_v2(scratch_db)
+            self.assert_schema_v3(scratch_db)
 
             tables = sql(
                 "SELECT table_name FROM information_schema.tables "
-                "WHERE table_schema = 'public' AND table_name IN ('conversations','members','messages','outbox') "
+                "WHERE table_schema = 'public' "
                 "ORDER BY table_name;",
                 database=scratch_db,
             ).splitlines()
-            self.assertEqual(tables, ["conversations", "members", "messages", "outbox"])
+            self.assertEqual(tables, ["conversations", "invitations", "members", "messages",
+                                      "outbox", "schema_versions"])
+
+            self.assertEqual(sql("""
+                SELECT column_name, data_type, is_nullable, coalesce(column_default, '')
+                FROM information_schema.columns WHERE table_schema='public' AND table_name='conversations'
+                AND column_name IN ('created_at','provision_creator','client_key','provision_hash')
+                ORDER BY column_name;
+            """, database=scratch_db).splitlines(), [
+                "client_key|text|YES|", "created_at|timestamp with time zone|NO|now()",
+                "provision_creator|text|YES|", "provision_hash|text|YES|",
+            ])
+            checks = sql("""
+                SELECT pg_get_constraintdef(oid) FROM pg_constraint
+                WHERE conrelid='public.conversations'::regclass AND contype='c';
+            """, database=scratch_db)
+            self.assertIn("CHECK (isfinite(created_at))", checks)
+            self.assertIn("num_nonnulls(provision_creator, client_key, provision_hash) = 0", checks)
+            self.assertIn("num_nonnulls(provision_creator, client_key, provision_hash) = 3", checks)
+            invite_constraints = sql("""
+                SELECT pg_get_constraintdef(oid) FROM pg_constraint
+                WHERE conrelid='public.invitations'::regclass;
+            """, database=scratch_db)
+            for constraint in (
+                "PRIMARY KEY (app, id)", "FOREIGN KEY (app, conversation) REFERENCES conversations(app, id)",
+                "expires_at > created_at", "expires_at > resolved_at", "(resolved_at IS NULL)",
+            ):
+                self.assertIn(constraint, invite_constraints)
+            for table, name, unique, columns, where in (
+                ("conversations", "conversations_provision_key", "UNIQUE ", "app, provision_creator, client_key",
+                 "(client_key IS NOT NULL)"),
+                ("conversations", "conversations_public_page", "", "app, created_at DESC, id DESC",
+                 "((kind = 'group'::text) AND (visibility = 'public'::text))"),
+                ("conversations", "conversations_public_admission_page", "", "app, admission, created_at DESC, id DESC",
+                 "((kind = 'group'::text) AND (visibility = 'public'::text))"),
+                ("invitations", "invitations_one_pending", "UNIQUE ", "app, conversation, invitee",
+                 "(status = 'pending'::text)"),
+                ("invitations", "invitations_invitee_pending", "", "app, invitee, created_at DESC, id DESC",
+                 "(status = 'pending'::text)"),
+                ("invitations", "invitations_conversation_pending", "", "app, conversation, created_at DESC, id DESC",
+                 "(status = 'pending'::text)"),
+            ):
+                with self.subTest(index=name):
+                    self.assertEqual(sql(f"""
+                        SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND indexname='{name}';
+                    """, database=scratch_db),
+                        f"CREATE {unique}INDEX {name} ON public.{table} USING btree ({columns}) WHERE {where}")
         finally:
             sql(f"DROP DATABASE IF EXISTS {scratch_db} WITH (FORCE);", database="postgres")
 
     def test_legacy_schema_backfill(self):
         scratch_db = f"scratch_{uuid.uuid4().hex[:12]}"
         direct, open_group, managed_group = (uuid.uuid4() for _ in range(3))
-        foundation_sql = (ROOT / "migrations" / "001_foundation.sql").read_text(encoding="utf-8")
+        foundation_sql = (MIGRATION_DIR / MIGRATION_FILES[0]).read_text(encoding="utf-8")
         sql(f"CREATE DATABASE {scratch_db} OWNER messaging;", database="postgres")
         try:
             sql(f"""
@@ -337,47 +428,99 @@ class Foundation(MessagingTests):
             before = self.legacy_rows(scratch_db)
             self.assertEqual([len(rows) for rows in before.values()], [3, 6, 3, 3])
 
-            env = {**os.environ, "DATABASE_URL": scratch_database_url(scratch_db)}
-            run = COMPOSE + ["run", "--rm", "--no-deps", "-T", "-e", "DATABASE_URL"]
-            api = subprocess.run(
-                run + ["api"],
-                env=env, capture_output=True, text=True, timeout=45,
-            )
-            self.assertNotEqual(api.returncode, 0)
-            self.assertTrue(
-                any(
-                    entry.get("reason") == "database compatibility check failed"
-                    and entry.get("category") == "unsupported_schema"
-                    and entry.get("migration_version") == 1
-                    for entry in parse_json_logs(api.stderr)
-                ),
-                f"expected unsupported_schema migration_version=1 log, got: {api.stderr}",
-            )
-
-            upgraded_versions = None
-            for _ in range(2):
-                res = subprocess.run(
-                    run + ["migrate"], env=env, capture_output=True, text=True, timeout=45,
-                )
-                self.assertEqual(res.returncode, 0, res.stderr)
-                self.assert_schema_v2(scratch_db)
-                self.assertEqual(self.legacy_rows(scratch_db), before)
-                versions = sql(
-                    "SELECT version, checksum, applied_at FROM schema_versions ORDER BY version;",
-                    database=scratch_db,
-                )
-                if upgraded_versions is None:
-                    upgraded_versions = versions
-                else:
-                    self.assertEqual(versions, upgraded_versions)
+            self.assert_upgrade(scratch_db, 1, before)
         finally:
             sql(f"DROP DATABASE IF EXISTS {scratch_db} WITH (FORCE);", database="postgres")
 
-    def assert_schema_v2(self, database):
-        names = ("001_foundation.sql", "002_group_manager_lookup.sql")
+    def test_v2_to_v3_upgrade(self):
+        scratch_db = f"scratch_{uuid.uuid4().hex[:12]}"
+        migrations = [(MIGRATION_DIR / name).read_text(encoding="utf-8") for name in MIGRATION_FILES[:2]]
+        versions = ", ".join(f"({i}, '{hashlib.sha256(ddl.encode()).hexdigest()}')"
+                             for i, ddl in enumerate(migrations, start=1))
+        sql(f"CREATE DATABASE {scratch_db} OWNER messaging;", database="postgres")
+        try:
+            sql(f"""
+                BEGIN;
+                SET LOCAL ROLE messaging;
+                {migrations[0]}
+                {migrations[1]}
+                CREATE TABLE schema_versions (
+                    version integer PRIMARY KEY, checksum text, applied_at timestamptz NOT NULL DEFAULT now()
+                );
+                INSERT INTO schema_versions(version,checksum) VALUES {versions};
+                INSERT INTO conversations(app,kind,visibility,admission,direct_pair,last_seq) VALUES
+                    ('demo','direct','private','managed','agent:a|human:a',1),
+                    ('demo','group','public','open',NULL,1),
+                    ('demo','group','public','managed',NULL,1),
+                    ('demo','group','private','open',NULL,1),
+                    ('demo','group','private','managed',NULL,1);
+                INSERT INTO members(app,conversation,principal,role)
+                    SELECT app,id,principal,
+                        CASE WHEN kind='group' AND principal='human:a' THEN 'manager' ELSE 'member' END
+                    FROM conversations CROSS JOIN (VALUES ('human:a'), ('agent:a')) AS participants(principal);
+                INSERT INTO messages(app,conversation,seq,sender,client_key,body)
+                    SELECT app,id,1,'human:a','legacy',kind || ' ' || admission FROM conversations;
+                INSERT INTO outbox(app,conversation,seq,event_type)
+                    SELECT app,conversation,seq,'message.created.v1' FROM messages;
+                COMMIT;
+            """, database=scratch_db)
+            before = self.legacy_rows(scratch_db)
+            self.assertEqual([len(rows) for rows in before.values()], [5, 10, 5, 5])
+            old_registry = sql("SELECT * FROM schema_versions ORDER BY version;", database=scratch_db)
+            self.assert_upgrade(scratch_db, 2, before)
+            self.assertEqual(sql("SELECT * FROM schema_versions WHERE version < 3 ORDER BY version;",
+                                 database=scratch_db), old_registry)
+
+            public = [row for row in reversed(before["conversations"]) if row["visibility"] == "public"]
+            self.assertEqual(len(public), 2)
+            with self.disposable_api(database=scratch_db) as base:
+                reader = self.app_client(base, "demo", "human", "new", "discover")
+                first = reader.discover(limit=1)
+                second = reader.discover(limit=1, cursor=first["next_cursor"])
+            items = first["conversations"] + second["conversations"]
+            self.assertEqual([item["id"] for item in items], [row["id"] for row in public])
+            self.assertEqual(items[0]["created_at"], items[1]["created_at"])
+            self.assertNotIn("next_cursor", second)
+        finally:
+            sql(f"DROP DATABASE IF EXISTS {scratch_db} WITH (FORCE);", database="postgres")
+
+    def assert_upgrade(self, database, source_version, before):
+        env = {**os.environ, "DATABASE_URL": scratch_database_url(database)}
+        run = COMPOSE + ["run", "--rm", "--no-deps", "-T", "-e", "DATABASE_URL"]
+        api = subprocess.run(run + ["api"], env=env, capture_output=True, text=True, timeout=45)
+        self.assertNotEqual(api.returncode, 0)
+        self.assertTrue(
+            any(entry.get("reason") == "database compatibility check failed"
+                and entry.get("category") == "unsupported_schema"
+                and entry.get("migration_version") == source_version
+                for entry in parse_json_logs(api.stderr)),
+            f"expected unsupported_schema migration_version={source_version} log, got: {api.stderr}",
+        )
+
+        first_upgrade = None
+        for _ in range(2):
+            res = subprocess.run(run + ["migrate"], env=env, capture_output=True, text=True, timeout=45)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assert_schema_v3(database)
+            self.assertEqual(self.legacy_rows(database), before)
+            self.assertEqual(sql("""
+                SELECT bool_and(isfinite(created_at) AND num_nonnulls(provision_creator, client_key, provision_hash) = 0)
+                FROM conversations;
+            """, database=database), "t")
+            self.assertEqual(sql("SELECT count(*) FROM invitations;", database=database), "0")
+            upgraded = sql("""
+                SELECT version, checksum, applied_at FROM schema_versions ORDER BY version;
+                SELECT id, created_at, provision_creator, client_key, provision_hash FROM conversations ORDER BY app,id;
+            """, database=database)
+            if first_upgrade is None:
+                first_upgrade = upgraded
+            else:
+                self.assertEqual(upgraded, first_upgrade)
+
+    def assert_schema_v3(self, database):
         expected = [
-            f"{version}|{hashlib.sha256((ROOT / 'migrations' / name).read_bytes()).hexdigest()}|t"
-            for version, name in enumerate(names, start=1)
+            f"{version}|{hashlib.sha256((MIGRATION_DIR / name).read_bytes()).hexdigest()}|t"
+            for version, name in enumerate(MIGRATION_FILES, start=1)
         ]
         rows = sql(
             "SELECT version, checksum, applied_at IS NOT NULL FROM schema_versions ORDER BY version;",
@@ -395,10 +538,12 @@ class Foundation(MessagingTests):
 
     @staticmethod
     def legacy_rows(database):
+        projection = "to_jsonb(t) - ARRAY['created_at','provision_creator','client_key','provision_hash']"
         return {
             table: [
                 json.loads(row) for row in sql(
-                    f"SELECT to_jsonb(t) FROM {table} AS t ORDER BY {order};", database=database,
+                    f"SELECT {projection if table == 'conversations' else 'to_jsonb(t)'} "
+                    f"FROM {table} AS t ORDER BY {order};", database=database,
                 ).splitlines()
             ]
             for table, order in (
@@ -476,20 +621,7 @@ class Foundation(MessagingTests):
         self.assertEqual(m, self.alice.send(self.room, "retry", "recover"))
 
 
-class GroupLifecycle(MessagingTests):
-    def setUp(self):
-        self.provisioner = self.signed_client("service", "adapter", "provision")
-        self.manager = self.signed_client("service", "management", "members:write send history")
-        self.alice = self.signed_client("human", "a", "join leave send history members:write")
-        self.bob = self.signed_client("human", "b", "join leave send history")
-        self.alice_ref = dict(kind="human", sub="a")
-        self.bob_ref = dict(kind="human", sub="b")
-        self.alice_manager = dict(self.alice_ref, role="manager")
-        self.bob_manager = dict(self.bob_ref, role="manager")
-
-    def group(self, *members, admission="managed"):
-        return self.provisioner.provision("group", list(members), admission=admission)
-
+class PostgresMessagingTests(MessagingTests):
     def roles(self, room, app="demo"):
         rows = sql(f"""
             SELECT principal,role FROM members WHERE app='{app}' AND conversation='{uuid.UUID(room)}'
@@ -497,48 +629,20 @@ class GroupLifecycle(MessagingTests):
         """).splitlines()
         return dict(row.split("|") for row in rows)
 
-    def assert_stream(self, room, messages, keys):
-        room = uuid.UUID(room)
-        self.assertEqual(len(messages), len(keys))
-        expected = [dict(message, client_key=key) for message, key in zip(messages, keys)]
-        count, stored, outbox = sql(f"""
-            SELECT last_seq FROM conversations WHERE app='demo' AND id='{room}';
-            SELECT COALESCE(json_agg(row_to_json(m) ORDER BY seq), '[]') FROM (
-                SELECT id,seq,sender,client_key,body AS text FROM messages
-                WHERE app='demo' AND conversation='{room}'
-            ) m;
-            SELECT COALESCE(json_agg(json_build_array(seq,event_type,published_at) ORDER BY seq), '[]')
-            FROM outbox WHERE app='demo' AND conversation='{room}';
-        """).splitlines()
-        self.assertEqual(int(count), len(messages))
-        self.assertEqual(json.loads(stored), expected)
-        self.assertEqual(
-            json.loads(outbox), [[seq, "message.created.v1", None] for seq in range(1, len(messages) + 1)],
-        )
-
-    @staticmethod
-    def response(actor, room, endpoint, data=None, method="POST"):
+    def response(self, actor, room, endpoint, data=None, method="POST"):
         # Keep the actual status for the race assertions. The SDK unwraps successful responses.
         body = None if data is None else json.dumps(data).encode()
-        headers = {"Authorization": "Bearer " + actor.token(), "Content-Type": "application/json"}
-        req = Request(actor.base + actor.path(room) + "/" + endpoint, body, headers, method=method)
-        try:
-            response = actor.http.open(req, timeout=10)
-        except HTTPError as error:
-            response = error
-        with response:
-            return response.status, None if response.status == 204 else json.load(response)
+        return self.http_response(actor, method, actor.path(room) + "/" + endpoint, body)
 
     @contextmanager
-    def advisory_gate(self):
-        # The controller has no row locks. Ending its transaction releases only the test gate.
+    def transaction_gate(self, lock_sql):
         with subprocess.Popen(PSQL, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as controller:
             try:
                 controller.stdin.write(f"""
                     BEGIN;
                     SET LOCAL statement_timeout = '4s';
                     SET LOCAL idle_in_transaction_session_timeout = '12s';
-                    DO $$ BEGIN PERFORM pg_advisory_xact_lock({ADVISORY_GATE}); END $$;
+                    DO $$ BEGIN {lock_sql}; END $$;
                     SELECT 'LOCKED:' || pg_backend_pid();
                 """)
                 controller.stdin.flush()
@@ -554,6 +658,9 @@ class GroupLifecycle(MessagingTests):
                     controller.communicate()
                     raise
                 self.assertEqual(controller.returncode, 0)
+
+    def advisory_gate(self):
+        return self.transaction_gate(f"PERFORM pg_advisory_xact_lock({ADVISORY_GATE})")
 
     def waiting_backend(self, blocker, request, wait_predicate, description):
         deadline = monotonic() + 4
@@ -579,39 +686,86 @@ class GroupLifecycle(MessagingTests):
             "first HTTP backend did not reach the advisory gate with an active snapshot",
         )
 
-    def ordered_writes(self, room, table, operation, first, second):
-        # Pause the first request inside its write statement, after its conversation lock.
+    @contextmanager
+    def write_gate(self, table, operation, condition, after_lock=""):
         row = "OLD" if operation == "DELETE" else "NEW"
-        room = uuid.UUID(room)
         sql(f"""
             BEGIN;
             CREATE FUNCTION test_gate_write() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN
                 PERFORM pg_advisory_xact_lock({ADVISORY_GATE});
+                {after_lock}
                 RETURN {row};
             END $$;
             CREATE TRIGGER test_gate_write BEFORE {operation} ON {table}
-            FOR EACH ROW WHEN ({row}.app='demo' AND {row}.conversation='{room}')
+            FOR EACH ROW WHEN ({condition})
             EXECUTE FUNCTION test_gate_write();
             COMMIT;
         """)
         try:
-            # The inner context releases the gate before the pool waits for either request.
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                with self.advisory_gate() as controller:
-                    first_request = pool.submit(first)
-                    first_backend = self.wait_at_gate(controller, first_request)
-                    second_request = pool.submit(second)
-                    self.waiting_backend(
-                        first_backend, second_request,
-                        "wait_event IN ('transactionid','tuple') "
-                        "AND query LIKE 'SELECT % FROM conversations % FOR UPDATE'",
-                        "second HTTP backend did not wait for the first conversation row lock",
-                    )
-                    self.assertFalse(first_request.done())
-                return first_request.result(timeout=5), second_request.result(timeout=5)
+            yield
         finally:
             sql(f"DROP TRIGGER IF EXISTS test_gate_write ON {table}; DROP FUNCTION IF EXISTS test_gate_write();")
+
+    def ordered_writes(self, room, table, operation, first, second):
+        # Pause the first request inside its write statement, after its conversation lock.
+        row = "OLD" if operation == "DELETE" else "NEW"
+        condition = f"{row}.app='demo' AND {row}.conversation='{uuid.UUID(room)}'"
+        with self.write_gate(table, operation, condition):
+            return self.ordered_requests(self.advisory_gate(), first, second)
+
+    def ordered_requests(self, gate, first, second, first_wait=None, second_wait=CONVERSATION_LOCK_WAIT):
+        # Release the gate before the pool waits for either request, including on failure.
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            with gate as controller:
+                first_request = pool.submit(first)
+                if first_wait is None:
+                    first_backend = self.wait_at_gate(controller, first_request)
+                else:
+                    first_backend = self.waiting_backend(
+                        controller, first_request, first_wait, "first HTTP backend did not reach its test lock",
+                    )
+                second_request = pool.submit(second)
+                self.waiting_backend(
+                    first_backend, second_request, second_wait,
+                    "second HTTP backend did not wait for the first HTTP backend",
+                )
+                self.assertFalse(first_request.done())
+            return first_request.result(timeout=5), second_request.result(timeout=5)
+
+
+class GroupLifecycle(PostgresMessagingTests):
+    def setUp(self):
+        self.provisioner = self.signed_client("service", "adapter", "provision")
+        self.manager = self.signed_client("service", "management", "members:write send history")
+        self.alice = self.signed_client("human", "a", "join leave send history members:write")
+        self.bob = self.signed_client("human", "b", "join leave send history")
+        self.alice_ref = dict(kind="human", sub="a")
+        self.bob_ref = dict(kind="human", sub="b")
+        self.alice_manager = dict(self.alice_ref, role="manager")
+        self.bob_manager = dict(self.bob_ref, role="manager")
+
+    def group(self, *members, admission="managed"):
+        return self.provisioner.provision("group", list(members), admission=admission)
+
+    def assert_stream(self, room, messages, keys):
+        room = uuid.UUID(room)
+        self.assertEqual(len(messages), len(keys))
+        expected = [dict(message, client_key=key) for message, key in zip(messages, keys)]
+        count, stored, outbox = sql(f"""
+            SELECT last_seq FROM conversations WHERE app='demo' AND id='{room}';
+            SELECT COALESCE(json_agg(row_to_json(m) ORDER BY seq), '[]') FROM (
+                SELECT id,seq,sender,client_key,body AS text FROM messages
+                WHERE app='demo' AND conversation='{room}'
+            ) m;
+            SELECT COALESCE(json_agg(json_build_array(seq,event_type,published_at) ORDER BY seq), '[]')
+            FROM outbox WHERE app='demo' AND conversation='{room}';
+        """).splitlines()
+        self.assertEqual(int(count), len(messages))
+        self.assertEqual(json.loads(stored), expected)
+        self.assertEqual(
+            json.loads(outbox), [[seq, "message.created.v1", None] for seq in range(1, len(messages) + 1)],
+        )
 
     def revoke(self, room, operation):
         if operation == "leave":
@@ -930,6 +1084,736 @@ class GroupLifecycle(MessagingTests):
         self.assertIsNone(self.manager.remove_member(room, **self.alice_ref))
         self.assertEqual(self.roles(room), {"human:b": "manager"})
         self.assertEqual(self.roles(room, app="other"), other)
+
+
+class ProvisioningAndDiscovery(PostgresMessagingTests):
+    provision_path = "/v1/conversations"
+    discover_path = "/v1/discover/conversations"
+
+    def setUp(self):
+        self.provisioner = self.signed_client("service", "adapter", "provision")
+        self.seed = [dict(kind="human", sub="keyed-a"), dict(kind="agent", sub="keyed-b", role="manager")]
+
+    def create(self, body, actor=None):
+        return self.http_response(actor or self.provisioner, "POST", self.provision_path, json.dumps(body).encode())
+
+    def group_input(self, **overrides):
+        return dict(dict(kind="group", visibility="private", admission="open", members=self.seed), **overrides)
+
+    def test_keyed_provision_replay_and_conflicts(self):
+        body = self.group_input(client_key=uuid.uuid4().hex)
+        status, created = self.create(body)
+        self.assertEqual(status, 200)
+        room = created["id"]
+        reordered = dict(body, members=[self.seed[1], dict(self.seed[0], role="member")])
+        self.assertEqual(self.create(reordered), (200, created))
+        self.assertEqual(self.roles(room), {"human:keyed-a": "member", "agent:keyed-b": "manager"})
+
+        departed = self.signed_client("human", "keyed-a", "leave")
+        newcomer = self.signed_client("service", "keyed-new", "join")
+        management = self.signed_client("service", "membership", "members:write")
+        self.assertIsNone(departed.leave(room))
+        self.assertIsNone(newcomer.join(room))
+        self.assertIsNone(management.set_member_role(room, kind="service", sub="keyed-new", role="manager"))
+        self.assertIsNone(management.set_member_role(room, kind="agent", sub="keyed-b", role="member"))
+
+        for retry in (body, reordered):
+            self.assertEqual(self.create(retry), (200, created))
+        for change in (
+            dict(visibility="public"), dict(admission="managed"), dict(members=self.seed[:1]),
+            dict(members=[dict(self.seed[0], role="manager"), self.seed[1]]),
+        ):
+            with self.subTest(change=change):
+                self.assertEqual(self.create(dict(body, **change)), (409, {"error": "key_conflict"}))
+        self.assertEqual(self.roles(room), {"agent:keyed-b": "member", "service:keyed-new": "manager"})
+
+    def test_provision_key_namespaces_and_input_validation(self):
+        body = self.group_input(client_key=uuid.uuid4().hex)
+        status, original = self.create(body)
+        self.assertEqual(status, 200)
+        second_service = self.signed_client("service", "second-adapter", "provision")
+        status, second = self.create(body, second_service)
+        self.assertEqual(status, 200)
+        self.assertNotEqual(original, second)
+        with self.disposable_api(app="other") as base:
+            other_app = self.app_client(base, "other", "service", "adapter", "provision")
+            status, third = self.create(dict(body, visibility="public"), other_app)
+            self.assertEqual(status, 200)
+            self.assertNotIn(third, (original, second))
+            self.assertEqual(self.create(dict(body, visibility="public"), other_app), (200, third))
+        self.assertEqual(self.create(body), (200, original))
+        self.assertEqual(self.create(body, second_service), (200, second))
+        self.assertEqual(sql(f"""
+            SELECT app, provision_creator, id FROM conversations WHERE client_key='{body["client_key"]}'
+            ORDER BY app, provision_creator;
+        """).splitlines(), [f"demo|service:adapter|{original['id']}",
+                             f"demo|service:second-adapter|{second['id']}", f"other|service:adapter|{third['id']}"])
+
+        pair = [dict(kind=member["kind"], sub=member["sub"]) for member in self.seed]
+        direct = self.provisioner.provision("direct", pair)
+        # Any pair lookup would block on this independent backend until the test releases it.
+        with self.transaction_gate("LOCK TABLE conversations IN ACCESS EXCLUSIVE MODE"):
+            for key in ("", None, "valid"):
+                with self.subTest(kind="direct", key=key):
+                    self.assertEqual(self.create(self.group_input(
+                        kind="direct", admission="managed", members=pair, client_key=key,
+                    )), (400, {"error": "invalid_request"}))
+            for key in ("", None):
+                self.assertEqual(self.create(dict(body, client_key=key)), (400, {"error": "invalid_request"}))
+        self.assertEqual(self.provisioner.provision("direct", pair[::-1]), direct)
+        first = self.provisioner.provision("group", self.seed, client_key=None)
+        second = self.provisioner.provision("group", self.seed, client_key=None)
+        self.assertNotEqual(first, second)
+
+    def keyed_race(self, first_body, second_body, gated_principal, after_lock=""):
+        before = int(sql("SELECT count(*) FROM conversations WHERE app='demo' AND kind='group'"))
+        condition = f"NEW.app='demo' AND NEW.principal='{gated_principal}'"
+        with self.write_gate("members", "INSERT", condition, after_lock):
+            first, second = self.ordered_requests(
+                self.advisory_gate(), lambda: self.create(first_body), lambda: self.create(second_body),
+                second_wait="wait_event='transactionid' AND query LIKE 'INSERT INTO conversations%'",
+            )
+        key = first_body["client_key"]
+        rows = sql(f"""
+            SELECT id,visibility,admission FROM conversations
+            WHERE app='demo' AND provision_creator='service:adapter' AND client_key='{key}';
+        """).splitlines()
+        self.assertEqual(len(rows), 1, rows)
+        self.assertEqual(int(sql("SELECT count(*) FROM conversations WHERE app='demo' AND kind='group'")), before + 1)
+        return first, second, rows[0].split("|")
+
+    def test_concurrent_keyed_provision_identical_and_conflicting(self):
+        for visibility in ("private", "public"):
+            with self.subTest(second_visibility=visibility):
+                body = self.group_input(client_key=uuid.uuid4().hex)
+                first, second, [room, stored_visibility, admission] = self.keyed_race(
+                    body, dict(body, visibility=visibility), "human:keyed-a",
+                )
+                self.assertEqual(first, (200, {"id": room}))
+                expected = first if visibility == "private" else (409, {"error": "key_conflict"})
+                self.assertEqual(second, expected)
+                self.assertEqual((stored_visibility, admission), ("private", "open"))
+                self.assertEqual(self.roles(room), {"agent:keyed-b": "manager", "human:keyed-a": "member"})
+
+    def test_concurrent_keyed_provision_rolls_back_seed_failure(self):
+        body = self.group_input(client_key=uuid.uuid4().hex)
+        failed_seed = [dict(kind="human", sub="first-only"), dict(kind="human", sub="keyed-failure")]
+        first, second, [room, visibility, admission] = self.keyed_race(
+            dict(body, members=failed_seed), dict(body, visibility="public"), "human:keyed-failure",
+            "RAISE EXCEPTION 'synthetic seed failure';",
+        )
+        self.assertEqual(first, (503, {"error": "storage_unavailable"}))
+        self.assertEqual(second, (200, {"id": room}))
+        self.assertEqual((visibility, admission), ("public", "open"))
+        self.assertEqual(self.roles(room), {"agent:keyed-b": "manager", "human:keyed-a": "member"})
+        self.assertEqual(sql("""
+            SELECT count(*) FROM members WHERE app='demo' AND principal IN ('human:first-only','human:keyed-failure');
+        """), "0")
+
+    def test_uncertain_keyed_provision_retry(self):
+        key = uuid.uuid4().hex
+        body = self.group_input(client_key=key)
+        request = Request(
+            self.provisioner.base + self.provision_path, json.dumps(body).encode(),
+            {"Authorization": "Bearer " + self.provisioner.token(), "Content-Type": "application/json"},
+            method="POST",
+        )
+        # Discard the first response body, so the caller has no conversation ID to retain.
+        with self.provisioner.http.open(request, timeout=10):
+            pass
+        lookup = (f"SELECT id FROM conversations WHERE app='demo' "
+                  f"AND provision_creator='service:adapter' AND client_key='{key}';")
+        committed = str(uuid.UUID(sql(lookup)))
+        self.assertEqual(self.create(body), (200, {"id": committed}))
+        self.assertEqual(sql(lookup), committed)
+        self.assertEqual(self.roles(committed), {"agent:keyed-b": "manager", "human:keyed-a": "member"})
+
+    def test_discovery_visibility_filters_and_access(self):
+        app = "discovery"
+        with self.disposable_api(app=app) as base:
+            service = self.app_client(base, app, "service", "adapter", "provision")
+            member = self.app_client(base, app, "human", "seed", "send")
+            discoverer = self.app_client(base, app, "human", "reader", "discover join send history")
+            unscoped = self.app_client(base, app, "human", "reader", "history")
+            seeds = [dict(kind="human", sub="seed"), dict(kind="agent", sub="seed")]
+            rooms = {admission: [service.provision("group", seeds, "public", admission) for _ in range(2)]
+                     for admission in ("open", "managed")}
+            service.provision("direct", seeds)
+            service.provision("group", seeds, "private", "open")
+            self.provisioner.provision("group", self.seed, "public", "open")
+            open_room, managed_room = rooms["open"][0], rooms["managed"][0]
+            message = member.send(open_room, "existing", "open room pre-join body")
+            member.send(managed_room, "private-body", "managed room data")
+
+            for admission in (None, "open", "managed"):
+                with self.subTest(admission=admission):
+                    page = discoverer.discover(admission=admission)
+                    self.assertEqual(set(page), {"conversations"})
+                    expected = rooms[admission] if admission else rooms["open"] + rooms["managed"]
+                    self.assertCountEqual([item["id"] for item in page["conversations"]], expected)
+                    for item in page["conversations"]:
+                        self.assertEqual(set(item), {"id", "kind", "visibility", "admission", "created_at"})
+                        self.assertEqual((item["kind"], item["visibility"]), ("group", "public"))
+                        self.assertIn(item["id"], rooms[item["admission"]])
+
+            first_open = discoverer.discover(limit=1, admission="open")
+            cursor = first_open["next_cursor"]
+            second_open = discoverer.discover(limit=1, cursor=cursor, admission="open")
+            self.assertEqual(set(second_open), {"conversations"})
+            self.assertEqual(len(second_open["conversations"]), 1)
+            self.assertNotEqual(first_open["conversations"][0]["id"], second_open["conversations"][0]["id"])
+            self.assertCountEqual(
+                [first_open["conversations"][0]["id"], second_open["conversations"][0]["id"]],
+                rooms["open"],
+            )
+            for admission in (None, "managed"):
+                self.denied(400, discoverer.discover, cursor=cursor, admission=admission, code="invalid_request")
+            self.denied(403, unscoped.discover, code="scope_denied")
+            self.denied(404, discoverer.history, managed_room, code="unavailable")
+            self.denied(404, discoverer.send, managed_room, "not-admitted", "denied", code="unavailable")
+            self.denied(404, discoverer.join, managed_room, code="unavailable")
+            self.denied(404, discoverer.history, open_room, code="unavailable")
+            self.assertIsNone(discoverer.join(open_room))
+            self.assertEqual(discoverer.history(open_room), [message])
+
+    def test_discovery_keyset_ties_and_microseconds(self):
+        app = "pagination"
+        with self.disposable_api(app=app) as base:
+            service = self.app_client(base, app, "service", "adapter", "provision")
+            reader = self.app_client(base, app, "human", "reader", "discover")
+            descending_ids = sorted(
+                (service.provision("group", self.seed, "public", "open") for _ in range(4)), reverse=True,
+            )
+            for tied in (True, False):
+                with self.subTest(tied=tied):
+                    # For distinct timestamps, expect the reverse of UUID tie-break order.
+                    rooms = descending_ids if tied else descending_ids[::-1]
+                    expected = ["2030-01-02T03:04:05.%06dZ" % (123456 if tied else 123456 - i)
+                                for i in range(len(rooms))]
+                    for room, timestamp in zip(rooms, expected):
+                        sql(f"UPDATE conversations SET created_at='{timestamp}' WHERE app='{app}' AND id='{room}';")
+                    cursor = None
+                    for i, (room, timestamp) in enumerate(zip(rooms, expected)):
+                        page = reader.discover(limit=1, cursor=cursor)
+                        self.assertEqual([(item["id"], item["created_at"]) for item in page["conversations"]],
+                                         [(room, timestamp)])
+                        if i < len(rooms) - 1:
+                            cursor = page["next_cursor"]
+                        else:
+                            self.assertNotIn("next_cursor", page)
+
+    def test_invalid_discovery_queries_do_not_reach_storage(self):
+        reader = self.signed_client("human", "reader", "discover")
+        for _ in range(2):
+            self.provisioner.provision("group", self.seed, "public", "open")
+        valid = reader.discover(limit=1)["next_cursor"]
+        room = str(uuid.uuid4())
+        malformed_cursors = [
+            "bad!", valid + "%", urlsafe_b64encode(b"not JSON").decode().rstrip("="),
+            *(urlsafe_b64encode(json.dumps(fields).encode()).decode().rstrip("=") for fields in (
+                dict(v=2, t=1, id=room, a=""),
+                dict(v=1, t=1, id="bad-uuid", a=""),
+                dict(v=1, t=9223372036854775807, id=room, a=""),
+            )),
+        ]
+
+        def storage_errors():
+            with urlopen(self.base + "/metrics", timeout=2) as response:
+                metrics = response.read().decode()
+            return int(re.search(r"^messaging_storage_errors_total (\d+)$", metrics, re.MULTILINE)[1])
+
+        before = storage_errors()
+        invalid_queries = [
+            "limit=0", "limit=101", "limit=xyz", "limit=1&limit=1", "cursor=", "cursor=" + "A" * 257,
+            "cursor=a&cursor=b", "admission=", "admission=public", "admission=open&admission=open",
+            "sort=id", "limit=%ZZ", "limit=1;admission=open",
+        ] + [urlencode(dict(cursor=cursor)) for cursor in malformed_cursors]
+        for query in invalid_queries:
+            with self.subTest(query=query):
+                self.assertEqual(self.http_response(reader, "GET", self.discover_path + "?" + query),
+                                 (400, {"error": "invalid_request"}))
+        self.assertEqual(storage_errors(), before)
+
+
+class Invitations(PostgresMessagingTests):
+    unavailable = (404, {"error": "unavailable"})
+    accepted_conflict = (409, {"error": "invite_accepted"})
+
+    def setUp(self):
+        self.service = self.signed_client("service", "invitation-service",
+                                          "provision members:write invites:read invites:write send history")
+        self.alice = self.signed_client("agent", "invite-manager", "invites:read invites:write")
+        # Incoming invitations span every room in the app for this typed identity.
+        subject = f"invitee-{uuid.uuid4().hex}"
+        self.bob = self.signed_client("human", subject, "join leave send history invites:read invites:write")
+        self.bob_ref = dict(kind="human", sub=subject)
+        self.bob_id = f"human:{subject}"
+        self.manager_seed = dict(kind="agent", sub="invite-manager", role="manager")
+        self.other_manager = dict(kind="human", sub="second-manager", role="manager")
+
+    def group(self, *members, admission="managed"):
+        return self.service.provision("group", [self.manager_seed, *members], admission=admission)
+
+    def invite(self, room, ttl_seconds=None):
+        return self.alice.create_invitation(room, **self.bob_ref, ttl_seconds=ttl_seconds)
+
+    def invitation_action(self, actor, invite_id, action, body=None):
+        return self.http_response(actor, "POST", f"/v1/invitations/{invite_id}/{action}", body)
+
+    def assert_invite_state(self, invite_id, state, app="demo"):
+        resolved = "t" if state == "pending" else "f"
+        self.assertEqual(sql(f"""
+            SELECT status, resolved_at IS NULL FROM invitations WHERE app='{app}' AND id='{uuid.UUID(invite_id)}';
+        """), f"{state}|{resolved}")
+
+    def assert_accepted(self, response, pending):
+        status, accepted = response
+        self.assertEqual(status, 200)
+        self.assertIn("resolved_at", accepted)
+        self.assertEqual(accepted, dict(pending, status="accepted", resolved_at=accepted["resolved_at"]))
+        self.assertLessEqual(pending["created_at"], accepted["resolved_at"])
+        self.assertLess(accepted["resolved_at"], pending["expires_at"])
+        return accepted
+
+    def test_manager_and_service_invitation_lifecycle(self):
+        room = self.group()
+        pending = self.invite(room)
+        self.assertEqual(set(pending), {"id", "conversation_id", "inviter", "invitee", "status",
+                                        "created_at", "expires_at"})
+        self.assertEqual((pending["status"], pending["conversation_id"], pending["inviter"], pending["invitee"]),
+                         ("pending", room, "agent:invite-manager", self.bob_id))
+        self.assertEqual(self.bob.list_invitations(), {"invitations": [pending]})
+        for actor in (self.alice, self.service):
+            self.assertEqual(actor.list_room_invitations(room), {"invitations": [pending]})
+        self.denied(404, self.bob.history, room, code="unavailable")
+        self.denied(404, self.bob.join, room, code="unavailable")
+
+        accepted = self.assert_accepted(self.invitation_action(self.bob, pending["id"], "accept"), pending)
+        self.assertEqual(self.bob.accept_invitation(pending["id"]), accepted)
+        self.assertEqual(self.roles(room), {"agent:invite-manager": "manager", self.bob_id: "member"})
+        sent = self.bob.send(room, "after-accept", "admitted")
+        self.assertEqual(sent["sender"], self.bob_id)
+        self.assertEqual(self.bob.history(room), [sent])
+        self.denied(404, self.bob.create_invitation, room, **self.bob_ref, code="unavailable")
+        self.assertEqual(self.bob.list_invitations(), {"invitations": []})
+        self.assertEqual(self.alice.list_room_invitations(room), {"invitations": []})
+
+        service_invite = self.service.create_invitation(room, kind="human", sub="unadmitted")
+        self.assertEqual(service_invite["inviter"], "service:invitation-service")
+        self.assertIsNone(self.service.revoke_invitation(room, service_invite["id"]))
+        self.assert_invite_state(service_invite["id"], "revoked")
+        self.assertNotIn("service:invitation-service", self.roles(room))
+        self.denied(404, self.service.history, room, code="unavailable")
+        self.denied(404, self.service.send, room, "service", "no membership", code="unavailable")
+
+    def test_invitation_scope_and_authority_denials(self):
+        room = self.group(dict(kind="human", sub="ordinary"))
+        pending = self.invite(room)
+        invite_id = pending["id"]
+        manager_without_scopes = self.signed_client("agent", "invite-manager", "join")
+        invitee_without_scopes = self.signed_client("human", self.bob_ref["sub"], "history")
+        self.denied(403, manager_without_scopes.create_invitation, room, **self.bob_ref, code="scope_denied")
+        self.denied(403, manager_without_scopes.revoke_invitation, room, invite_id, code="scope_denied")
+        self.denied(403, manager_without_scopes.list_room_invitations, room, code="scope_denied")
+        self.denied(403, invitee_without_scopes.list_invitations, code="scope_denied")
+        self.denied(403, invitee_without_scopes.accept_invitation, invite_id, code="scope_denied")
+        self.denied(403, invitee_without_scopes.decline_invitation, invite_id, code="scope_denied")
+
+        for subject in ("ordinary", "outsider"):
+            actor = self.signed_client("human", subject, "join invites:read invites:write")
+            self.denied(404, actor.create_invitation, room, kind="agent", sub="invite-manager", code="unavailable")
+            self.denied(404, actor.revoke_invitation, room, invite_id, code="unavailable")
+            self.denied(404, actor.list_room_invitations, room, code="unavailable")
+            self.denied(404, actor.accept_invitation, invite_id, code="unavailable")
+            self.denied(404, actor.decline_invitation, invite_id, code="unavailable")
+
+        direct = self.service.provision("direct", [self.bob_ref, dict(kind="agent", sub="invite-manager")])
+        missing, cross_app = (str(uuid.uuid4()) for _ in range(2))
+        sql(f"""
+            INSERT INTO conversations(app,id,kind,visibility,admission)
+            VALUES ('other','{cross_app}','group','private','managed');
+            INSERT INTO members(app,conversation,principal,role)
+            VALUES ('other','{cross_app}','agent:invite-manager','manager');
+        """)
+        for hidden in (direct, missing, cross_app):
+            for actor in (self.alice, self.service):
+                self.denied(404, actor.create_invitation, hidden, **self.bob_ref, code="unavailable")
+                self.denied(404, actor.revoke_invitation, hidden, invite_id, code="unavailable")
+                self.denied(404, actor.list_room_invitations, hidden, code="unavailable")
+        second = self.group()
+        second_pending = self.invite(second)
+        self.denied(404, self.alice.revoke_invitation, room, second_pending["id"], code="unavailable")
+        self.assert_invite_state(invite_id, "pending")
+        self.assert_invite_state(second_pending["id"], "pending")
+
+    def test_invitation_cross_app_colliding_ids(self):
+        room = self.group()
+        pending = self.invite(room)
+        invite_id = pending["id"]
+        foreign_only = str(uuid.uuid4())
+        sql(f"""
+            INSERT INTO conversations(app,id,kind,visibility,admission)
+            VALUES ('other','{room}','group','private','managed');
+            INSERT INTO members(app,conversation,principal,role)
+            VALUES ('other','{room}','human:foreign','manager');
+            INSERT INTO invitations(app,id,conversation,inviter,invitee,created_at,expires_at) VALUES
+              ('other','{invite_id}','{room}','human:foreign','human:foreign',now(),now() + interval '1 day'),
+              ('other','{foreign_only}','{room}','human:foreign','{self.bob_id}',now(),now() + interval '1 day');
+        """)
+        foreign = self.signed_client("human", "foreign", "join invites:read invites:write")
+        self.assertEqual(foreign.list_invitations(), {"invitations": []})
+        for operation in (foreign.accept_invitation, foreign.decline_invitation):
+            self.denied(404, operation, invite_id, code="unavailable")
+        self.denied(404, foreign.list_room_invitations, room, code="unavailable")
+        self.denied(404, foreign.create_invitation, room, **self.bob_ref, code="unavailable")
+        self.denied(404, foreign.revoke_invitation, room, invite_id, code="unavailable")
+        self.denied(404, self.bob.accept_invitation, foreign_only, code="unavailable")
+        self.denied(404, self.bob.decline_invitation, foreign_only, code="unavailable")
+        self.denied(404, self.service.revoke_invitation, room, foreign_only, code="unavailable")
+        self.assertEqual(self.bob.list_invitations(), {"invitations": [pending]})
+        self.assertEqual(self.service.list_room_invitations(room), {"invitations": [pending]})
+        self.assertIsNone(self.service.revoke_invitation(room, invite_id))
+        self.assert_invite_state(invite_id, "revoked")
+        self.assert_invite_state(invite_id, "pending", app="other")
+        self.assert_invite_state(foreign_only, "pending", app="other")
+
+    def test_invitation_strict_json_and_empty_bodies(self):
+        room = self.group()
+        path = self.alice.path(room) + "/invitations"
+        invalid = (400, {"error": "invalid_request"})
+        for ttl in ("1.0", "1e0", "0", "604801", "null"):
+            with self.subTest(ttl=ttl):
+                body = ('{"kind":"human","sub":"invitee","ttl_seconds":' + ttl + '}').encode()
+                self.assertEqual(self.http_response(self.alice, "POST", path, body), invalid)
+        for body in (b'{"kind":"human","kind":"agent","sub":"invitee"}',
+                     b'{"Kind":"human","sub":"invitee"}',
+                     b'{"kind":"human","sub":"invitee","role":"manager"}'):
+            self.assertEqual(self.http_response(self.alice, "POST", path, body), invalid)
+        pending = self.invite(room)
+        for body in (b"{}", b" "):
+            self.assertEqual(self.http_response(self.alice, "POST", path + f"/{pending['id']}/revoke", body), invalid)
+            for action in ("accept", "decline"):
+                self.assertEqual(self.invitation_action(self.bob, pending["id"], action, body), invalid)
+        self.assertEqual(self.bob.list_invitations(), {"invitations": [pending]})
+        self.assert_invite_state(pending["id"], "pending")
+
+    def test_invitation_typed_and_dot_subjects(self):
+        room = self.group(self.other_manager)
+        human = self.signed_client("human", "second-manager", "invites:write")
+        refs = [("human", "x"), ("agent", "x"), ("service", "x"), ("human", "."), ("human", "..")]
+        invitations = {}
+        for kind, sub in refs:
+            invite = human.create_invitation(room, kind=kind, sub=sub)
+            self.assertEqual(invite["inviter"], "human:second-manager")
+            self.assertEqual(invite["invitee"], f"{kind}:{sub}")
+            invitations[(kind, sub)] = invite
+        for (kind, sub), pending in invitations.items():
+            actor = self.signed_client(kind, sub, "join invites:read")
+            self.assertEqual(actor.list_invitations(), {"invitations": [pending]})
+            self.assert_accepted(self.invitation_action(actor, pending["id"], "accept"), pending)
+        self.assertEqual(self.roles(room), {"agent:invite-manager": "manager", "human:second-manager": "manager",
+                                           **{f"{kind}:{sub}": "member" for kind, sub in refs}})
+
+    def test_invitation_decline_revoke_and_reinvite(self):
+        room = self.group()
+        self.denied(409, self.alice.create_invitation, room, kind="agent", sub="invite-manager",
+                    code="already_member")
+        declined = self.invite(room)
+        self.denied(409, self.invite, room, code="invite_pending")
+        for _ in range(2):
+            self.assertIsNone(self.bob.decline_invitation(declined["id"]))
+        self.assert_invite_state(declined["id"], "declined")
+        self.denied(404, self.bob.accept_invitation, declined["id"], code="unavailable")
+
+        revoked = self.invite(room)
+        self.assertNotEqual(declined["id"], revoked["id"])
+        for _ in range(2):
+            self.assertIsNone(self.alice.revoke_invitation(room, revoked["id"]))
+        self.assert_invite_state(revoked["id"], "revoked")
+        self.denied(404, self.bob.accept_invitation, revoked["id"], code="unavailable")
+
+        fresh = self.invite(room)
+        self.assertNotIn(fresh["id"], {declined["id"], revoked["id"]})
+        self.assertIsNone(self.service.remove_member(room, **self.bob_ref))
+        self.assertEqual(self.bob.list_invitations(), {"invitations": [fresh]})
+        self.assert_accepted(self.invitation_action(self.bob, fresh["id"], "accept"), fresh)
+        self.denied(409, self.invite, room, code="already_member")
+
+    def test_accepted_invitation_replay_after_role_change_leave_and_rejoin(self):
+        room = self.group(admission="open")
+        pending = self.invite(room)
+        invite_id = pending["id"]
+        accepted = self.assert_accepted(self.invitation_action(self.bob, invite_id, "accept"), pending)
+        self.denied(409, self.alice.revoke_invitation, room, invite_id, code="invite_accepted")
+        self.denied(409, self.bob.decline_invitation, invite_id, code="invite_accepted")
+        self.assertIsNone(self.service.set_member_role(room, **self.bob_ref, role="manager"))
+        self.assertEqual(self.bob.accept_invitation(invite_id), accepted)
+        self.assertEqual(self.roles(room)[self.bob_id], "manager")
+        self.assertIsNone(self.bob.leave(room))
+        self.denied(404, self.bob.accept_invitation, invite_id, code="unavailable")
+        self.denied(404, self.bob.decline_invitation, invite_id, code="unavailable")
+        self.assertNotIn(self.bob_id, self.roles(room))
+
+        self.assertIsNone(self.bob.join(room))
+        # Even an UPDATE to the same role would create a new PostgreSQL row version.
+        member_version = f"""
+            SELECT role, xmin FROM members WHERE app='demo' AND conversation='{room}' AND principal='{self.bob_id}';
+        """
+        before = sql(member_version)
+        self.assertTrue(before.startswith("member|"), before)
+        self.assertEqual(self.bob.accept_invitation(invite_id), accepted)
+        self.denied(409, self.bob.decline_invitation, invite_id, code="invite_accepted")
+        self.assertEqual(sql(member_version), before)
+        self.assert_invite_state(invite_id, "accepted")
+
+    def test_open_join_closes_live_and_overdue_invitations(self):
+        live_room, overdue_room = (self.group(admission="open") for _ in range(2))
+        live = self.invite(live_room)
+        overdue = self.invite(overdue_room, ttl_seconds=1)
+        sleep(1.2)
+        for room, invite, terminal in ((live_room, live, "superseded"), (overdue_room, overdue, "expired")):
+            with self.subTest(terminal=terminal):
+                self.assertIsNone(self.bob.join(room))
+                self.assert_invite_state(invite["id"], terminal)
+                self.assertIsNone(self.alice.revoke_invitation(room, invite["id"]))
+                self.assert_invite_state(invite["id"], terminal)
+                self.assertIsNone(self.service.remove_member(room, **self.bob_ref))
+                self.denied(404, self.bob.accept_invitation, invite["id"], code="unavailable")
+                self.assertNotIn(self.bob_id, self.roles(room))
+                fresh = self.invite(room)
+                self.assertNotEqual(fresh["id"], invite["id"])
+                self.assert_invite_state(fresh["id"], "pending")
+        # Verify cursor pagination across incoming invitations and room invitations.
+        p1 = self.bob.list_invitations(limit=1)
+        self.assertEqual(len(p1["invitations"]), 1)
+        self.assertIn("next_cursor", p1)
+        p2 = self.bob.list_invitations(limit=1, cursor=p1["next_cursor"])
+        self.assertEqual(set(p2), {"invitations"})
+        self.assertEqual(len(p2["invitations"]), 1)
+        self.assertNotEqual(p1["invitations"][0]["id"], p2["invitations"][0]["id"])
+        carol_invite = self.alice.create_invitation(live_room, kind="human", sub="carol-page")
+        rp1 = self.alice.list_room_invitations(live_room, limit=1)
+        self.assertEqual(len(rp1["invitations"]), 1)
+        self.assertIn("next_cursor", rp1)
+        rp2 = self.alice.list_room_invitations(live_room, limit=1, cursor=rp1["next_cursor"])
+        self.assertEqual(set(rp2), {"invitations"})
+        self.assertEqual(len(rp2["invitations"]), 1)
+        self.assertNotEqual(rp1["invitations"][0]["id"], rp2["invitations"][0]["id"])
+        self.assertIn(carol_invite["id"], {rp1["invitations"][0]["id"], rp2["invitations"][0]["id"]})
+
+    def test_invitation_expiry_and_lazy_resolution(self):
+        revoke_room, recreate_room = (self.group() for _ in range(2))
+        # First ensure the invite is listed, then wait for PostgreSQL to cross both expiries.
+        revoke_me = self.invite(revoke_room, ttl_seconds=1)
+        self.assertEqual(self.bob.list_invitations(), {"invitations": [revoke_me]})
+        self.assertEqual(self.alice.list_room_invitations(revoke_room), {"invitations": [revoke_me]})
+        recreate_me = self.invite(recreate_room, ttl_seconds=1)
+        sleep(1.2)
+        self.assertEqual(self.bob.list_invitations(), {"invitations": []})
+        for room, pending in ((revoke_room, revoke_me), (recreate_room, recreate_me)):
+            self.assertEqual(self.alice.list_room_invitations(room), {"invitations": []})
+            self.denied(404, self.bob.accept_invitation, pending["id"], code="unavailable")
+            self.assertNotIn(self.bob_id, self.roles(room))
+            self.assert_invite_state(pending["id"], "pending")
+        self.assertIsNone(self.alice.revoke_invitation(revoke_room, revoke_me["id"]))
+        self.assert_invite_state(revoke_me["id"], "expired")
+        replacement = self.invite(recreate_room)
+        self.assertNotEqual(replacement["id"], recreate_me["id"])
+        self.assert_invite_state(recreate_me["id"], "expired")
+        self.assert_invite_state(replacement["id"], "pending")
+        self.assertEqual(self.bob.list_invitations(), {"invitations": [replacement]})
+
+    def test_accept_and_revoke_orderings(self):
+        for first_action in ("accept", "revoke"):
+            with self.subTest(first=first_action):
+                room = self.group()
+                pending = self.invite(room)
+
+                def accept():
+                    return self.invitation_action(self.bob, pending["id"], "accept")
+
+                def revoke():
+                    return self.response(self.alice, room, f"invitations/{pending['id']}/revoke")
+
+                if first_action == "accept":
+                    first, second = self.ordered_writes(room, "members", "INSERT", accept, revoke)
+                    self.assert_accepted(first, pending)
+                    self.assertEqual(second, self.accepted_conflict)
+                    self.assertEqual(self.roles(room).get(self.bob_id), "member")
+                    self.assert_invite_state(pending["id"], "accepted")
+                else:
+                    first, second = self.ordered_writes(room, "invitations", "UPDATE", revoke, accept)
+                    self.assertEqual((first, second), ((204, None), self.unavailable))
+                    self.assertNotIn(self.bob_id, self.roles(room))
+                    self.assert_invite_state(pending["id"], "revoked")
+
+    def test_concurrent_accept_replays_same_invitation(self):
+        room = self.group()
+        pending = self.invite(room)
+
+        def accept():
+            return self.invitation_action(self.bob, pending["id"], "accept")
+
+        first, second = self.ordered_writes(room, "members", "INSERT", accept, accept)
+        self.assert_accepted(first, pending)
+        self.assertEqual(first, second)
+        self.assertEqual(self.roles(room), {"agent:invite-manager": "manager", self.bob_id: "member"})
+        self.assert_invite_state(pending["id"], "accepted")
+
+    def test_invitation_authority_loss_orderings(self):
+        for action in ("create", "revoke"):
+            for lose_by in ("remove", "demote"):
+                for first_actor in ("manager", "service"):
+                    with self.subTest(action=action, lose_by=lose_by, first=first_actor):
+                        self.check_authority_race(action, lose_by, first_actor)
+
+    def check_authority_race(self, action, lose_by, first_actor):
+        room = self.group(self.other_manager)
+        pending = self.invite(room) if action == "revoke" else None
+        target = dict(kind="agent", sub="invite-manager")
+
+        def manager_action():
+            if action == "create":
+                return self.response(self.alice, room, "invitations", self.bob_ref)
+            return self.response(self.alice, room, f"invitations/{pending['id']}/revoke")
+
+        def lose_authority():
+            if lose_by == "remove":
+                return self.response(self.service, room, "members/remove", target)
+            return self.response(self.service, room, "members/role", dict(target, role="member"))
+
+        if first_actor == "manager":
+            gate_operation = "INSERT" if action == "create" else "UPDATE"
+            invite_reply, authority_reply = self.ordered_writes(
+                room, "invitations", gate_operation, manager_action, lose_authority,
+            )
+            if action == "create":
+                status, created = invite_reply
+                self.assertEqual(status, 200)
+                self.assertEqual((created["inviter"], created["invitee"]), ("agent:invite-manager", self.bob_id))
+                self.assert_invite_state(created["id"], "pending")
+            else:
+                self.assertEqual(invite_reply, (204, None))
+                self.assert_invite_state(pending["id"], "revoked")
+        else:
+            gate_operation = "DELETE" if lose_by == "remove" else "UPDATE"
+            authority_reply, invite_reply = self.ordered_writes(
+                room, "members", gate_operation, lose_authority, manager_action,
+            )
+            self.assertEqual(invite_reply, self.unavailable)
+            if pending is None:
+                self.assertEqual(self.service.list_room_invitations(room), {"invitations": []})
+            else:
+                self.assert_invite_state(pending["id"], "pending")
+        self.assertEqual(authority_reply, (204, None))
+        expected = {"human:second-manager": "manager"}
+        if lose_by == "demote":
+            expected["agent:invite-manager"] = "member"
+        self.assertEqual(self.roles(room), expected)
+
+    def test_accept_and_remove_invitee_orderings(self):
+        for first_action in ("accept", "remove"):
+            with self.subTest(first=first_action):
+                room = self.group()
+                pending = self.invite(room)
+
+                def accept():
+                    return self.invitation_action(self.bob, pending["id"], "accept")
+
+                def remove():
+                    return self.response(self.service, room, "members/remove", self.bob_ref)
+
+                if first_action == "accept":
+                    accepted, removed = self.ordered_writes(room, "members", "INSERT", accept, remove)
+                    self.assertNotIn(self.bob_id, self.roles(room))
+                    self.assertEqual(accept(), self.unavailable)
+                    self.denied(404, self.bob.decline_invitation, pending["id"], code="unavailable")
+                else:
+                    # An absent target issues no DELETE. Gate its membership read after the room lock.
+                    gate = self.transaction_gate("LOCK TABLE members IN ACCESS EXCLUSIVE MODE")
+                    removed, accepted = self.ordered_requests(
+                        gate, remove, accept,
+                        first_wait="wait_event='relation' AND query LIKE 'SELECT role FROM members%'",
+                    )
+                    self.assertEqual(self.roles(room).get(self.bob_id), "member")
+                self.assertEqual(removed, (204, None))
+                self.assert_accepted(accepted, pending)
+                self.assert_invite_state(pending["id"], "accepted")
+
+    def test_accept_waits_past_expiry_and_strict_microsecond_boundary(self):
+        room = self.group()
+        pending = self.invite(room, ttl_seconds=4)
+        invite_id = pending["id"]
+        gate = self.transaction_gate(
+            f"PERFORM id FROM conversations WHERE app='demo' AND id='{room}' FOR UPDATE",
+        )
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with gate as controller:
+                accept = pool.submit(self.invitation_action, self.bob, invite_id, "accept")
+                waiter = self.waiting_backend(controller, accept, CONVERSATION_LOCK_WAIT,
+                                              "accept did not queue on the conversation row")
+                self.assertEqual(sql(f"""
+                    SELECT a.query_start < i.expires_at AND clock_timestamp() < i.expires_at
+                    FROM pg_stat_activity a CROSS JOIN invitations i
+                    WHERE a.pid={waiter} AND i.app='demo' AND i.id='{invite_id}';
+                """), "t", "accept must already be blocked while its invitation is live")
+                sql(f"""
+                    SELECT pg_sleep(greatest(0, extract(epoch FROM expires_at - clock_timestamp())) + 0.05)
+                    FROM invitations WHERE app='demo' AND id='{invite_id}';
+                """)
+                self.assertFalse(accept.done())
+            self.assertEqual(accept.result(timeout=5), self.unavailable)
+        self.assertNotIn(self.bob_id, self.roles(room))
+        self.assert_invite_state(invite_id, "pending")
+        # Exercise the real PostgreSQL CHECK (status <> 'accepted' OR expires_at > resolved_at)
+        # constraint at -1us (accepted), 0us (exact equality -> 23514), and +1us (23514).
+        probe = sql(f"""
+            BEGIN;
+            CREATE TEMP TABLE _boundary_probe(delta int, outcome text) ON COMMIT DROP;
+            DO $$
+            DECLARE
+                d int;
+                res text;
+            BEGIN
+                FOREACH d IN ARRAY ARRAY[-1, 0, 1] LOOP
+                    BEGIN
+                        UPDATE invitations
+                        SET status = 'accepted',
+                            resolved_at = expires_at + d * interval '1 microsecond'
+                        WHERE app = 'demo' AND id = '{invite_id}';
+                        res := 'accepted';
+                        RAISE EXCEPTION 'rollback_subtx';
+                    EXCEPTION
+                        WHEN check_violation THEN
+                            res := 'rejected_23514';
+                        WHEN raise_exception THEN
+                            NULL;
+                    END;
+                    INSERT INTO _boundary_probe VALUES (d, res);
+                END LOOP;
+            END $$;
+            SELECT delta, outcome FROM _boundary_probe ORDER BY delta;
+            ROLLBACK;
+        """).splitlines()
+        self.assertEqual(probe, ["-1|accepted", "0|rejected_23514", "1|rejected_23514"])
+        self.assert_invite_state(invite_id, "pending")
+
+
+def tearDownModule():
+    # Check fixture cleanup while the database still exists inside the verifier.
+    leaked = sql("""
+        SELECT 'trigger:' || tgname FROM pg_trigger WHERE tgname = 'test_gate_write'
+        UNION ALL SELECT 'function:' || proname FROM pg_proc
+            WHERE proname IN ('test_gate_write','test_gate_history')
+        UNION ALL SELECT 'policy:' || policyname FROM pg_policies
+            WHERE policyname IN ('test_history_default','test_history_snapshot')
+        UNION ALL SELECT 'constraint:' || conname FROM pg_constraint WHERE conname = 'test_reject'
+        UNION ALL SELECT 'database:' || datname FROM pg_database WHERE datname ~ '^scratch_[0-9a-f]{12}$'
+        UNION ALL SELECT 'rls:members' FROM pg_class
+            WHERE oid='public.members'::regclass AND (relrowsecurity OR relforcerowsecurity);
+    """)
+    if leaked:
+        raise AssertionError(f"PostgreSQL integration fixtures were not cleaned up:\n{leaked}")
 
 
 if __name__ == "__main__":

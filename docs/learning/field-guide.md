@@ -4,6 +4,7 @@
 
 - **Chapter 0: Foundation** — [this guide](#chapter-0-foundation)
 - **Chapter 1: Group Lifecycle, Revocation & Lock Ordering** — [01-group-lifecycle-and-revocation.md](01-group-lifecycle-and-revocation.md)
+- **Chapter 2: Invitations, Discovery & Idempotent Provisioning** — [02-invitations-discovery-and-idempotent-provisioning.md](02-invitations-discovery-and-idempotent-provisioning.md)
 
 ## Chapter 0: Foundation
 
@@ -23,6 +24,15 @@ Begin with scripts/smoke.py. Follow send from SDK request through HTTP authoriza
 | Snapshot-linearizable revocation | `History` is one MVCC statement: membership and messages share one snapshot. An in-flight read that started before removal returns a pre-revocation prefix; a read by the removed principal that starts after removal returns `404 unavailable`. |
 | EvalPlanQual | PostgreSQL's re-check of a concurrently locked or updated row. It does not give the statement a new snapshot, so a membership guard must run as a separate statement after `conversations ... FOR UPDATE`. |
 | Rejoin vs ban | Leaving or being removed from an open group deletes the membership row but is not a ban. Rejoin restores `role='member'` and retained contiguous history; a previous manager role is lost. In F1.1, managed groups do not rejoin. |
+| Keyed provisioning | A durable `(app, provision_creator, client_key)` namespace stored inline on `conversations`. An identical retry returns the original ID; changed visibility, admission, members, or roles returns `409 key_conflict`; keyless groups still allocate a new ID. |
+| Provisioning hash | The lowercase SHA-256 hex of compact JSON `["group-provision-v1","group",visibility,admission,[[kind,sub,role],...]]`. Members sort by `(kind,sub)`, roles normalize to `member`/`manager`, and duplicates are rejected before hashing. |
+| Public structural discovery | `GET /v1/discover/conversations` returns only public groups in the caller's app, with exactly `{id, kind, visibility, admission, created_at}`. It never returns history, `last_seq`, members, or counts, and grants no `history`/`send`/`join` authority by itself. |
+| Keyset cursor | An opaque unpadded base64url JSON token carrying a microsecond `created_at` and UUID. Pages use `(created_at,id) < (cursor_time,cursor_id)` over `(created_at DESC,id DESC)`, with `limit+1` to detect a next page. |
+| Post-lock `statement_timestamp()` | The clock used after acquiring `conversations ... FOR UPDATE`. `now()` is frozen at transaction start and would admit an invitation that expired during the lock wait; a new statement's `statement_timestamp()` sees the post-wait time. |
+| Confused-deputy revoke nesting | `POST /v1/conversations/{id}/invitations/{invite_id}/revoke` binds the invitation to the named room. An app-scoped `invites:write` service cannot revoke room B's invitation through room A; a cross-room attempt is `404`. |
+| Superseded invitation | A pending invitation consumed by the invitee's open-group `POST /join`, so it cannot be reused after a later leave or removal. An overdue pending invitation becomes `expired` instead. |
+| False-safety `409 invite_accepted` | Revoking an accepted invitation returns `409`, not `204`, because acceptance is terminal and revocation is not removal. If the invitee is currently present, the membership still exists; use `members/remove` with `members:write` to remove current access. |
+| Lazy expiry | List, accept, and decline paths treat `expires_at <= statement_timestamp()` as not live without writing. `revoke`, re-invite, or open join may transition an overdue row to `expired`; the row can remain physically `pending` until then. |
 
 **Teach-back questions**
 
@@ -47,3 +57,15 @@ Chapter 1 follows a removal, a retry, a leave, and an in-flight history poll thr
 5. What must a client not retry after an uncertain `remove_member`, and why?
 
 [Read Chapter 1: Group Lifecycle, Revocation & Lock Ordering →](01-group-lifecycle-and-revocation.md)
+
+## F1.2 teach-back teaser
+
+Chapter 2 follows a timed-out group create, a public directory page, an invitation that expires behind a row lock, and an accepted invitation that is replayed after a rejoin. Before reading it, try these:
+
+1. A keyed group create commits but the response is lost. The retry has the same key, reordered members, and a member who has since left. What does the server return, and which table does it deliberately not read?
+2. Why can a `public/managed` group appear in discovery while `POST /join` still returns `404`? Which five fields may the directory expose?
+3. An accept waits on `conversations ... FOR UPDATE` while the invitation expires. Why would `now()` admit it, and which clock does the post-lock check use?
+4. Why does revoking an accepted invitation return `409 invite_accepted` instead of a reassuring `204`, and what operation actually removes access?
+5. An accepted invitee leaves and independently rejoins an open group. What does replaying the old accept return, and what must remain unchanged in `members`?
+
+[Read Chapter 2: Invitations, Discovery & Idempotent Provisioning →](02-invitations-discovery-and-idempotent-provisioning.md)

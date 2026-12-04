@@ -8,8 +8,13 @@ paths:
     post:
       operationId: provisionConversation
       description: >-
-        Requires a service credential with provision scope. Group creation creates a new resource on each
-        invocation. A group member may carry an optional role (member or manager, default member); duplicate
+        Requires a service credential with provision scope. An optional client_key makes group creation
+        durable and idempotent for the calling service: an identical retry returns 200 with the original
+        conversation ID without reading or mutating current members, while changed parameters return
+        409 key_conflict. Omitted client_key preserves keyless behavior: each group invocation creates a new
+        resource and a direct pair remains canonical. An explicit empty string, null or invalid key is
+        400 invalid_request, and any client_key on a direct conversation is rejected before the canonical
+        pair lookup. A group member may carry an optional role (member or manager, default member); duplicate
         (kind, sub) members are rejected even when their roles differ. A direct member is a strict principal
         ({kind, sub} only) and any explicit role is rejected before the canonical pair lookup.
       requestBody:
@@ -27,11 +32,39 @@ paths:
                 required: [id]
                 properties: { id: {type: string, format: uuid} }
         default: { $ref: '#/components/responses/Error' }
+  /v1/discover/conversations:
+    get:
+      operationId: discoverConversations
+      description: >-
+        Requires discover scope (any principal kind). Lists only public group structural metadata. It never
+        returns direct conversations, private groups, members, member counts, last_seq or message history,
+        and it grants no send or history access. A public managed group still rejects POST /join. Results
+        are ordered by created_at DESC, id DESC; next_cursor is omitted on the final page. Duplicate or
+        unknown parameters, an empty or malformed cursor, a cursor whose admission no longer matches, or an
+        out-of-range cursor return 400 invalid_request.
+      parameters:
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {in: query, name: cursor, schema: {type: string, minLength: 1, maxLength: 256}}
+        - {in: query, name: admission, schema: {type: string, enum: [open, managed]}}
+      responses:
+        '200':
+          description: One page of public groups.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conversations]
+                properties:
+                  conversations: {type: array, items: { $ref: '#/components/schemas/PublicConversation' }}
+                  next_cursor: {type: string, minLength: 1, maxLength: 256}
+        default: { $ref: '#/components/responses/Error' }
   /v1/conversations/{id}/join:
     parameters: [{ $ref: '#/components/parameters/ConversationID' }]
     post:
       operationId: joinOpenGroup
-      description: Requires join scope. Repeating an open-group join succeeds.
+      description: >-
+        Requires join scope. Repeating an open-group join succeeds. Joining an open group also closes any
+        pending invitation for the caller in that group (superseded if live, expired if overdue).
       responses:
         '204': { description: Membership exists. }
         default: { $ref: '#/components/responses/Error' }
@@ -85,6 +118,66 @@ paths:
       responses:
         '204': { description: Role updated (or already matched). }
         default: { $ref: '#/components/responses/Error' }
+  /v1/conversations/{id}/invitations:
+    parameters: [{ $ref: '#/components/parameters/ConversationID' }]
+    post:
+      operationId: createInvitation
+      description: >-
+        Requires invites:write. The caller must be an app-scoped service principal or a current manager of
+        this group; other callers, non-members, missing or cross-app rooms and direct conversations return
+        uniform 404 unavailable. Allowed on both managed and open groups. A current member, including a
+        manager inviting themself, returns 409 already_member. A live pending invitation for the same invitee
+        returns 409 invite_pending; an overdue pending invitation is lazily expired before a fresh one is
+        inserted. Accepted invitations always admit role member.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InvitationInput' }
+      responses:
+        '200':
+          description: Pending invitation.
+          content: { application/json: { schema: { $ref: '#/components/schemas/PendingInvitation' } } }
+        default: { $ref: '#/components/responses/Error' }
+    get:
+      operationId: listRoomInvitations
+      description: >-
+        Requires invites:read and the same group manager or app-scoped service gate. Side-effect-free,
+        returning only active pending invitations for this room in created_at DESC, id DESC order from one
+        MVCC snapshot; next_cursor is omitted on the final page. Missing or cross-app rooms, direct
+        conversations and unauthorized callers return 404 unavailable.
+      parameters:
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {in: query, name: cursor, schema: {type: string, minLength: 1, maxLength: 256}}
+      responses:
+        '200':
+          description: One page of pending invitations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitations]
+                properties:
+                  invitations: {type: array, items: { $ref: '#/components/schemas/PendingInvitation' }}
+                  next_cursor: {type: string, minLength: 1, maxLength: 256}
+        default: { $ref: '#/components/responses/Error' }
+  /v1/conversations/{id}/invitations/{invite_id}/revoke:
+    parameters:
+      - { $ref: '#/components/parameters/ConversationID' }
+      - { $ref: '#/components/parameters/InvitationID' }
+    post:
+      operationId: revokeInvitation
+      description: >-
+        Requires invites:write and the group manager or app-scoped service gate. The request body must be
+        empty; a non-empty body is 400 invalid_request. The invitation is conversation-nested to prevent
+        confused-deputy use by app-scoped service callers. 204 revokes a live pending invitation, lazily
+        expires an overdue pending one, or reports an already terminal revoked, declined, expired or
+        superseded invitation. 409 invite_accepted means the invitation was already accepted; a caller with
+        members:write must use members/remove instead. Missing or wrong-room invitations, non-managers,
+        missing or cross-app rooms and direct conversations return 404 unavailable.
+      responses:
+        '204': { description: 'Invitation revoked, expired or already terminal.' }
+        default: { $ref: '#/components/responses/Error' }
   /v1/conversations/{id}/messages:
     parameters: [{ $ref: '#/components/parameters/ConversationID' }]
     post:
@@ -123,6 +216,61 @@ paths:
                 properties:
                   messages: {type: array, items: { $ref: '#/components/schemas/Message' }}
         default: { $ref: '#/components/responses/Error' }
+  /v1/invitations:
+    get:
+      operationId: listIncomingInvitations
+      description: >-
+        Requires invites:read (any principal kind). Side-effect-free list of the caller's own active pending
+        incoming invitations in created_at DESC, id DESC order from one MVCC snapshot; next_cursor is
+        omitted on the final page. It never returns another invitee's rows.
+      parameters:
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {in: query, name: cursor, schema: {type: string, minLength: 1, maxLength: 256}}
+      responses:
+        '200':
+          description: One page of the caller's pending incoming invitations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitations]
+                properties:
+                  invitations: {type: array, items: { $ref: '#/components/schemas/PendingInvitation' }}
+                  next_cursor: {type: string, minLength: 1, maxLength: 256}
+        default: { $ref: '#/components/responses/Error' }
+  /v1/invitations/{invite_id}/accept:
+    parameters: [{ $ref: '#/components/parameters/InvitationID' }]
+    post:
+      operationId: acceptInvitation
+      description: >-
+        Requires join scope (any principal kind) and binds the invitee from the verified credential. The
+        request body must be empty; a non-empty body is 400 invalid_request. 200 atomically admits the
+        invitee as role member (never downgrading an existing manager) and returns the accepted invitation
+        with conversation_id and resolved_at. Replay is 200 only while the invitation is accepted and the
+        invitee is currently in members; while absent after leave or removal it returns 404 unavailable and
+        never re-admits (if the invitee independently rejoins via an open join or a new invitation, replaying
+        the old accepted invitation sees current membership and returns 200 without modifying members). Wrong
+        invitee, missing, cross-app, direct, expired, revoked, declined and superseded invitations return
+        404 unavailable.
+      responses:
+        '200':
+          description: Accepted invitation.
+          content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedInvitation' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/invitations/{invite_id}/decline:
+    parameters: [{ $ref: '#/components/parameters/InvitationID' }]
+    post:
+      operationId: declineInvitation
+      description: >-
+        Requires join scope (any principal kind) and binds the invitee from the verified credential. The
+        request body must be empty; a non-empty body is 400 invalid_request. 204 declines a live pending
+        invitation or is idempotent for an already declined one. 409 invite_accepted applies while the
+        invitation is accepted and the invitee is currently in members (including after an independent
+        rejoin). Wrong invitee, missing, cross-app, direct, expired, revoked, superseded and
+        accepted-while-absent invitations return 404 unavailable.
+      responses:
+        '204': { description: Invitation declined or already declined. }
+        default: { $ref: '#/components/responses/Error' }
   /healthz:
     get:
       operationId: health
@@ -143,9 +291,10 @@ components:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
   parameters:
     ConversationID: { in: path, name: id, required: true, schema: {type: string, format: uuid} }
+    InvitationID: { in: path, name: invite_id, required: true, schema: {type: string, format: uuid} }
   responses:
     Error:
-      description: 400 invalid_request, 401 invalid_credential, 403 scope_denied, 404 unavailable, 405 method_not_allowed, 409 key_conflict, 409 last_manager or 503 storage_unavailable.
+      description: 400 invalid_request, 401 invalid_credential, 403 scope_denied, 404 unavailable, 405 method_not_allowed, 409 key_conflict, 409 last_manager, 409 already_member, 409 invite_pending, 409 invite_accepted or 503 storage_unavailable.
       content:
         application/json:
           schema:
@@ -176,6 +325,63 @@ components:
         kind: {type: string, enum: [human, agent, service]}
         sub: {type: string, pattern: '^[A-Za-z0-9._-]{1,128}$'}
         role: {type: string, enum: [member, manager]}
+    InvitationInput:
+      type: object
+      additionalProperties: false
+      required: [kind, sub]
+      properties:
+        kind: {type: string, enum: [human, agent, service]}
+        sub: {type: string, pattern: '^[A-Za-z0-9._-]{1,128}$'}
+        ttl_seconds:
+          type: integer
+          minimum: 1
+          maximum: 604800
+          default: 86400
+          description: >-
+            Lifetime in seconds, default 86400 (24 hours). The HTTP parser requires an integer JSON token
+            without fractional or exponent syntax (for example 1.0 and 1e2 are rejected), and an explicit
+            null, string, value below 1 or value above 604800 is 400 invalid_request.
+    Invitation:
+      type: object
+      additionalProperties: false
+      required: [id, conversation_id, inviter, invitee, status, created_at, expires_at]
+      properties:
+        id: {type: string, format: uuid}
+        conversation_id: {type: string, format: uuid}
+        inviter: {type: string, description: 'Authenticated kind:subject within the application.'}
+        invitee: {type: string, description: 'Authenticated kind:subject within the application.'}
+        status: {type: string, enum: [pending, accepted, declined, revoked, expired, superseded]}
+        created_at: {type: string, format: date-time, description: 'UTC microsecond RFC 3339, for example 2026-12-04T12:00:00.123456Z.'}
+        expires_at: {type: string, format: date-time, description: 'UTC microsecond RFC 3339.'}
+        resolved_at:
+          type: string
+          format: date-time
+          description: Present once resolved and omitted while pending.
+      allOf:
+        - if:
+            required: [status]
+            properties: { status: {const: pending} }
+          then:
+            not: { required: [resolved_at] }
+          else:
+            required: [resolved_at]
+      description: >-
+        Room and incoming list endpoints return only active pending invitations; accept returns accepted
+        with resolved_at populated.
+    PendingInvitation:
+      allOf:
+        - { $ref: '#/components/schemas/Invitation' }
+        - type: object
+          properties:
+            status: { const: pending }
+          not: { required: [resolved_at] }
+    AcceptedInvitation:
+      allOf:
+        - { $ref: '#/components/schemas/Invitation' }
+        - type: object
+          required: [resolved_at]
+          properties:
+            status: { const: accepted }
     ConversationInput:
       type: object
       additionalProperties: false
@@ -184,6 +390,12 @@ components:
         kind: {type: string, enum: [direct, group]}
         visibility: {type: string, enum: [private, public]}
         admission: {type: string, enum: [open, managed]}
+        client_key:
+          type: string
+          pattern: '^[A-Za-z0-9._-]{1,128}$'
+          description: >-
+            Optional durable group-provisioning key scoped to the calling service principal. Omitted keeps
+            keyless behavior; an explicit empty string, null or out-of-pattern value is 400 invalid_request.
         members:
           type: array
           minItems: 1
@@ -205,6 +417,20 @@ components:
                 minItems: 2
                 maxItems: 2
                 items: { $ref: '#/components/schemas/Principal' }
+            not: { required: [client_key] }
+    PublicConversation:
+      type: object
+      additionalProperties: false
+      required: [id, kind, visibility, admission, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, const: group}
+        visibility: {type: string, const: public}
+        admission: {type: string, enum: [open, managed]}
+        created_at: {type: string, format: date-time, description: 'UTC microsecond RFC 3339, for example 2026-12-04T12:00:00.123456Z.'}
+      description: >-
+        Structural metadata only. Never includes message history, last_seq, members, member counts, private
+        groups or direct conversations.
     Message:
       type: object
       required: [id, seq, sender, text]
