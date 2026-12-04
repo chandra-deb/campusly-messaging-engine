@@ -1,0 +1,39 @@
+PASS agent send and human history
+test_app_partition_and_http_boundary (__main__.Foundation.test_app_partition_and_http_boundary) ... ok
+test_atomic_send_and_cursor (__main__.Foundation.test_atomic_send_and_cursor) ... ok
+test_concurrent_direct_provision (__main__.Foundation.test_concurrent_direct_provision) ... ok
+test_concurrent_migrators (__main__.Foundation.test_concurrent_migrators) ... Container msg-f0-e0c1000989fbd739-migrate-run-964b2a8769bf Creating 
+Container msg-f0-e0c1000989fbd739-migrate-run-19f69a6dad6f Creating 
+Container msg-f0-e0c1000989fbd739-migrate-run-964b2a8769bf Created 
+Container msg-f0-e0c1000989fbd739-migrate-run-19f69a6dad6f Created 
+ok
+test_direct_pairs (__main__.Foundation.test_direct_pairs) ... ok
+test_fresh_concurrent_migrators (__main__.Foundation.test_fresh_concurrent_migrators) ... ok
+test_identity_and_membership (__main__.Foundation.test_identity_and_membership) ... ok
+test_legacy_schema_backfill (__main__.Foundation.test_legacy_schema_backfill) ... ok
+test_open_admission (__main__.Foundation.test_open_admission) ... ok
+test_outbox_rollback_and_restart (__main__.Foundation.test_outbox_rollback_and_restart) ... [+] restart 0/1
+ ⠋ Container msg-f0-e0c1000989fbd739-api-1 Restarting                       0.1s
+[+] restart 0/1
+ ⠙ Container msg-f0-e0c1000989fbd739-api-1 Restarting                       0.2s
+[+] restart 0/1
+ ⠹ Container msg-f0-e0c1000989fbd739-api-1 Restarting                       0.3s
+[+] restart 0/1
+ ⠸ Container msg-f0-e0c1000989fbd739-api-1 Restarting                       0.4s
+[+] restart 0/1
+ ⠼ Container msg-f0-e0c1000989fbd739-api-1 Restarting                       0.5s
+[+] restart 0/1
+ ⠴ Container msg-f0-e0c1000989fbd739-api-1 Restarting                       0.6s
+[+] restart 0/1
+ ⠦ Container msg-f0-e0c1000989fbd739-api-1 Restarting                       0.6s
+ok
+test_payload_bounds (__main__.Foundation.test_payload_bounds) ... ok
+test_readiness_and_liveness_with_incompatible_schema (__main__.Foundation.test_readiness_and_liveness_with_incompatible_schema) ... ok
+test_send_blocked_by_concurrent_member_removal (__main__.Foundation.test_send_blocked_by_concurrent_member_removal) ... ok
+test_service_member_and_public_managed_admission (__main__.Foundation.test_service_member_and_public_managed_admission) ... ok
+test_startup_compatibility_gate (__main__.Foundation.test_startup_compatibility_gate) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 16.337s
+
+OK
