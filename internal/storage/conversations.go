@@ -3,7 +3,9 @@ package storage
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"sort"
@@ -14,10 +16,13 @@ import (
 )
 
 var (
-	ErrInvalid     = errors.New("invalid request")
-	ErrHidden      = errors.New("unavailable conversation")
-	ErrConflict    = errors.New("idempotency conflict")
-	ErrLastManager = errors.New("last manager")
+	ErrInvalid        = errors.New("invalid request")
+	ErrHidden         = errors.New("unavailable conversation")
+	ErrConflict       = errors.New("idempotency conflict")
+	ErrLastManager    = errors.New("last manager")
+	ErrAlreadyMember  = errors.New("already a member")
+	ErrInvitePending  = errors.New("invitation already pending")
+	ErrInviteAccepted = errors.New("invitation already accepted")
 )
 
 type Store struct{ DB *sql.DB }
@@ -71,6 +76,7 @@ type Conversation struct {
 	Visibility string       `json:"visibility"`
 	Admission  string       `json:"admission"`
 	Members    []SeedMember `json:"members"`
+	ClientKey  *string      `json:"client_key,omitempty"`
 }
 
 func (c Conversation) Validate() error {
@@ -79,6 +85,9 @@ func (c Conversation) Validate() error {
 }
 
 func (c Conversation) validateMembers() ([]string, []string, error) {
+	if c.ClientKey != nil && (c.Kind != "group" || !clientKey.MatchString(*c.ClientKey)) {
+		return nil, nil, ErrInvalid
+	}
 	if len(c.Members) < 1 || len(c.Members) > 64 || (c.Visibility != "private" && c.Visibility != "public") ||
 		(c.Admission != "managed" && c.Admission != "open") {
 		return nil, nil, ErrInvalid
@@ -116,10 +125,40 @@ func (c Conversation) validateMembers() ([]string, []string, error) {
 	return ids, roles, nil
 }
 
-func (s Store) Create(ctx context.Context, app string, c Conversation) (string, error) {
+func (c Conversation) provisionHash(roles []string) (string, error) {
+	members := make([][3]string, len(c.Members))
+	for i, m := range c.Members {
+		members[i] = [3]string{m.Kind, m.Subject, roles[i]}
+	}
+	sort.Slice(members, func(i, j int) bool {
+		if members[i][0] != members[j][0] {
+			return members[i][0] < members[j][0]
+		}
+		return members[i][1] < members[j][1]
+	})
+	canonical, err := json.Marshal([]any{"group-provision-v1", "group", c.Visibility, c.Admission, members})
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(canonical)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func (s Store) Create(ctx context.Context, app, creator string, c Conversation) (string, error) {
 	ids, roles, err := c.validateMembers()
 	if err != nil {
 		return "", err
+	}
+	var provisionHash string
+	if c.ClientKey != nil {
+		subject, service := strings.CutPrefix(creator, "service:")
+		if !service || !(identity.Principal{Kind: "service", Subject: subject}).Valid() {
+			return "", ErrInvalid
+		}
+		provisionHash, err = c.provisionHash(roles)
+		if err != nil {
+			return "", err
+		}
 	}
 	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
@@ -145,6 +184,24 @@ func (s Store) Create(ctx context.Context, app string, c Conversation) (string, 
 			// A concurrent insert won. Its row and members are visible in this new snapshot.
 			if err = tx.QueryRowContext(ctx, lookup, app, pair).Scan(&id); err != nil {
 				return "", err
+			}
+			return id, tx.Commit()
+		}
+	} else if c.ClientKey != nil {
+		err = tx.QueryRowContext(ctx, `INSERT INTO conversations(app,kind,visibility,admission,provision_creator,client_key,provision_hash)
+ VALUES ($1,'group',$2,$3,$4,$5,$6)
+ ON CONFLICT (app,provision_creator,client_key) WHERE client_key IS NOT NULL
+ DO NOTHING RETURNING id`, app, c.Visibility, c.Admission, creator, *c.ClientKey, provisionHash).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			// The conflicting insert may have committed after the previous statement took its snapshot.
+			var existingHash string
+			err = tx.QueryRowContext(ctx, "SELECT id, provision_hash FROM conversations WHERE app=$1 AND provision_creator=$2 AND client_key=$3",
+				app, creator, *c.ClientKey).Scan(&id, &existingHash)
+			if err != nil {
+				return "", err
+			}
+			if existingHash != provisionHash {
+				return "", ErrConflict
 			}
 			return id, tx.Commit()
 		}
@@ -182,6 +239,12 @@ func (s Store) Join(ctx context.Context, app, id, who string) error {
 
 	if _, err = tx.ExecContext(ctx, "INSERT INTO members(app,conversation,principal) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
 		app, id, who); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE invitations
+ SET status = CASE WHEN expires_at <= statement_timestamp() THEN 'expired' ELSE 'superseded' END,
+     resolved_at = statement_timestamp()
+ WHERE app=$1 AND conversation=$2 AND invitee=$3 AND status='pending'`, app, id, who); err != nil {
 		return err
 	}
 	return tx.Commit()
