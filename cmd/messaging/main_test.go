@@ -5,12 +5,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"strings"
 	"testing"
 	"time"
 
+	"campusly.dev/messaging/internal/broker"
+	"campusly.dev/messaging/internal/outbox"
 	"campusly.dev/messaging/migrations"
 	"github.com/lib/pq"
 )
@@ -393,3 +396,414 @@ func TestErrorLogAttrsStructuredAndSanitized(t *testing.T) {
 }
 
 func intPtr(v int) *int { return &v }
+
+func envFrom(m map[string]string) func(string) string {
+	return func(k string) string { return m[k] }
+}
+
+func TestParsePoolConfigWithDefaults(t *testing.T) {
+	t.Run("worker_defaults", func(t *testing.T) {
+		cfg, err := parsePoolConfigWithDefaults(envFrom(nil), defaultWorkerMaxOpenConns, defaultWorkerMaxIdleConns)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.maxOpenConns != 4 || cfg.maxIdleConns != 2 {
+			t.Fatalf("unexpected worker defaults: %+v", cfg)
+		}
+		if cfg.connMaxLifetime != defaultConnMaxLifetime || cfg.connMaxIdleTime != defaultConnMaxIdleTime {
+			t.Fatalf("unexpected duration defaults: %+v", cfg)
+		}
+	})
+
+	t.Run("worker_overrides", func(t *testing.T) {
+		cfg, err := parsePoolConfigWithDefaults(envFrom(map[string]string{
+			"DB_MAX_OPEN_CONNS":     "8",
+			"DB_MAX_IDLE_CONNS":     "3",
+			"DB_CONN_MAX_LIFETIME":  "10m",
+			"DB_CONN_MAX_IDLE_TIME": "30s",
+		}), defaultWorkerMaxOpenConns, defaultWorkerMaxIdleConns)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.maxOpenConns != 8 || cfg.maxIdleConns != 3 || cfg.connMaxLifetime != 10*time.Minute || cfg.connMaxIdleTime != 30*time.Second {
+			t.Fatalf("unexpected worker overrides: %+v", cfg)
+		}
+	})
+
+	t.Run("default_idle_clamps_to_lowered_max_open", func(t *testing.T) {
+		cfg, err := parsePoolConfigWithDefaults(envFrom(map[string]string{
+			"DB_MAX_OPEN_CONNS": "1",
+		}), defaultWorkerMaxOpenConns, defaultWorkerMaxIdleConns)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.maxOpenConns != 1 || cfg.maxIdleConns != 1 {
+			t.Fatalf("expected idle to clamp to maxOpen=1, got %+v", cfg)
+		}
+
+		cfg, err = parsePoolConfigWithDefaults(envFrom(nil), defaultWorkerMaxOpenConns, defaultWorkerMaxIdleConns)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.maxOpenConns != 4 || cfg.maxIdleConns != 2 {
+			t.Fatalf("expected idle to remain at default 2, got %+v", cfg)
+		}
+	})
+
+	t.Run("explicit_idle_above_max_open_rejected", func(t *testing.T) {
+		_, err := parsePoolConfigWithDefaults(envFrom(map[string]string{
+			"DB_MAX_OPEN_CONNS": "2",
+			"DB_MAX_IDLE_CONNS": "3",
+		}), defaultWorkerMaxOpenConns, defaultWorkerMaxIdleConns)
+		if err == nil {
+			t.Fatal("expected error")
+		}
+		if got := errorCategory(err); got != "config_error" {
+			t.Fatalf("errorCategory(err) = %q, want config_error", got)
+		}
+	})
+
+	t.Run("api_helper_defaults_unchanged", func(t *testing.T) {
+		cfg, err := parsePoolConfig(envFrom(nil))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.maxOpenConns != 16 || cfg.maxIdleConns != 4 {
+			t.Fatalf("unexpected API defaults: %+v", cfg)
+		}
+	})
+}
+
+func validWorkerEnv() map[string]string {
+	return map[string]string{
+		"APP_ID":    "demo",
+		"REDIS_URL": "redis://worker:local-redis-password@redis:6379/0",
+	}
+}
+
+func TestParseWorkerConfig(t *testing.T) {
+	t.Run("valid_defaults", func(t *testing.T) {
+		env := validWorkerEnv()
+		env["OUTBOX_LEASE_DURATION"] = ""
+		cfg, err := parseWorkerConfig(envFrom(env))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.listenAddr != "127.0.0.1:8091" {
+			t.Fatalf("listenAddr = %q, want 127.0.0.1:8091", cfg.listenAddr)
+		}
+		if cfg.redis.Scheme != "redis" || cfg.redis.Host != "redis" || cfg.redis.Port != 6379 ||
+			cfg.redis.Username != "worker" || cfg.redis.Password != "local-redis-password" {
+			t.Fatalf("unexpected redis config: %+v", cfg.redis)
+		}
+		if cfg.outbox != outbox.DefaultConfig("demo") {
+			t.Fatalf("unexpected outbox defaults: %+v", cfg.outbox)
+		}
+	})
+
+	t.Run("valid_full_overrides", func(t *testing.T) {
+		env := validWorkerEnv()
+		for k, v := range map[string]string{
+			"APP_ID":                      "campusly.demo",
+			"LISTEN_ADDR":                 "0.0.0.0:8091",
+			"OUTBOX_LEASE_DURATION":       "30s",
+			"OUTBOX_CLAIM_TIMEOUT":        "3s",
+			"OUTBOX_PUBLISH_TIMEOUT":      "2s",
+			"OUTBOX_MARK_TIMEOUT":         "1s",
+			"OUTBOX_POLL_INTERVAL":        "100ms",
+			"OUTBOX_RETRY_BASE":           "1s",
+			"OUTBOX_RETRY_MAX":            "10s",
+			"OUTBOX_BROKER_COOLDOWN_BASE": "100ms",
+			"OUTBOX_BROKER_COOLDOWN_MAX":  "1s",
+			"OUTBOX_DRAIN_TIMEOUT":        "10s",
+			"OUTBOX_STATS_TIMEOUT":        "750ms",
+		} {
+			env[k] = v
+		}
+		cfg, err := parseWorkerConfig(envFrom(env))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.listenAddr != "0.0.0.0:8091" {
+			t.Fatalf("listenAddr = %q", cfg.listenAddr)
+		}
+		want := outbox.Config{
+			App:                "campusly.demo",
+			LeaseDuration:      30 * time.Second,
+			ClaimTimeout:       3 * time.Second,
+			PublishTimeout:     2 * time.Second,
+			MarkTimeout:        time.Second,
+			PollInterval:       100 * time.Millisecond,
+			RetryBase:          time.Second,
+			RetryMax:           10 * time.Second,
+			BrokerCooldownBase: 100 * time.Millisecond,
+			BrokerCooldownMax:  time.Second,
+			DrainTimeout:       10 * time.Second,
+			StatsTimeout:       750 * time.Millisecond,
+		}
+		if cfg.outbox != want {
+			t.Fatalf("outbox config = %+v, want %+v", cfg.outbox, want)
+		}
+	})
+
+	t.Run("invalid_app_id", func(t *testing.T) {
+		cases := []string{"", "bad app", "demo/room", "démo", strings.Repeat("a", 129)}
+		for _, app := range cases {
+			env := validWorkerEnv()
+			env["APP_ID"] = app
+			_, err := parseWorkerConfig(envFrom(env))
+			if err == nil {
+				t.Fatalf("APP_ID %q: expected error", app)
+			}
+			if err.Error() != "invalid messaging app ID" {
+				t.Fatalf("APP_ID %q: error = %q, want invalid messaging app ID", app, err.Error())
+			}
+			if got := errorCategory(err); got != "config_error" {
+				t.Fatalf("APP_ID %q: errorCategory = %q", app, got)
+			}
+			if strings.Contains(err.Error(), "local-redis-password") {
+				t.Fatalf("APP_ID error leaked redis password: %q", err.Error())
+			}
+		}
+	})
+
+	t.Run("invalid_listen_addr", func(t *testing.T) {
+		for _, addr := range []string{"127.0.0.1", "127.0.0.1:0", "127.0.0.1:70000", "bad::addr"} {
+			env := validWorkerEnv()
+			env["LISTEN_ADDR"] = addr
+			_, err := parseWorkerConfig(envFrom(env))
+			if err == nil {
+				t.Fatalf("LISTEN_ADDR %q: expected error", addr)
+			}
+			if err.Error() != "invalid listen address" {
+				t.Fatalf("LISTEN_ADDR %q: error = %q", addr, err.Error())
+			}
+			if got := errorCategory(err); got != "config_error" {
+				t.Fatalf("LISTEN_ADDR %q: errorCategory = %q", addr, got)
+			}
+		}
+	})
+
+	t.Run("invalid_redis_url_does_not_leak", func(t *testing.T) {
+		const secret = "redis-super-secret-pw-42"
+		const host = "prod-redis.internal"
+		cases := map[string]string{
+			"missing":         "",
+			"malformed":       "redis://worker:" + secret + "@[::1",
+			"passwordless":    "redis://worker@" + host + ":6379/0",
+			"empty_password":  "redis://worker:@" + host + ":6379/0",
+			"db_one":          "redis://worker:" + secret + "@" + host + ":6379/1",
+			"query":           "redis://worker:" + secret + "@" + host + ":6379/0?x=1",
+			"wrong_scheme":    "http://worker:" + secret + "@" + host + ":6379/0",
+			"missing_user":    "redis://" + host + ":6379/0",
+			"unexpected_path": "redis://worker:" + secret + "@" + host + ":6379/other",
+		}
+		for name, raw := range cases {
+			env := validWorkerEnv()
+			env["REDIS_URL"] = raw
+			_, err := parseWorkerConfig(envFrom(env))
+			if err == nil {
+				t.Fatalf("%s: expected error", name)
+			}
+			if err.Error() != "invalid messaging redis URL" {
+				t.Fatalf("%s: error = %q, want invalid messaging redis URL", name, err.Error())
+			}
+			if got := errorCategory(err); got != "config_error" {
+				t.Fatalf("%s: errorCategory = %q", name, got)
+			}
+			for _, forbidden := range []string{secret, host, "worker"} {
+				if strings.Contains(err.Error(), forbidden) {
+					t.Fatalf("%s: error leaked %q: %q", name, forbidden, err.Error())
+				}
+			}
+		}
+	})
+
+	t.Run("invalid_duration_env_does_not_leak", func(t *testing.T) {
+		envNames := []string{
+			"OUTBOX_LEASE_DURATION",
+			"OUTBOX_CLAIM_TIMEOUT",
+			"OUTBOX_PUBLISH_TIMEOUT",
+			"OUTBOX_MARK_TIMEOUT",
+			"OUTBOX_POLL_INTERVAL",
+			"OUTBOX_RETRY_BASE",
+			"OUTBOX_RETRY_MAX",
+			"OUTBOX_BROKER_COOLDOWN_BASE",
+			"OUTBOX_BROKER_COOLDOWN_MAX",
+			"OUTBOX_DRAIN_TIMEOUT",
+			"OUTBOX_STATS_TIMEOUT",
+		}
+		for _, name := range envNames {
+			env := validWorkerEnv()
+			env[name] = "secret-duration-value"
+			_, err := parseWorkerConfig(envFrom(env))
+			if err == nil {
+				t.Fatalf("%s: expected error", name)
+			}
+			if want := "invalid " + name; err.Error() != want {
+				t.Fatalf("%s: error = %q, want %q", name, err.Error(), want)
+			}
+			if got := errorCategory(err); got != "config_error" {
+				t.Fatalf("%s: errorCategory = %q", name, got)
+			}
+			if strings.Contains(err.Error(), "secret-duration-value") {
+				t.Fatalf("%s: error leaked env value: %q", name, err.Error())
+			}
+		}
+	})
+
+	t.Run("invalid_cross_field_combinations", func(t *testing.T) {
+		cases := []struct {
+			name string
+			env  map[string]string
+		}{
+			{
+				name: "publish_not_shorter_than_lease",
+				env: map[string]string{
+					"OUTBOX_LEASE_DURATION":  "1s",
+					"OUTBOX_PUBLISH_TIMEOUT": "1s",
+					"OUTBOX_MARK_TIMEOUT":    "100ms",
+					"OUTBOX_DRAIN_TIMEOUT":   "2s",
+				},
+			},
+			{
+				name: "retry_base_above_retry_max",
+				env: map[string]string{
+					"OUTBOX_RETRY_BASE": "2s",
+					"OUTBOX_RETRY_MAX":  "1s",
+				},
+			},
+			{
+				name: "drain_shorter_than_publish_plus_mark",
+				env: map[string]string{
+					"OUTBOX_PUBLISH_TIMEOUT": "2s",
+					"OUTBOX_MARK_TIMEOUT":    "2s",
+					"OUTBOX_DRAIN_TIMEOUT":   "3s",
+				},
+			},
+			{
+				name: "lease_out_of_range",
+				env:  map[string]string{"OUTBOX_LEASE_DURATION": "100ms"},
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				env := validWorkerEnv()
+				for k, v := range tc.env {
+					env[k] = v
+				}
+				_, err := parseWorkerConfig(envFrom(env))
+				if err == nil {
+					t.Fatal("expected error")
+				}
+				if err.Error() != "invalid outbox worker configuration" {
+					t.Fatalf("error = %q, want invalid outbox worker configuration", err.Error())
+				}
+				if got := errorCategory(err); got != "config_error" {
+					t.Fatalf("errorCategory = %q", got)
+				}
+				if strings.Contains(err.Error(), "local-redis-password") {
+					t.Fatalf("error leaked redis password: %q", err.Error())
+				}
+			})
+		}
+	})
+}
+
+func TestErrorCategoryBrokerErrors(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{name: "invalid_config", err: broker.ErrInvalidConfig, want: "config_error"},
+		{name: "invalid_config_wrapped", err: &opError{reason: "redis client initialization failed", err: broker.ErrInvalidConfig}, want: "config_error"},
+		{name: "invalid_hint", err: broker.ErrInvalidHint, want: "invalid_hint"},
+		{name: "invalid_hint_wrapped", err: &opError{reason: "outbox publication failed", err: fmt.Errorf("publish: %w", broker.ErrInvalidHint)}, want: "invalid_hint"},
+		{name: "auth", err: broker.ErrAuth, want: "redis_auth_error"},
+		{name: "auth_wrapped", err: &opError{reason: "outbox publication failed", err: fmt.Errorf("publish: %w", broker.ErrAuth)}, want: "redis_auth_error"},
+		{name: "permission", err: broker.ErrPermission, want: "redis_permission_error"},
+		{name: "broker", err: broker.ErrBroker, want: "redis_error"},
+		{name: "closed", err: broker.ErrClosed, want: "redis_error"},
+		{name: "canceled_precedence", err: fmt.Errorf("%w: %w", broker.ErrAuth, context.Canceled), want: "canceled"},
+		{name: "deadline_precedence", err: &opError{reason: "outbox publication failed", err: context.DeadlineExceeded}, want: "timeout"},
+		{name: "network_wrapped", err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}, want: "network_error"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := errorCategory(tc.err); got != tc.want {
+				t.Fatalf("errorCategory() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestErrorLogAttrsBrokerSanitized(t *testing.T) {
+	const secretURL = "redis://worker:supersecretredis@prod-redis.internal:6379/1"
+	tests := []struct {
+		name         string
+		err          error
+		wantReason   string
+		wantCategory string
+	}{
+		{
+			name:         "auth",
+			err:          &opError{reason: "outbox publication failed", err: fmt.Errorf("%w: %s", broker.ErrAuth, secretURL)},
+			wantReason:   "outbox publication failed",
+			wantCategory: "redis_auth_error",
+		},
+		{
+			name:         "permission",
+			err:          &opError{reason: "outbox publication failed", err: fmt.Errorf("%w: %s", broker.ErrPermission, secretURL)},
+			wantReason:   "outbox publication failed",
+			wantCategory: "redis_permission_error",
+		},
+		{
+			name:         "broker",
+			err:          &opError{reason: "outbox publication failed", err: fmt.Errorf("%w: %s", broker.ErrBroker, secretURL)},
+			wantReason:   "outbox publication failed",
+			wantCategory: "redis_error",
+		},
+		{
+			name:         "invalid_hint",
+			err:          &opError{reason: "outbox publication failed", err: fmt.Errorf("%w: %s", broker.ErrInvalidHint, secretURL)},
+			wantReason:   "outbox publication failed",
+			wantCategory: "invalid_hint",
+		},
+		{
+			name:         "direct_auth_sentinel",
+			err:          broker.ErrAuth,
+			wantReason:   broker.ErrAuth.Error(),
+			wantCategory: "redis_auth_error",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			logger := slog.New(slog.NewJSONHandler(&buf, nil))
+			logger.Error("messaging stopped", errorLogAttrs(tc.err)...)
+
+			raw := strings.TrimSpace(buf.String())
+			var entry map[string]any
+			if err := json.Unmarshal([]byte(raw), &entry); err != nil {
+				t.Fatalf("parse log JSON %q: %v", raw, err)
+			}
+			if entry["reason"] != tc.wantReason {
+				t.Fatalf("reason = %v, want %q", entry["reason"], tc.wantReason)
+			}
+			if entry["category"] != tc.wantCategory {
+				t.Fatalf("category = %v, want %q", entry["category"], tc.wantCategory)
+			}
+			for _, field := range []string{"migration_version", "sqlstate", "table", "constraint"} {
+				if _, exists := entry[field]; exists {
+					t.Fatalf("unexpected field %q in log entry: %+v", field, entry)
+				}
+			}
+			for _, forbidden := range []string{secretURL, "supersecretredis", "prod-redis.internal", "6379"} {
+				if strings.Contains(raw, forbidden) {
+					t.Fatalf("log leaked forbidden value %q: %s", forbidden, raw)
+				}
+			}
+		})
+	}
+}

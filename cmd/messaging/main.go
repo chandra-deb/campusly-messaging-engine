@@ -10,25 +10,33 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"campusly.dev/messaging/internal/broker"
 	"campusly.dev/messaging/internal/httpapi"
 	"campusly.dev/messaging/internal/identity"
+	"campusly.dev/messaging/internal/outbox"
 	"campusly.dev/messaging/internal/storage"
 	"campusly.dev/messaging/migrations"
 	"github.com/lib/pq"
 )
 
 const (
-	defaultMaxOpenConns    = 16
-	maxAllowedOpenConns    = 256
-	defaultMaxIdleConns    = 4
-	defaultConnMaxLifetime = 30 * time.Minute
-	defaultConnMaxIdleTime = 5 * time.Minute
+	defaultMaxOpenConns       = 16
+	maxAllowedOpenConns       = 256
+	defaultMaxIdleConns       = 4
+	defaultConnMaxLifetime    = 30 * time.Minute
+	defaultConnMaxIdleTime    = 5 * time.Minute
+	defaultWorkerMaxOpenConns = 4
+	defaultWorkerMaxIdleConns = 2
+	defaultWorkerListenAddr   = "127.0.0.1:8091"
 )
+
+var appIDPattern = regexp.MustCompile("^[A-Za-z0-9._-]{1,128}$")
 
 type configErr string
 
@@ -49,6 +57,12 @@ type poolConfig struct {
 	connMaxIdleTime time.Duration
 }
 
+type workerConfig struct {
+	listenAddr string
+	redis      broker.RedisConfig
+	outbox     outbox.Config
+}
+
 func validateDSN(dsn string) error {
 	u, err := url.Parse(dsn)
 	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Hostname() == "" || len(u.Path) <= 1 || strings.Trim(u.Path, "/") == "" {
@@ -58,12 +72,16 @@ func validateDSN(dsn string) error {
 }
 
 func parsePoolConfig(getenv func(string) string) (poolConfig, error) {
+	return parsePoolConfigWithDefaults(getenv, defaultMaxOpenConns, defaultMaxIdleConns)
+}
+
+func parsePoolConfigWithDefaults(getenv func(string) string, defaultOpen, defaultIdle int) (poolConfig, error) {
 	if getenv == nil {
 		getenv = os.Getenv
 	}
 	cfg := poolConfig{
-		maxOpenConns:    defaultMaxOpenConns,
-		maxIdleConns:    defaultMaxIdleConns,
+		maxOpenConns:    defaultOpen,
+		maxIdleConns:    defaultIdle,
 		connMaxLifetime: defaultConnMaxLifetime,
 		connMaxIdleTime: defaultConnMaxIdleTime,
 	}
@@ -100,6 +118,60 @@ func parsePoolConfig(getenv func(string) string) (poolConfig, error) {
 	return cfg, nil
 }
 
+func parseWorkerConfig(getenv func(string) string) (workerConfig, error) {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	listenAddr := getenv("LISTEN_ADDR")
+	if listenAddr == "" {
+		listenAddr = defaultWorkerListenAddr
+	}
+	if err := validateListenAddr(listenAddr); err != nil {
+		return workerConfig{}, err
+	}
+
+	redisCfg, err := broker.ParseRedisURL(getenv("REDIS_URL"))
+	if err != nil {
+		return workerConfig{}, configErr("invalid messaging redis URL")
+	}
+
+	app := getenv("APP_ID")
+	if !appIDPattern.MatchString(app) {
+		return workerConfig{}, configErr("invalid messaging app ID")
+	}
+	outboxCfg := outbox.DefaultConfig(app)
+	for _, override := range []struct {
+		env    string
+		target *time.Duration
+	}{
+		{"OUTBOX_LEASE_DURATION", &outboxCfg.LeaseDuration},
+		{"OUTBOX_CLAIM_TIMEOUT", &outboxCfg.ClaimTimeout},
+		{"OUTBOX_PUBLISH_TIMEOUT", &outboxCfg.PublishTimeout},
+		{"OUTBOX_MARK_TIMEOUT", &outboxCfg.MarkTimeout},
+		{"OUTBOX_POLL_INTERVAL", &outboxCfg.PollInterval},
+		{"OUTBOX_RETRY_BASE", &outboxCfg.RetryBase},
+		{"OUTBOX_RETRY_MAX", &outboxCfg.RetryMax},
+		{"OUTBOX_BROKER_COOLDOWN_BASE", &outboxCfg.BrokerCooldownBase},
+		{"OUTBOX_BROKER_COOLDOWN_MAX", &outboxCfg.BrokerCooldownMax},
+		{"OUTBOX_DRAIN_TIMEOUT", &outboxCfg.DrainTimeout},
+		{"OUTBOX_STATS_TIMEOUT", &outboxCfg.StatsTimeout},
+	} {
+		raw := getenv(override.env)
+		if raw == "" {
+			continue
+		}
+		d, err := time.ParseDuration(raw)
+		if err != nil {
+			return workerConfig{}, configErr("invalid " + override.env)
+		}
+		*override.target = d
+	}
+	if err := outboxCfg.Validate(); err != nil {
+		return workerConfig{}, configErr("invalid outbox worker configuration")
+	}
+	return workerConfig{listenAddr: listenAddr, redis: redisCfg, outbox: outboxCfg}, nil
+}
+
 func validateListenAddr(addr string) error {
 	_, portStr, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -131,6 +203,11 @@ func errorCategory(err error) string {
 	}
 	if errors.Is(err, migrations.ErrChecksumMismatch) {
 		return "checksum_mismatch"
+	}
+	if errors.Is(err, broker.ErrInvalidConfig) || errors.Is(err, broker.ErrInvalidHint) ||
+		errors.Is(err, broker.ErrAuth) || errors.Is(err, broker.ErrPermission) ||
+		errors.Is(err, broker.ErrBroker) || errors.Is(err, broker.ErrClosed) {
+		return broker.ErrorCategory(err)
 	}
 	var pqErr *pq.Error
 	if errors.As(err, &pqErr) && pqErr.Code != "" {
@@ -178,12 +255,94 @@ func errorLogAttrs(err error) []any {
 	return attrs
 }
 
+func waitWorker(done <-chan error, limit time.Duration) {
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case <-done:
+	case <-timer.C:
+	}
+}
+
+func runWorker(ctx context.Context, db *sql.DB, getenv func(string) string) error {
+	wcfg, err := parseWorkerConfig(getenv)
+	if err != nil {
+		return err
+	}
+
+	startupCtx, startupCancel := context.WithTimeout(ctx, 10*time.Second)
+	err = migrations.CheckCompatibility(startupCtx, db)
+	startupCancel()
+	if err != nil {
+		return &opError{reason: "database compatibility check failed", err: err}
+	}
+
+	pub, err := broker.NewRedisClient(wcfg.redis)
+	if err != nil {
+		return &opError{reason: "redis client initialization failed", err: err}
+	}
+	defer pub.Close()
+
+	worker, err := outbox.New(wcfg.outbox, storage.Store{DB: db}, pub, func(ctx context.Context) error {
+		return migrations.CheckCompatibility(ctx, db)
+	})
+	if err != nil {
+		return &opError{reason: "outbox worker initialization failed", err: err}
+	}
+
+	srv := &http.Server{
+		Addr:              wcfg.listenAddr,
+		Handler:           worker.Handler(),
+		ReadHeaderTimeout: 3 * time.Second,
+		ReadTimeout:       8 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       45 * time.Second,
+		MaxHeaderBytes:    16384,
+	}
+	listener, err := net.Listen("tcp", wcfg.listenAddr)
+	if err != nil {
+		return &opError{reason: "worker listen failed", err: err}
+	}
+
+	workerCtx, workerCancel := context.WithCancel(ctx)
+	defer workerCancel()
+	workerDone := make(chan error, 1)
+	go func() { workerDone <- worker.Run(workerCtx) }()
+	srvDone := make(chan error, 1)
+	go func() { srvDone <- srv.Serve(listener) }()
+	slog.Info("messaging worker listening", "address", wcfg.listenAddr)
+
+	select {
+	case <-ctx.Done():
+		workerCancel()
+		waitWorker(workerDone, wcfg.outbox.DrainTimeout+2*time.Second)
+		drain, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(drain); err != nil {
+			return &opError{reason: "worker shutdown failed", err: err}
+		}
+		return nil
+	case err = <-srvDone:
+		workerCancel()
+		waitWorker(workerDone, wcfg.outbox.DrainTimeout+2*time.Second)
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return &opError{reason: "worker server failed", err: err}
+		}
+		return nil
+	}
+}
+
 func run() error {
 	dsn := os.Getenv("DATABASE_URL")
 	if err := validateDSN(dsn); err != nil {
 		return err
 	}
-	poolCfg, err := parsePoolConfig(os.Getenv)
+	workerMode := len(os.Args) == 2 && os.Args[1] == "worker"
+	defaultOpen, defaultIdle := defaultMaxOpenConns, defaultMaxIdleConns
+	if workerMode {
+		defaultOpen, defaultIdle = defaultWorkerMaxOpenConns, defaultWorkerMaxIdleConns
+	}
+	poolCfg, err := parsePoolConfigWithDefaults(os.Getenv, defaultOpen, defaultIdle)
 	if err != nil {
 		return err
 	}
@@ -200,6 +359,9 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if workerMode {
+		return runWorker(ctx, db, os.Getenv)
+	}
 	if len(os.Args) == 2 && os.Args[1] == "migrate" {
 		t, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
