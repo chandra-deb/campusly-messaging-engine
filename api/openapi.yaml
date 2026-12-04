@@ -1,0 +1,132 @@
+openapi: 3.1.0
+info:
+  title: Campusly Messaging
+  version: 1.0.0
+security: [{ bearer: [] }]
+paths:
+  /v1/conversations:
+    post:
+      operationId: provisionConversation
+      description: Requires a service credential with provision scope. Group creation creates a new resource on each invocation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConversationInput' }
+      responses:
+        '200':
+          description: Created group or canonical direct conversation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties: { id: {type: string, format: uuid} }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/conversations/{id}/join:
+    parameters: [{ $ref: '#/components/parameters/ConversationID' }]
+    post:
+      operationId: joinOpenGroup
+      description: Requires join scope. Repeating an open-group join succeeds.
+      responses:
+        '204': { description: Membership exists. }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/conversations/{id}/messages:
+    parameters: [{ $ref: '#/components/parameters/ConversationID' }]
+    post:
+      operationId: sendMessage
+      description: Requires send scope and current membership. A conflict returns 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [client_key, text]
+              properties:
+                client_key: {type: string, pattern: '^[A-Za-z0-9._-]{1,128}$'}
+                text: {type: string, description: Nonblank text up to 8192 UTF-8 bytes without NUL.}
+      responses:
+        '200':
+          description: Committed canonical message (also returned on identical retry).
+          content: { application/json: { schema: { $ref: '#/components/schemas/Message' } } }
+        default: { $ref: '#/components/responses/Error' }
+    get:
+      operationId: getHistory
+      description: Requires history scope and current membership. Ascending conversation sequence.
+      parameters:
+        - {in: query, name: after, schema: {type: integer, format: int64, minimum: 0, default: 0}}
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+      responses:
+        '200':
+          description: May be empty.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages]
+                properties:
+                  messages: {type: array, items: { $ref: '#/components/schemas/Message' }}
+        default: { $ref: '#/components/responses/Error' }
+  /healthz:
+    get:
+      operationId: health
+      security: []
+      responses: {'200': {description: Process is running.}}
+  /readyz:
+    get:
+      operationId: readiness
+      security: []
+      responses: {'200': {description: Supported database version available.}, '503': {description: Unready.}}
+  /metrics:
+    get:
+      operationId: metrics
+      security: []
+      responses: {'200': {description: Process-wide Prometheus text counters.}}
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    ConversationID: { in: path, name: id, required: true, schema: {type: string, format: uuid} }
+  responses:
+    Error:
+      description: 400 invalid_request, 401 invalid_credential, 403 scope_denied, 404 unavailable, 409 key_conflict or 503 storage_unavailable.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties: {error: {type: string}}
+  schemas:
+    Principal:
+      type: object
+      additionalProperties: false
+      required: [kind, sub]
+      properties:
+        kind: {type: string, enum: [human, agent, service]}
+        sub: {type: string, pattern: '^[A-Za-z0-9._-]{1,128}$'}
+    ConversationInput:
+      type: object
+      additionalProperties: false
+      required: [kind, visibility, admission, members]
+      properties:
+        kind: {type: string, enum: [direct, group]}
+        visibility: {type: string, enum: [private, public]}
+        admission: {type: string, enum: [open, managed]}
+        members: {type: array, minItems: 1, maxItems: 64, uniqueItems: true, items: { $ref: '#/components/schemas/Principal' }}
+      allOf:
+        - if: { properties: { kind: {const: direct} } }
+          then:
+            properties:
+              visibility: {const: private}
+              admission: {const: managed}
+              members: {minItems: 2, maxItems: 2}
+    Message:
+      type: object
+      required: [id, seq, sender, text]
+      properties:
+        id: {type: string, format: uuid}
+        seq: {type: integer, format: int64, minimum: 1}
+        sender: {type: string, description: 'Authenticated kind:subject within the application.'}
+        text: {type: string}
