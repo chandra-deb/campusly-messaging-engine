@@ -1,14 +1,38 @@
 # Reading the field guide
 
+This guide is the entry point to the story-driven engineering chapters for the standalone messaging engine. Each chapter follows the same shape: a concrete failure, the boundary that prevents it, the exact invariants, verified `file:line` code tours, diagrams, local fault drills, and a supervisor walkthrough. Read the chapter that matches the milestone you are reviewing; the earlier chapters are prerequisites for the later ones.
+
 ## Chapter Index
 
 - **Chapter 0: Foundation** — [this guide](#chapter-0-foundation)
 - **Chapter 1: Group Lifecycle, Revocation & Lock Ordering** — [01-group-lifecycle-and-revocation.md](01-group-lifecycle-and-revocation.md)
 - **Chapter 2: Invitations, Discovery & Idempotent Provisioning** — [02-invitations-discovery-and-idempotent-provisioning.md](02-invitations-discovery-and-idempotent-provisioning.md)
+- **Chapter 3: Outbox Worker, Leases & Redis Hints** — [03-outbox-worker-and-redis-hints.md](03-outbox-worker-and-redis-hints.md)
+
+## How to use this guide
+
+1. Read the chapter once for the story and the boundary.
+2. Re-read the invariant table and the diagrams with the code open.
+3. Run at least one drill against the disposable Compose lab.
+4. Answer the teach-back questions aloud before the owner review.
+5. Keep three statuses separate: **verified locally**, **owner accepted**, and **submitted**. A green `make verify` is not an owner acceptance.
+
+The chapters are teaching material, not a substitute for the evidence files. Every code citation is checked against the revision named in the chapter header.
+
+## Milestone progression
+
+| Milestone | Chapter | What it established | Verification record | Status |
+| --- | --- | --- | --- | --- |
+| F0 | 0 | Local Go binary, JWT identity, DM/group provisioning, membership, ordered send/history, and the original pending outbox table | [F0.md](../handoff/F0.md) | Historical baseline; acceptance recorded separately |
+| F1.1 | 1 | Group leave, authorized removal, manager roles, the last-manager rule, lock ordering, and snapshot-linearizable revocation | [F1.1.md](../handoff/F1.1.md) | Locally verified; acceptance recorded separately |
+| F1.2 | 2 | Public structural discovery, single-use invitations, and keyed idempotent group provisioning at revision `cbdfa9f` | [F1.2.md](../engineering/evidence/F1.2.md) | Locally verified; acceptance recorded separately |
+| F2.1 | 3 | Separate `messaging worker`, schema v4 leases, token-fenced publication, metadata-only Hint v1, Redis ACL hardening, singleflight metrics, and bounded drain at revision `3658167` | [F2.1.md](../engineering/evidence/F2.1.md), evidence commit `b36e1a3` | **VERIFIED locally; OWNER ACCEPTANCE REQUIRED** |
+| F2.2 | 3 preview | Proposed WebSocket edge, socket admission, token expiry, live revocation, and history-sync fanout | [protocol.md:121-123](../contracts/protocol.md#L121-L123) | **PROPOSED; not implemented** |
+| F3–F8 | — | Benchmarks, fault isolation, report freeze, Core integration, and durable acknowledged consumers | [roadmap.md](../engineering/roadmap.md) | Separate authorization and scope |
 
 ## Chapter 0: Foundation
 
-Begin with scripts/smoke.py. Follow send from SDK request through HTTP authorization into internal/storage/messages.go and migration 001. Draw the transaction boundary and locate the first point at which a response is safe. Then follow a retry through the same code. Run make verify in a disposable local lab and explain why deleting a client's local response cannot create an additional message when that client keeps its key.
+Begin with [scripts/smoke.py](../../scripts/smoke.py). Follow a send from the SDK request through HTTP authorization into [internal/storage/messages.go](../../internal/storage/messages.go) and migration 001. Draw the transaction boundary and locate the first point at which a response is safe. Then follow a retry through the same code. Run `make verify` in a disposable local lab and explain why deleting a client's local response cannot create an additional message when that client keeps its key.
 
 | Term | Concrete meaning here |
 | --- | --- |
@@ -69,3 +93,64 @@ Chapter 2 follows a timed-out group create, a public directory page, an invitati
 5. An accepted invitee leaves and independently rejoins an open group. What does replaying the old accept return, and what must remain unchanged in `members`?
 
 [Read Chapter 2: Invitations, Discovery & Idempotent Provisioning →](02-invitations-discovery-and-idempotent-provisioning.md)
+
+## F2.1 teach-back teaser
+
+Chapter 3 follows a message that commits while the broker is down, a worker that claims it, a publish that succeeds just before a crash, and a replacement worker that publishes the same `event_id` again. Before reading it, try these:
+
+1. Redis is stopped when a message is sent. Which operation fails: the send, the history read, the API's `/readyz`, or the worker's `/readyz`? Why?
+2. Why must `next_attempt_at` equal `leased_until` on an active lease, and what could go wrong if the schema allowed two independent clocks?
+3. A publish starts inside the lease and finishes 100 ms after `leased_until`, but no other worker has reclaimed the row. Should the mark succeed, and why is the token a better predicate than the clock?
+4. `PUBLISH` returns `0`. Is that a failure, a retry, or a success? What would happen to a quiet room if it were treated as a failure?
+5. A worker is killed after `PUBLISH` and before the mark commits. What does the subscriber see, how many messages are in history, and what must a consumer do with the duplicate?
+6. The mark fails transiently after a successful publish. How many `PUBLISH` calls and how many mark attempts should occur, and what happens if all of them fail?
+7. Nine `/metrics` scrapes arrive at once and the database driver hangs. How many queries run, when does each caller return, and why is the caller timer `StatsTimeout + 50ms` rather than exactly `StatsTimeout`?
+8. Which F2.1 claims are verified locally, which are proposed F2.2 work, and which are explicitly not claimed at all?
+
+[Read Chapter 3: Outbox Worker, Leases & Redis Hints →](03-outbox-worker-and-redis-hints.md)
+
+## F2.1 glossary
+
+These terms are used throughout Chapter 3. The earlier glossary still applies.
+
+| Term | Concrete meaning here |
+| --- | --- |
+| Outbox row | A durable `(app, conversation, seq, event_type)` row inserted in the same transaction as the message. It is the message's "this history position still needs a hint" record, not the message itself. |
+| Worker subcommand | `messaging worker`, the operational process that claims outbox rows, publishes hints, and serves `/healthz`, `/readyz`, and `/metrics`. The API process has no Redis client. |
+| Lease | A time-bounded claim on one outbox row, identified by `lease_token`, with `leased_until` and a unified `next_attempt_at`. It is not a PostgreSQL row lock held across network I/O. |
+| Unified eligibility clock | `next_attempt_at` is the only "when may a worker touch this row?" time. While leased it equals `leased_until`; after publication it is `NULL`; on retry it is the future retry time. |
+| Claim transaction | One explicit `READ COMMITTED` transaction using `MATERIALIZED ... FOR UPDATE SKIP LOCKED` over at most one row. It commits before Redis is touched. |
+| Token-only fencing | Mark and release require the exact `lease_token` plus `published_at IS NULL`. A stale token affects zero rows and returns `ErrLeaseLost`; the clock is not the fence. |
+| Remaining-lease publish budget | The publish context is capped at `min(publish_timeout, remaining_lease)`, so dial, TLS, `AUTH`, the command, and the stale-socket retry cannot run past the local lease window. |
+| Hint v1 | The seven-field metadata payload: `schema_version`, `event_id`, `event_type`, `app`, `conversation_id`, `seq`, `created_at`. It carries no text, sender, message ID, client key, lease token, or mention list. |
+| Zero-subscriber success | Redis `PUBLISH` returning `0` means the broker accepted the command with no current subscriber. The worker counts it and marks the row; retrying would pin the backlog forever. |
+| At-least-once hint delivery | A crash or lost reply between `PUBLISH` and the mark can produce a duplicate `event_id`. The canonical message remains one row; consumers deduplicate and recover from history. |
+| Canonical history | PostgreSQL `messages(seq)`, read through `GET /v1/conversations/{id}/messages?after=<cursor>`. Hints may be out of order; history defines the order. |
+| Backlog | `messaging_outbox_backlog`: unpublished outbox rows for the worker's app. A missing worker makes this grow. |
+| Oldest unpublished age | `messaging_outbox_oldest_unpublished_age_seconds`: age of the oldest unpublished row, clamped at zero. It makes a stall visible. |
+| Active leases | `messaging_outbox_active_leases`: unpublished rows with a live token. It distinguishes "leased and in flight" from "waiting". |
+| Singleflight metrics | One shared `OutboxStats` query serves overlapping `/metrics` scrapes. Each caller is bounded by `StatsTimeout + 50ms`; a statistics error returns `503`, not zero. |
+| Broker cooldown | A worker-level equal-jittered sleep after a failed publish, doubling from `250ms` to `2s`, so a prolonged outage does not amplify database writes across a backlog. |
+| Invalid-event backoff | A local Hint v1 encoding failure releases the row with a fixed `5m` delay and increments `messaging_outbox_invalid_events_total`; the row is parked, not deleted. |
+| Drain | On shutdown the worker stops claiming, flips `/readyz` to unready, finishes or releases in-flight work within `8s`, and exits inside Compose's `12s` grace. |
+| Schema v4 | The outbox lease schema: four columns, six named `CHECK` constraints, and three partial B-tree indexes, registered with a SHA-256 checksum and `MinSupportedVersion = MaxSupportedVersion = 4`. |
+| Label-free metrics | All 17 `messaging_outbox_*` families have no app, room, event, error-string, or credential labels. Structured JSON logs follow the same rule. |
+
+## F2.2 preview — proposed, not verified
+
+Chapter 3 ends at the hint. F2.2 is the next milestone and remains **PROPOSED**. Its contract sketch is at [protocol.md:121-123](../contracts/protocol.md#L121-L123): one scoped socket subscription per authorized `(app, conversation)`, a short-lived credential in the first frame over TLS rather than a URL, bounded admission and first-frame size/time, Origin and token scope/expiry/membership checks, revalidation on dispatch, coordination of revocation with in-flight frames, bounded write queues, and a close-plus-history-sync path on overflow or missed hints. A consumer treats a hint as a wake-up signal only, fetches history, deduplicates by `event_id`, and tolerates duplicate and out-of-order `seq` values. A disconnected subscriber misses live hints permanently.
+
+Do not describe F2.2 as implemented, and do not use F2.1's at-least-once hint delivery as an exactly-once socket guarantee. F3 benchmarks, F8 durable acknowledged consumers, and any production deployment remain separately scoped.
+
+## Reading list and evidence
+
+- [Chapter 1: Group Lifecycle, Revocation & Lock Ordering](01-group-lifecycle-and-revocation.md)
+- [Chapter 2: Invitations, Discovery & Idempotent Provisioning](02-invitations-discovery-and-idempotent-provisioning.md)
+- [Chapter 3: Outbox Worker, Leases & Redis Hints](03-outbox-worker-and-redis-hints.md)
+- [F2.1 local verification evidence](../engineering/evidence/F2.1.md)
+- [Outbox delivery decision](../decisions/outbox-delivery.md)
+- [Messaging v1 contract](../contracts/protocol.md)
+- [Standalone messaging report](../reports/standalone-messaging.md)
+- [Roadmap](../engineering/roadmap.md)
+
+Owner comprehension and acceptance remain pending until the owner can explain the paths and limitations of each verified milestone. The verified revision for F2.1 is `3658167`; the evidence commit is `b36e1a3`. F2.1 is locally verified and **owner acceptance is required**. F2.2 is proposed only.
