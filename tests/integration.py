@@ -1591,7 +1591,7 @@ class Invitations(PostgresMessagingTests):
         self.assertEqual(set(p2), {"invitations"})
         self.assertEqual(len(p2["invitations"]), 1)
         self.assertNotEqual(p1["invitations"][0]["id"], p2["invitations"][0]["id"])
-        carol_invite = self.invite(live_room, target=dict(kind="human", sub="carol-page"))
+        carol_invite = self.alice.create_invitation(live_room, kind="human", sub="carol-page")
         rp1 = self.alice.list_room_invitations(live_room, limit=1)
         self.assertEqual(len(rp1["invitations"]), 1)
         self.assertIn("next_cursor", rp1)
