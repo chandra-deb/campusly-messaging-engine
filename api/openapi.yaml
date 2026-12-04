@@ -46,14 +46,6 @@ paths:
         a repeated leave), the conversation is missing or cross-app, or it is a direct conversation (no
         existence oracle). 409 last_manager means the caller is the sole manager and at least one other member
         remains; the sole occupant of a one-person group leaves with 204.
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              description: Must be empty.
       responses:
         '204': { description: Caller's group membership removed. }
         default: { $ref: '#/components/responses/Error' }
