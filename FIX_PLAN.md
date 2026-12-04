@@ -102,7 +102,7 @@ These require milestone authority or owner decisions and are deliberately exclud
 - **F1.1 membership lifecycle decisions:** removal versus idempotent-retry policy (a removed sender's committed message currently returns 404 on retry); membership timestamps/audit schema (`joined_at`, `joined_seq`, `left_at`, backfill rule for existing rows); manager bootstrap and last-manager rule; open-group rejoin history boundary; open-group member cap and ingress rate limit.
 - **F2+ schema and deployment:** `created_at` on `conversations`/`members`/`messages`; partial index on `outbox (created_at, id) WHERE published_at IS NULL` before the F2.1 dispatcher; retention/deletion policy; split `migrator`/`app` database roles; container CA roots for TLS PostgreSQL/Redis; separate authenticated `/metrics` listener.
 - **F3/F5 performance-gated choices (measure first):** migrating `lib/pq` to `pgx/v5/stdlib`; `messages.id` UUIDv4 B-tree write amplification; hot-room lock contention instrumentation.
-- **Contract/report owner decisions:** single-audience versus multi-audience JWT policy (current multi-audience behavior matches `docs/contracts/protocol.md`); report title reframing (`docs/reports/standalone-messaging.md`) and the F1.1 versus F2.1/F3.1 prioritization call before the December 8 submission target.
+- **Contract/report owner decisions:** report title reframing (`docs/reports/standalone-messaging.md`) and the F1.1 versus F2.1/F3.1 prioritization call before the December 8 submission target. *(Update: strict single-audience JWT verification—exact `["campusly-messaging-v1"]`—was subsequently adopted in the follow-up hardening pass and aligned in `docs/contracts/protocol.md`.)*
 
 ## 6. Verification, Escalation & Final Regression Protocol
 

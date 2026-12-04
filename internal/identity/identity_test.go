@@ -83,6 +83,44 @@ func signCredential(t *testing.T, key ed25519.PrivateKey, kid string, c Claims) 
 	return raw
 }
 
+func TestStrictSingleAudience(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	v := Verifier{"issuer", "demo", map[string]ed25519.PublicKey{"key": pub}}
+	now := time.Now().Truncate(time.Second)
+	cases := []struct {
+		name string
+		aud  jwt.ClaimStrings
+		want bool
+	}{
+		{"single exact audience", jwt.ClaimStrings{Audience}, true},
+		{"multi audience leading other", jwt.ClaimStrings{"other", Audience}, false},
+		{"multi audience trailing other", jwt.ClaimStrings{Audience, "other"}, false},
+		{"duplicate audience", jwt.ClaimStrings{Audience, Audience}, false},
+		{"empty audience", jwt.ClaimStrings{}, false},
+		{"wrong single audience", jwt.ClaimStrings{"other"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := signCredential(t, priv, "key", Claims{
+				RegisteredClaims: jwt.RegisteredClaims{
+					Issuer:    "issuer",
+					Audience:  tc.aud,
+					Subject:   "123",
+					IssuedAt:  jwt.NewNumericDate(now),
+					ExpiresAt: jwt.NewNumericDate(now.Add(time.Minute)),
+				},
+				App:   "demo",
+				Kind:  "human",
+				Scope: "send",
+			})
+			_, err := v.Verify(raw)
+			if (err == nil) != tc.want {
+				t.Fatalf("Verify(aud=%v) error = %v, want accepted %v", tc.aud, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestClockLeeway(t *testing.T) {
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	v := Verifier{"issuer", "demo", map[string]ed25519.PublicKey{"key": pub}}

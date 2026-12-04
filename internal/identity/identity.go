@@ -89,7 +89,7 @@ func (v *Verifier) Verify(raw string) (*Claims, error) {
 		}
 		return key, nil
 	}, jwt.WithValidMethods([]string{"EdDSA"}), jwt.WithLeeway(ClockLeeway), jwt.WithExpirationRequired(), jwt.WithIssuer(v.issuer), jwt.WithAudience(Audience), jwt.WithIssuedAt())
-	if err != nil || c.App != v.app || !c.Principal().Valid() || c.IssuedAt == nil || c.ExpiresAt == nil ||
+	if err != nil || len(c.Audience) != 1 || c.Audience[0] != Audience || c.App != v.app || !c.Principal().Valid() || c.IssuedAt == nil || c.ExpiresAt == nil ||
 		!c.ExpiresAt.After(c.IssuedAt.Time) || c.ExpiresAt.Sub(c.IssuedAt.Time) > MaxLifetime {
 		return nil, errors.New("invalid messaging credential")
 	}
