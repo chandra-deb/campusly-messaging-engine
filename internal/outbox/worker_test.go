@@ -64,7 +64,9 @@ func (p *testPublisher) Close() error                   { return nil }
 
 func newWorker(t *testing.T) (*Worker, *testStore, *testPublisher) {
 	t.Helper()
-	s := &testStore{stats: func(context.Context, string) (Stats, error) { return Stats{3, 4.5, 1}, nil }}
+	s := &testStore{stats: func(context.Context, string) (Stats, error) {
+		return Stats{Backlog: 3, OldestUnpublishedAgeSeconds: 4.5, ActiveLeases: 1}, nil
+	}}
 	p := &testPublisher{ping: func(context.Context) error { return nil }}
 	cfg := DefaultConfig(testApp)
 	cfg.PollInterval = 10 * time.Millisecond

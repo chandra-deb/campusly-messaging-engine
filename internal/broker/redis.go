@@ -44,6 +44,8 @@ func ErrorCategory(err error) string {
 		return "canceled"
 	case errors.Is(err, ErrInvalidConfig):
 		return "config_error"
+	case errors.Is(err, ErrInvalidHint):
+		return "invalid_hint"
 	case errors.Is(err, ErrAuth):
 		return "redis_auth_error"
 	case errors.Is(err, ErrPermission):
@@ -176,6 +178,7 @@ func NewRedisClientFromURL(raw string) (*RedisClient, error) {
 }
 
 func (c *RedisClient) acquire(ctx context.Context, fresh bool) (*socket, bool, error) {
+	var expired []*socket
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
@@ -188,11 +191,17 @@ func (c *RedisClient) acquire(ctx context.Context, fresh bool) (*socket, bool, e
 		c.idle = c.idle[:last]
 		if time.Since(s.idleSince) < c.cfg.MaxIdleAge {
 			c.mu.Unlock()
+			for _, stale := range expired {
+				_ = stale.Close()
+			}
 			return s, true, nil
 		}
-		s.Close()
+		expired = append(expired, s)
 	}
 	c.mu.Unlock()
+	for _, stale := range expired {
+		_ = stale.Close()
+	}
 	d := &net.Dialer{KeepAlive: 15 * time.Second}
 	addr := net.JoinHostPort(c.cfg.Host, strconv.Itoa(c.cfg.Port))
 	var conn net.Conn
@@ -210,23 +219,25 @@ func (c *RedisClient) acquire(ctx context.Context, fresh bool) (*socket, bool, e
 
 func (c *RedisClient) release(s *socket) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if c.closed || len(c.idle) >= c.cfg.MaxIdle {
-		s.Close()
+		c.mu.Unlock()
+		_ = s.Close()
 		return
 	}
 	s.idleSince = time.Now()
 	c.idle = append(c.idle, s)
+	c.mu.Unlock()
 }
 
 func (c *RedisClient) Close() error {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.closed = true
-	for _, s := range c.idle {
-		s.Close()
-	}
+	idle := c.idle
 	c.idle = nil
+	c.mu.Unlock()
+	for _, s := range idle {
+		_ = s.Close()
+	}
 	return nil
 }
 
@@ -397,7 +408,7 @@ func (c *RedisClient) Publish(ctx context.Context, channel string, payload []byt
 	app, id, sep := strings.Cut(tail, channelSeparator)
 	canonical, err := Channel(app, id)
 	if !ok || !sep || err != nil || channel != canonical {
-		return 0, errInvalidHint
+		return 0, ErrInvalidHint
 	}
 	return c.execute(ctx, [][]byte{[]byte("PUBLISH"), []byte(channel), payload}, reply{kind: ':'})
 }

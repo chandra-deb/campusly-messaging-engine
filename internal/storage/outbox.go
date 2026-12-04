@@ -46,7 +46,7 @@ func (s Store) ClaimOutboxEvent(ctx context.Context, app string, leaseDuration t
 	}
 	defer tx.Rollback()
 
-	const claim = `WITH candidate AS (
+	const claim = `WITH candidate AS MATERIALIZED (
  SELECT id, (leased_until IS NOT NULL) AS lease_expired
  FROM outbox
  WHERE app=$1 AND published_at IS NULL AND next_attempt_at <= statement_timestamp()
@@ -134,11 +134,11 @@ func (s Store) OutboxStats(ctx context.Context, app string) (OutboxStats, error)
 		return OutboxStats{}, ErrInvalid
 	}
 	const query = `SELECT
- COUNT(*),
- COALESCE(EXTRACT(EPOCH FROM GREATEST(interval '0 seconds', statement_timestamp() - MIN(created_at))), 0)::double precision,
- COUNT(*) FILTER (WHERE lease_token IS NOT NULL AND leased_until > statement_timestamp())
-FROM outbox
-WHERE app=$1 AND published_at IS NULL`
+ (SELECT COUNT(*) FROM outbox WHERE app=$1 AND published_at IS NULL),
+ COALESCE(EXTRACT(EPOCH FROM GREATEST(interval '0 seconds', statement_timestamp() - (
+  SELECT MIN(created_at) FROM outbox WHERE app=$1 AND published_at IS NULL
+ ))), 0)::double precision,
+ (SELECT COUNT(*) FROM outbox WHERE app=$1 AND published_at IS NULL AND lease_token IS NOT NULL AND leased_until > statement_timestamp())`
 
 	var stats OutboxStats
 	err := s.DB.QueryRowContext(ctx, query, app).Scan(&stats.Backlog, &stats.OldestUnpublishedAgeSeconds, &stats.ActiveLeases)

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -45,12 +46,12 @@ func TestOutboxValidation(t *testing.T) {
 		}
 	}
 
-	for _, duration := range []time.Duration{-time.Nanosecond, 0, time.Microsecond - 1, 24*time.Hour + 1} {
+	for _, duration := range []time.Duration{math.MinInt64, -time.Nanosecond, 0, time.Microsecond - 1, 24*time.Hour + 1, math.MaxInt64} {
 		if _, err := scriptedStore(t).ClaimOutboxEvent(t.Context(), outboxTestApp, duration); !errors.Is(err, ErrInvalid) {
 			t.Errorf("ClaimOutboxEvent with duration %v: got %v, want ErrInvalid", duration, err)
 		}
 	}
-	for _, delay := range []time.Duration{-time.Nanosecond, 24*time.Hour + 1} {
+	for _, delay := range []time.Duration{math.MinInt64, -time.Nanosecond, 24*time.Hour + 1, math.MaxInt64} {
 		err := scriptedStore(t).ReleaseOutboxForRetry(t.Context(), outboxTestApp, outboxTestID, outboxTestToken, delay)
 		if !errors.Is(err, ErrInvalid) {
 			t.Errorf("ReleaseOutboxForRetry with delay %v: got %v, want ErrInvalid", delay, err)
@@ -75,7 +76,7 @@ func TestOutboxNilDB(t *testing.T) {
 }
 
 func TestClaimOutboxEvent(t *testing.T) {
-	const statement = `WITH candidate AS (
+	const statement = `WITH candidate AS MATERIALIZED (
  SELECT id, (leased_until IS NOT NULL) AS lease_expired
  FROM outbox
  WHERE app=$1 AND published_at IS NULL AND next_attempt_at <= statement_timestamp()
@@ -165,6 +166,7 @@ WHERE id=$1 AND app=$2 AND published_at IS NULL AND lease_token=$3`
 		delay  time.Duration
 		micros int64
 	}{
+		{"sub-microsecond delay", 500 * time.Nanosecond, 0},
 		{"positive delay", 2*time.Second + 3456*time.Nanosecond, 2_000_003},
 		{"maximum delay", 24 * time.Hour, 86_400_000_000},
 	} {
@@ -209,11 +211,11 @@ func testOutboxLeaseUpdate(t *testing.T, update sqlStep, run func(context.Contex
 
 func TestOutboxStats(t *testing.T) {
 	const statement = `SELECT
- COUNT(*),
- COALESCE(EXTRACT(EPOCH FROM GREATEST(interval '0 seconds', statement_timestamp() - MIN(created_at))), 0)::double precision,
- COUNT(*) FILTER (WHERE lease_token IS NOT NULL AND leased_until > statement_timestamp())
-FROM outbox
-WHERE app=$1 AND published_at IS NULL`
+ (SELECT COUNT(*) FROM outbox WHERE app=$1 AND published_at IS NULL),
+ COALESCE(EXTRACT(EPOCH FROM GREATEST(interval '0 seconds', statement_timestamp() - (
+  SELECT MIN(created_at) FROM outbox WHERE app=$1 AND published_at IS NULL
+ ))), 0)::double precision,
+ (SELECT COUNT(*) FROM outbox WHERE app=$1 AND published_at IS NULL AND lease_token IS NOT NULL AND leased_until > statement_timestamp())`
 	boom := errors.New("database failure")
 	for _, tc := range []struct {
 		name    string

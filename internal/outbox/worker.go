@@ -4,6 +4,7 @@ package outbox
 
 import (
 	"context"
+	"database/sql"
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
@@ -19,32 +20,18 @@ import (
 	"time"
 
 	"campusly.dev/messaging/internal/broker"
+	"campusly.dev/messaging/internal/storage"
 )
 
 var (
-	ErrNoEvent   = errors.New("no eligible outbox event")
-	ErrLeaseLost = errors.New("outbox lease lost")
+	ErrNoEvent   = storage.ErrNoOutboxEvent
+	ErrLeaseLost = storage.ErrLeaseLost
 	appName      = regexp.MustCompile("^[A-Za-z0-9._-]{1,128}$")
 	sqlStateCode = regexp.MustCompile("^[0-9A-Z]{5}$")
 )
 
-type Event struct {
-	ID           string
-	EventType    string
-	App          string
-	Conversation string
-	Sequence     int64
-	CreatedAt    time.Time
-	AttemptCount int64
-	LeaseToken   string
-	LeaseExpired bool
-}
-
-type Stats struct {
-	Backlog                     int64
-	OldestUnpublishedAgeSeconds float64
-	ActiveLeases                int64
-}
+type Event = storage.OutboxEvent
+type Stats = storage.OutboxStats
 
 type Store interface {
 	ClaimOutboxEvent(ctx context.Context, app string, leaseDuration time.Duration) (Event, error)
@@ -52,6 +39,8 @@ type Store interface {
 	ReleaseOutboxForRetry(ctx context.Context, app, eventID, leaseToken string, delay time.Duration) error
 	OutboxStats(ctx context.Context, app string) (Stats, error)
 }
+
+var _ Store = storage.Store{}
 
 type Config struct {
 	App                string
@@ -291,8 +280,9 @@ func sqlState(err error) string {
 
 func transient(err error) bool {
 	code := sqlState(err)
-	return errors.Is(err, driver.ErrBadConn) || broker.ErrorCategory(err) == "network_error" ||
-		broker.ErrorCategory(err) == "timeout" || strings.HasPrefix(code, "08") || strings.HasPrefix(code, "40") ||
+	return errors.Is(err, driver.ErrBadConn) || errors.Is(err, sql.ErrConnDone) ||
+		broker.ErrorCategory(err) == "network_error" || broker.ErrorCategory(err) == "timeout" ||
+		strings.HasPrefix(code, "08") || strings.HasPrefix(code, "40") ||
 		code == "55P03" || code == "57P01" || code == "57P02" || code == "57P03" || code == "53300"
 }
 
@@ -344,6 +334,9 @@ type statsRead struct {
 // One bounded query serves all overlapping scrapes. Disconnecting a waiter
 // does not interrupt the shared query or keep the disconnected handler alive.
 func (w *Worker) stats(ctx context.Context) (Stats, error) {
+	if err := ctx.Err(); err != nil {
+		return Stats{}, err
+	}
 	w.statsMu.Lock()
 	call := w.inflight
 	if call == nil {

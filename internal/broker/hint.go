@@ -20,7 +20,7 @@ const (
 var (
 	appName        = regexp.MustCompile("^[A-Za-z0-9._-]{1,128}$")
 	uuid           = regexp.MustCompile("^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$")
-	errInvalidHint = errors.New("invalid messaging hint")
+	ErrInvalidHint = errors.New("invalid messaging hint")
 )
 
 type Hint struct {
@@ -35,7 +35,7 @@ type Hint struct {
 
 func Channel(app, conversationID string) (string, error) {
 	if !appName.MatchString(app) || !uuid.MatchString(conversationID) {
-		return "", errInvalidHint
+		return "", ErrInvalidHint
 	}
 	return channelPrefix + app + channelSeparator + strings.ToLower(conversationID), nil
 }
@@ -43,7 +43,7 @@ func Channel(app, conversationID string) (string, error) {
 func EncodeHint(eventID, eventType, app, conversationID string, seq int64, createdAt time.Time) (string, []byte, error) {
 	channel, err := Channel(app, conversationID)
 	if err != nil || !uuid.MatchString(eventID) || eventType != EventTypeMessageCreated || seq <= 0 || createdAt.IsZero() {
-		return "", nil, errInvalidHint
+		return "", nil, ErrInvalidHint
 	}
 	hint := Hint{
 		SchemaVersion: HintSchemaVersion, EventID: strings.ToLower(eventID), EventType: eventType,

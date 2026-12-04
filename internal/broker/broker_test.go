@@ -108,7 +108,7 @@ func TestCategories(t *testing.T) {
 		err  error
 		want string
 	}{
-		{nil, ""}, {ErrInvalidConfig, "config_error"}, {ErrAuth, "redis_auth_error"}, {ErrPermission, "redis_permission_error"},
+		{nil, ""}, {ErrInvalidConfig, "config_error"}, {ErrInvalidHint, "invalid_hint"}, {ErrAuth, "redis_auth_error"}, {ErrPermission, "redis_permission_error"},
 		{ErrBroker, "redis_error"}, {ErrClosed, "redis_error"}, {context.Canceled, "canceled"}, {context.DeadlineExceeded, "timeout"},
 		{&net.DNSError{IsTimeout: true}, "timeout"}, {&net.OpError{Op: "dial", Err: io.EOF}, "network_error"},
 		{&net.DNSError{}, "network_error"}, {errors.New("unknown"), "internal_error"},
@@ -308,6 +308,8 @@ func TestRedisErrorsDiscardConnection(t *testing.T) {
 		{"status", "PING", "+OK\r\n", ErrBroker},
 		{"oversize", "PING", "+" + strings.Repeat("s", 5000) + "\r\n", ErrBroker},
 		{"bad_auth", "AUTH", "+PONG\r\n", ErrBroker},
+		{"trailing_auth", "AUTH", "+OK\r\n+EXTRA\r\n", ErrBroker},
+		{"trailing_publish", "PUBLISH", ":1\r\n+EXTRA\r\n", ErrBroker},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := serve(t, nil, func(c net.Conn, conn int64, args []string) bool {
