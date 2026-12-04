@@ -42,13 +42,15 @@ func Channel(app, conversationID string) (string, error) {
 
 func EncodeHint(eventID, eventType, app, conversationID string, seq int64, createdAt time.Time) (string, []byte, error) {
 	channel, err := Channel(app, conversationID)
-	if err != nil || !uuid.MatchString(eventID) || eventType != EventTypeMessageCreated || seq <= 0 || createdAt.IsZero() {
+	utc := createdAt.UTC()
+	if err != nil || !uuid.MatchString(eventID) || eventType != EventTypeMessageCreated || seq <= 0 ||
+		createdAt.IsZero() || utc.Year() < 0 || utc.Year() > 9999 {
 		return "", nil, ErrInvalidHint
 	}
 	hint := Hint{
 		SchemaVersion: HintSchemaVersion, EventID: strings.ToLower(eventID), EventType: eventType,
 		App: app, ConversationID: strings.ToLower(conversationID), Sequence: seq,
-		CreatedAt: createdAt.UTC().Format(TimestampLayout),
+		CreatedAt: utc.Format(TimestampLayout),
 	}
 	payload, err := json.Marshal(hint)
 	return channel, payload, err

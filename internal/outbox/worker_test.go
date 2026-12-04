@@ -599,3 +599,47 @@ func TestStatsTimeout(t *testing.T) {
 		t.Fatal("stats deadline ignored")
 	}
 }
+
+func TestStatsCallerTimeoutWhenDriverHangs(t *testing.T) {
+	w, s, _ := newWorker(t)
+	w.cfg.StatsTimeout = 50 * time.Millisecond
+	unblock := make(chan struct{})
+	t.Cleanup(func() { close(unblock) })
+	s.stats = func(context.Context, string) (Stats, error) {
+		<-unblock
+		return Stats{}, errors.New("hung driver")
+	}
+	start := time.Now()
+	resp := request(w.Handler(), "GET", "/metrics")
+	if resp.Code != 503 || time.Since(start) > time.Second {
+		t.Fatalf("caller waited past stats timeout: code=%d elapsed=%s", resp.Code, time.Since(start))
+	}
+}
+
+func TestPublishBudgetCappedByRemainingLease(t *testing.T) {
+	w, s, p := newWorker(t)
+	w.cfg.LeaseDuration = 2 * time.Second
+	w.cfg.PublishTimeout = time.Second
+	base := time.Now()
+	var calls atomic.Int32
+	w.now = func() time.Time {
+		if calls.Add(1) == 1 {
+			return base
+		}
+		return base.Add(1700 * time.Millisecond) // 300ms remaining < 1s PublishTimeout
+	}
+	var gotBudget time.Duration
+	p.publish = func(ctx context.Context, _ string, _ []byte) (int64, error) {
+		deadline, ok := ctx.Deadline()
+		if !ok {
+			t.Fatal("missing publish deadline")
+		}
+		gotBudget = time.Until(deadline)
+		return 1, nil
+	}
+	s.mark = func(context.Context, string, string, string) error { return nil }
+	withClaims(t, w, s, sample)
+	if gotBudget <= 0 || gotBudget > 400*time.Millisecond {
+		t.Fatalf("publish budget = %s, want <= ~300ms remaining lease", gotBudget)
+	}
+}

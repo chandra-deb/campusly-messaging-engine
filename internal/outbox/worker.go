@@ -229,11 +229,16 @@ func (w *Worker) dispatch(parent context.Context, ev Event, claimStart time.Time
 		w.release(opCtx, ev, 5*time.Minute)
 		return publishSkipped
 	}
-	if w.now().Sub(claimStart) >= w.cfg.LeaseDuration || parent.Err() != nil {
+	remaining := w.cfg.LeaseDuration - w.now().Sub(claimStart)
+	if remaining <= 0 || parent.Err() != nil {
 		w.release(opCtx, ev, 0)
 		return publishSkipped
 	}
-	pubCtx, pubCancel := context.WithTimeout(opCtx, w.cfg.PublishTimeout)
+	pubBudget := w.cfg.PublishTimeout
+	if remaining < pubBudget {
+		pubBudget = remaining
+	}
+	pubCtx, pubCancel := context.WithTimeout(opCtx, pubBudget)
 	w.publishAttempts.Add(1)
 	subs, err := w.pub.Publish(pubCtx, channel, payload)
 	pubCancel()
@@ -337,6 +342,8 @@ func (w *Worker) stats(ctx context.Context) (Stats, error) {
 	if err := ctx.Err(); err != nil {
 		return Stats{}, err
 	}
+	waitCtx, waitCancel := context.WithTimeout(ctx, w.cfg.StatsTimeout)
+	defer waitCancel()
 	w.statsMu.Lock()
 	call := w.inflight
 	if call == nil {
@@ -357,8 +364,8 @@ func (w *Worker) stats(ctx context.Context) (Stats, error) {
 	}
 	w.statsMu.Unlock()
 	select {
-	case <-ctx.Done():
-		return Stats{}, ctx.Err()
+	case <-waitCtx.Done():
+		return Stats{}, waitCtx.Err()
 	case <-call.done:
 		return call.stats, call.err
 	}

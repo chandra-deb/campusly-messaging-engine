@@ -9,7 +9,7 @@ x-engine: &engine
   security_opt:
     - no-new-privileges:true
   environment: &engine-env
-    DATABASE_URL: postgres://messaging:${MESSAGING_PASSWORD:?run make prepare}@db:5432/messaging?sslmode=disable
+    DATABASE_URL: postgres://messaging:${MESSAGING_PASSWORD:?run make prepare}@db:5432/messaging?sslmode=disable&connect_timeout=5
 services:
   db:
     image: postgres:15-alpine@sha256:5fe8ca7fc662071188c30271cb870d1ce9a6ec4578c934b064697ae77a9241e1

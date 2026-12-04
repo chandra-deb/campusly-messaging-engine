@@ -51,6 +51,8 @@ func TestHint(t *testing.T) {
 		{"bad", EventTypeMessageCreated, "app", roomID, 1, ts}, {eventID, "other", "app", roomID, 1, ts},
 		{eventID, EventTypeMessageCreated, "app", "bad", 1, ts}, {eventID, EventTypeMessageCreated, "app", roomID, 0, ts},
 		{eventID, EventTypeMessageCreated, "app", roomID, -1, ts}, {eventID, EventTypeMessageCreated, "app", roomID, 1, time.Time{}},
+		{eventID, EventTypeMessageCreated, "app", roomID, 1, time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)},
+		{eventID, EventTypeMessageCreated, "app", roomID, 1, time.Date(-1, 1, 1, 0, 0, 0, 0, time.UTC)},
 		{eventID, EventTypeMessageCreated, "bad:app", roomID, 1, ts},
 	} {
 		if c, p, err := EncodeHint(bad.id, bad.kind, bad.app, bad.room, bad.seq, bad.at); err == nil || c != "" || p != nil {

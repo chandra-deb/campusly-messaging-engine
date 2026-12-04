@@ -2293,53 +2293,64 @@ class OutboxWorker(PostgresMessagingTests):
             name, worker_base,
         ):
             _, sender, room = self.room_and_clients(base, app)
-            try:
-                subprocess.run(COMPOSE + ["stop", "redis"], check=True, capture_output=True, text=True, timeout=30)
-                self.assertEqual(self.http_status_headers(base, "/readyz")[0], 200)
-                sent = sender.send(room, "offline-key", "committed while broker offline")
-                self.assertEqual(sender.send(room, "offline-key", "committed while broker offline"), sent)
-                self.assertEqual(sender.history(room), [sent])
+            with ExitStack() as cold_stack:
+                try:
+                    subprocess.run(COMPOSE + ["stop", "redis"], check=True, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(self.http_status_headers(base, "/readyz")[0], 200)
+                    sent = sender.send(room, "offline-key", "committed while broker offline")
+                    self.assertEqual(sender.send(room, "offline-key", "committed while broker offline"), sent)
+                    self.assertEqual(sender.history(room), [sent])
 
-                self.wait_until(
-                    "worker liveness while redis is offline",
-                    lambda: self.http_status_headers(worker_base, "/healthz")[0] == 200, timeout=20,
-                )
+                    # Verify a cold worker can start cleanly while Redis is already offline.
+                    cold_app = self.new_app()
+                    _, cold_base = cold_stack.enter_context(
+                        self.disposable_worker(app=cold_app, wait_ready=False),
+                    )
+                    self.assertEqual(self.http_status_headers(cold_base, "/healthz")[0], 200)
+                    self.assertEqual(self.http_json(cold_base, "/readyz"), (503, {"error": "unready"}))
 
-                def unready():
-                    status, body = self.http_json(worker_base, "/readyz")
-                    return (status, body) if status == 503 and body.get("error") == "unready" else None
+                    self.wait_until(
+                        "worker liveness while redis is offline",
+                        lambda: self.http_status_headers(worker_base, "/healthz")[0] == 200, timeout=20,
+                    )
 
-                self.assertEqual(self.wait_until("worker reports unready", unready, 20), (503, {"error": "unready"}))
-                row = self.wait_outbox(app, room, lambda value: not value["published"] and value["attempts"] >= 1,
-                                       timeout=30, description="failed publish with retry scheduled")
-                self.assertTrue(row["has_next_attempt"])
+                    def unready():
+                        status, body = self.http_json(worker_base, "/readyz")
+                        return (status, body) if status == 503 and body.get("error") == "unready" else None
+
+                    self.assertEqual(self.wait_until("worker reports unready", unready, 20), (503, {"error": "unready"}))
+                    row = self.wait_outbox(app, room, lambda value: not value["published"] and value["attempts"] >= 1,
+                                           timeout=30, description="failed publish with retry scheduled")
+                    self.assertTrue(row["has_next_attempt"])
+                    self.wait_metrics(worker_base, lambda metrics: (
+                        metrics.get("messaging_outbox_backlog", 0) >= 1
+                        and metrics.get("messaging_outbox_oldest_unpublished_age_seconds", 0) > 0
+                        and metrics.get("messaging_outbox_publish_errors_total", 0) >= 1
+                        and metrics.get("messaging_outbox_retries_scheduled_total", 0) >= 1
+                    ), timeout=30, description="offline broker metrics")
+                    self.assertEqual(sql(f"""
+                        SELECT count(*) FROM outbox WHERE app='{app}' AND conversation='{uuid.UUID(room)}'
+                          AND published_at IS NULL;
+                    """), "1")
+                finally:
+                    subprocess.run(COMPOSE + ["start", "redis"], check=True, capture_output=True, text=True, timeout=30)
+                    self.wait_redis_healthy()
+
+                wait_http(cold_base, "/readyz", 200, timeout=30)
+
+                def recovered():
+                    status, _ = self.http_status_headers(worker_base, "/readyz")
+                    row = self.outbox_row(app, room)
+                    return row if status == 200 and row["published"] else None
+
+                row = self.wait_until("worker recovery and publication", recovered, timeout=40)
+                self.assertEqual((row["leased"], row["has_leased_until"], row["has_next_attempt"]), (False, False, False))
+                self.assertGreaterEqual(row["attempts"], 2)
                 self.wait_metrics(worker_base, lambda metrics: (
-                    metrics.get("messaging_outbox_backlog", 0) >= 1
-                    and metrics.get("messaging_outbox_oldest_unpublished_age_seconds", 0) > 0
-                    and metrics.get("messaging_outbox_publish_errors_total", 0) >= 1
-                    and metrics.get("messaging_outbox_retries_scheduled_total", 0) >= 1
-                ), timeout=30, description="offline broker metrics")
-                self.assertEqual(sql(f"""
-                    SELECT count(*) FROM outbox WHERE app='{app}' AND conversation='{uuid.UUID(room)}'
-                      AND published_at IS NULL;
-                """), "1")
-            finally:
-                subprocess.run(COMPOSE + ["start", "redis"], check=True, capture_output=True, text=True, timeout=30)
-                self.wait_redis_healthy()
-
-            def recovered():
-                status, _ = self.http_status_headers(worker_base, "/readyz")
-                row = self.outbox_row(app, room)
-                return row if status == 200 and row["published"] else None
-
-            row = self.wait_until("worker recovery and publication", recovered, timeout=40)
-            self.assertEqual((row["leased"], row["has_leased_until"], row["has_next_attempt"]), (False, False, False))
-            self.assertGreaterEqual(row["attempts"], 2)
-            self.wait_metrics(worker_base, lambda metrics: (
-                metrics.get("messaging_outbox_backlog") == 0
-                and metrics.get("messaging_outbox_oldest_unpublished_age_seconds") == 0
-                and metrics.get("messaging_outbox_published_total", 0) >= 1
-            ), timeout=30, description="recovered broker metrics")
+                    metrics.get("messaging_outbox_backlog") == 0
+                    and metrics.get("messaging_outbox_oldest_unpublished_age_seconds") == 0
+                    and metrics.get("messaging_outbox_published_total", 0) >= 1
+                ), timeout=30, description="recovered broker metrics")
 
     def test_crash_after_publish_before_mark_duplicate_event_id_and_lease_expiry(self):
         app = self.new_app()
@@ -2387,7 +2398,8 @@ class OutboxWorker(PostgresMessagingTests):
                          rolled_back["leased"], rolled_back["has_leased_until"]),
                         (False, 1, True, True),
                     )
-                    # A real worker's committed lease holds no PostgreSQL row lock across Redis I/O.
+                    # Claim committed separately before Redis I/O (attempts=1, leased=True survived
+                    # mark rollback), and the rolled-back mark left no lingering row lock.
                     self.assertEqual(sql(f"""
                         SELECT id FROM outbox WHERE id='{row["id"]}' AND app='{app}' FOR UPDATE NOWAIT;
                     """), row["id"])
