@@ -7,7 +7,11 @@ paths:
   /v1/conversations:
     post:
       operationId: provisionConversation
-      description: Requires a service credential with provision scope. Group creation creates a new resource on each invocation.
+      description: >-
+        Requires a service credential with provision scope. Group creation creates a new resource on each
+        invocation. A group member may carry an optional role (member or manager, default member); duplicate
+        (kind, sub) members are rejected even when their roles differ. A direct member is a strict principal
+        ({kind, sub} only) and any explicit role is rejected before the canonical pair lookup.
       requestBody:
         required: true
         content:
@@ -30,6 +34,64 @@ paths:
       description: Requires join scope. Repeating an open-group join succeeds.
       responses:
         '204': { description: Membership exists. }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/conversations/{id}/leave:
+    parameters: [{ $ref: '#/components/parameters/ConversationID' }]
+    post:
+      operationId: leaveGroup
+      description: >-
+        Requires leave scope (any principal kind). The departing identity comes strictly from the verified
+        credential. The request body must be empty; a non-empty body is rejected with 400 invalid_request.
+        204 removes the caller's group membership. 404 unavailable means the caller is not a member (including
+        a repeated leave), the conversation is missing or cross-app, or it is a direct conversation (no
+        existence oracle). 409 last_manager means the caller is the sole manager and at least one other member
+        remains; the sole occupant of a one-person group leaves with 204.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              description: Must be empty.
+      responses:
+        '204': { description: Caller's group membership removed. }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/conversations/{id}/members/remove:
+    parameters: [{ $ref: '#/components/parameters/ConversationID' }]
+    post:
+      operationId: removeMember
+      description: >-
+        Requires members:write scope and a service principal. The target principal travels in the JSON body
+        (not the URL path) so ingress logs never record subjects and '.' / '..' subjects are not rewritten by
+        Go ServeMux path canonicalization. 204 removes the target from the group, or the target was already
+        absent. 404 unavailable for a missing or cross-app conversation or a direct conversation. 409
+        last_manager when the target is the sole manager and at least one other member remains. The managing
+        service does not become a member and gains no read or send access.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Principal' }
+      responses:
+        '204': { description: Target removed (or already absent). }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/conversations/{id}/members/role:
+    parameters: [{ $ref: '#/components/parameters/ConversationID' }]
+    post:
+      operationId: setMemberRole
+      description: >-
+        Requires members:write scope and a service principal. 204 updates the role, or the role already
+        matched. 404 unavailable for a missing or cross-app conversation, a direct conversation, or a target
+        that is not currently a member (role assignment never creates membership). 409 last_manager when
+        demoting the sole manager to member, even in a one-person group.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MemberRoleInput' }
+      responses:
+        '204': { description: Role updated (or already matched). }
         default: { $ref: '#/components/responses/Error' }
   /v1/conversations/{id}/messages:
     parameters: [{ $ref: '#/components/parameters/ConversationID' }]
@@ -91,7 +153,7 @@ components:
     ConversationID: { in: path, name: id, required: true, schema: {type: string, format: uuid} }
   responses:
     Error:
-      description: 400 invalid_request, 401 invalid_credential, 403 scope_denied, 404 unavailable, 405 method_not_allowed, 409 key_conflict or 503 storage_unavailable.
+      description: 400 invalid_request, 401 invalid_credential, 403 scope_denied, 404 unavailable, 405 method_not_allowed, 409 key_conflict, 409 last_manager or 503 storage_unavailable.
       content:
         application/json:
           schema:
@@ -106,6 +168,22 @@ components:
       properties:
         kind: {type: string, enum: [human, agent, service]}
         sub: {type: string, pattern: '^[A-Za-z0-9._-]{1,128}$'}
+    MemberSeed:
+      type: object
+      additionalProperties: false
+      required: [kind, sub]
+      properties:
+        kind: {type: string, enum: [human, agent, service]}
+        sub: {type: string, pattern: '^[A-Za-z0-9._-]{1,128}$'}
+        role: {type: string, enum: [member, manager], default: member}
+    MemberRoleInput:
+      type: object
+      additionalProperties: false
+      required: [kind, sub, role]
+      properties:
+        kind: {type: string, enum: [human, agent, service]}
+        sub: {type: string, pattern: '^[A-Za-z0-9._-]{1,128}$'}
+        role: {type: string, enum: [member, manager]}
     ConversationInput:
       type: object
       additionalProperties: false
@@ -114,14 +192,25 @@ components:
         kind: {type: string, enum: [direct, group]}
         visibility: {type: string, enum: [private, public]}
         admission: {type: string, enum: [open, managed]}
-        members: {type: array, minItems: 1, maxItems: 64, uniqueItems: true, items: { $ref: '#/components/schemas/Principal' }}
+        members:
+          type: array
+          minItems: 1
+          maxItems: 64
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/MemberSeed' }
+          description: >-
+            Group members may carry an optional role. The server rejects duplicate (kind, sub) members even
+            when their roles differ.
       allOf:
         - if: { properties: { kind: {const: direct} } }
           then:
             properties:
               visibility: {const: private}
               admission: {const: managed}
-              members: {minItems: 2, maxItems: 2}
+              members:
+                minItems: 2
+                maxItems: 2
+                items: { $ref: '#/components/schemas/Principal' }
     Message:
       type: object
       required: [id, seq, sender, text]
