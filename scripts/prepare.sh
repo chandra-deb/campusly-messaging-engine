@@ -9,11 +9,24 @@ if [[ -f .local/issuer/signing.key ]]; then chmod 600 .local/issuer/signing.key;
 # The API container runs under another uid and mounts only this public file.
 chmod 644 .local/issuer/public.json
 if [[ ! -e .local/dev.env ]]; then
+  db_admin_pw=$(openssl rand -hex 24)
+  messaging_pw=$(openssl rand -hex 24)
+  redis_pw=$(openssl rand -hex 24)
+  redis_test_pw=$(openssl rand -hex 24)
   ( set -o noclobber
-    { echo "DB_ADMIN_PASSWORD=$(openssl rand -hex 24)"
-      echo "MESSAGING_PASSWORD=$(openssl rand -hex 24)"
-    } > .local/dev.env )
+    printf 'DB_ADMIN_PASSWORD=%s\nMESSAGING_PASSWORD=%s\nREDIS_PASSWORD=%s\nREDIS_TEST_PASSWORD=%s\n' \
+      "$db_admin_pw" "$messaging_pw" "$redis_pw" "$redis_test_pw" > .local/dev.env )
 fi
+chmod 600 .local/dev.env
+for key in REDIS_PASSWORD REDIS_TEST_PASSWORD; do
+  if ! grep -q "^${key}=" .local/dev.env; then
+    val=$(openssl rand -hex 24)
+    if [[ -s .local/dev.env ]] && [[ "$(tail -c 1 .local/dev.env | wc -l)" -eq 0 ]]; then
+      printf '\n' >> .local/dev.env
+    fi
+    printf '%s=%s\n' "$key" "$val" >> .local/dev.env
+  fi
+done
 chmod 600 .local/dev.env
 CGO_ENABLED=0 GOOS=linux go build -trimpath -o .local/image/messaging ./cmd/messaging
 chmod 755 .local/image/messaging

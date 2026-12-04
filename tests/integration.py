@@ -1,7 +1,7 @@
 """Messaging integration checks against the disposable Compose project in verify.sh."""
 from base64 import urlsafe_b64encode
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import hashlib
 import json
 import os
@@ -70,6 +70,18 @@ CONVERSATION_LOCK_WAIT = ("wait_event IN ('transactionid','tuple') "
                           "AND query LIKE 'SELECT % FROM conversations % FOR UPDATE'")
 MIGRATION_FILES = (
     "001_foundation.sql", "002_group_manager_lookup.sql", "003_invitations_discovery_provisioning.sql",
+    "004_outbox_worker_lease.sql",
+)
+OUTBOX_METRICS = (
+    "messaging_outbox_backlog", "messaging_outbox_oldest_unpublished_age_seconds",
+    "messaging_outbox_active_leases", "messaging_outbox_claims_total",
+    "messaging_outbox_publish_attempts_total", "messaging_outbox_publish_success_total",
+    "messaging_outbox_publish_errors_total", "messaging_outbox_zero_subscriber_publishes_total",
+    "messaging_outbox_published_total", "messaging_outbox_retries_scheduled_total",
+    "messaging_outbox_lease_recoveries_total", "messaging_outbox_mark_conflicts_total",
+    "messaging_outbox_claim_errors_total", "messaging_outbox_mark_errors_total",
+    "messaging_outbox_retry_errors_total", "messaging_outbox_storage_errors_total",
+    "messaging_outbox_invalid_events_total",
 )
 MIGRATION_DIR = ROOT / "migrations"
 
@@ -78,13 +90,25 @@ def sql(query, timeout=10, database="messaging"):
     return subprocess.check_output(psql_cmd(database), input=query, text=True, timeout=timeout).strip()
 
 
-def messaging_password():
+def dev_env(name):
     env_path = ROOT / ".local" / "dev.env"
     for line in env_path.read_text(encoding="utf-8").splitlines():
         key, sep, value = line.partition("=")
-        if sep and key.strip() == "MESSAGING_PASSWORD":
+        if sep and key.strip() == name:
             return value.strip()
-    raise RuntimeError("MESSAGING_PASSWORD not found in .local/dev.env")
+    raise RuntimeError(f"{name} not found in .local/dev.env")
+
+
+def messaging_password():
+    return dev_env("MESSAGING_PASSWORD")
+
+
+def redis_password():
+    return dev_env("REDIS_PASSWORD")
+
+
+def redis_test_password():
+    return dev_env("REDIS_TEST_PASSWORD")
 
 
 def scratch_database_url(database):
@@ -104,6 +128,44 @@ def parse_json_logs(text):
         if isinstance(entry, dict):
             entries.append(entry)
     return entries
+
+
+def wait_http(base, path, expected, timeout=25):
+    deadline = monotonic() + timeout
+    while True:
+        try:
+            with urlopen(base + path, timeout=2) as response:
+                if response.status == expected:
+                    return
+        except HTTPError as error:
+            with error:
+                if error.code == expected:
+                    return
+        except OSError:
+            pass
+        if monotonic() >= deadline:
+            raise RuntimeError(f"{path} did not return {expected} from {base}")
+        sleep(.05)
+
+
+def parse_metrics(worker_base):
+    request = Request(worker_base + "/metrics", method="GET")
+    try:
+        with urlopen(request, timeout=5) as response:
+            status, headers, body = response.status, dict(response.headers), response.read().decode("utf-8")
+    except HTTPError as error:
+        with error:
+            status, headers, body = error.code, dict(error.headers), error.read().decode("utf-8")
+    metrics = {}
+    for line in body.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        name, _, value = line.partition(" ")
+        try:
+            metrics[name] = float(value.split()[0])
+        except (IndexError, ValueError):
+            continue
+    return status, headers, metrics
 
 
 class MessagingTests(unittest.TestCase):
@@ -150,6 +212,134 @@ class MessagingTests(unittest.TestCase):
             yield base
         finally:
             subprocess.run(["docker", "rm", "-f", name], check=False, capture_output=True, timeout=15)
+
+    @contextmanager
+    def disposable_worker(self, app, database="messaging", redis_url=None, extra_env=None,
+                          wait_ready=True, auto_remove=True):
+        name = f"{os.environ['COMPOSE_PROJECT_NAME']}-worker-{uuid.uuid4().hex[:12]}"
+        extra_env = dict(extra_env or {})
+        env = {
+            **os.environ,
+            "DATABASE_URL": scratch_database_url(database),
+            "APP_ID": app,
+            "REDIS_URL": redis_url or f"redis://testsub:{redis_test_password()}@redis:6379/0",
+            **extra_env,
+        }
+        command = COMPOSE + ["run", "-d"]
+        if auto_remove:
+            command.append("--rm")
+        command.extend(["--no-deps", "--name", name])
+        for key in ("DATABASE_URL", "APP_ID", "REDIS_URL", *extra_env):
+            command.extend(["-e", key])
+        command.extend(["-p", "127.0.0.1::8091", "worker"])
+        try:
+            subprocess.run(command, env=env, check=True, capture_output=True, text=True, timeout=30)
+            mapping = subprocess.check_output(
+                ["docker", "port", name, "8091/tcp"], text=True, timeout=10,
+            ).strip()
+            base = "http://127.0.0.1:" + mapping.rsplit(":", 1)[1]
+            wait_http(base, "/readyz" if wait_ready else "/healthz", 200, timeout=30)
+            yield name, base
+        finally:
+            subprocess.run(["docker", "rm", "-f", name], check=False, capture_output=True, timeout=15)
+
+    @contextmanager
+    def redis_subscriber(self, *channels):
+        self.assertTrue(channels)
+        env = {**os.environ, "REDISCLI_AUTH": redis_test_password()}
+        process = subprocess.Popen(
+            COMPOSE + [
+                "exec", "-T", "-e", "REDISCLI_AUTH", "redis", "sh", "-c",
+                'echo $$; exec redis-cli --user testsub -h 127.0.0.1 --raw SUBSCRIBE "$@"',
+                "_", *channels,
+            ],
+            env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        buffer = bytearray()
+        sub_pid = None
+
+        def read_line(timeout):
+            deadline = monotonic() + timeout
+            while b"\n" not in buffer:
+                remaining = deadline - monotonic()
+                if remaining <= 0 or not select([process.stdout], [], [], remaining)[0]:
+                    self.fail(f"timed out after {timeout}s waiting for Redis subscription output")
+                chunk = os.read(process.stdout.fileno(), 4096)
+                if not chunk:
+                    self.fail(f"Redis subscriber exited early: {process.stderr.read().decode('utf-8', 'replace')}")
+                buffer.extend(chunk)
+            line, _, _ = buffer.partition(b"\n")
+            del buffer[:len(line) + 1]
+            return line.rstrip(b"\r").decode("utf-8")
+
+        try:
+            pid_line = read_line(10).strip()
+            self.assertTrue(pid_line.isdigit(), f"unexpected Redis subscriber pid line: {pid_line!r}")
+            sub_pid = pid_line
+            acknowledged = set()
+            while len(acknowledged) < len(channels):
+                frame = (read_line(10), read_line(10), read_line(10))
+                self.assertEqual(frame[0], "subscribe", f"unexpected Redis ack frame: {frame}")
+                self.assertIn(frame[1], channels, f"unexpected Redis subscription channel: {frame[1]}")
+                acknowledged.add(frame[1])
+            self.assertEqual(len(acknowledged), len(channels))
+
+            def next_hint(timeout=5):
+                deadline = monotonic() + timeout
+                frame = []
+                for _ in range(3):
+                    frame.append(read_line(max(0.0, deadline - monotonic())))
+                self.assertEqual(frame[0], "message", f"unexpected Redis message frame: {frame[:1]}")
+                self.assertIn(frame[1], channels, f"unexpected Redis message channel: {frame[1]}")
+                next_hint.last_raw = frame[2]
+                return frame[1], json.loads(frame[2])
+
+            next_hint.last_raw = None
+            yield next_hint
+        finally:
+            if sub_pid:
+                subprocess.run(
+                    COMPOSE + ["exec", "-T", "redis", "kill", sub_pid],
+                    check=False, capture_output=True, text=True, timeout=10,
+                )
+            if process.poll() is None:
+                process.terminate()
+            try:
+                process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.communicate()
+
+    @staticmethod
+    def http_status_headers(base, path):
+        try:
+            with urlopen(base + path, timeout=5) as response:
+                return response.status, dict(response.headers)
+        except HTTPError as error:
+            with error:
+                return error.code, dict(error.headers)
+
+    @staticmethod
+    def http_json(base, path):
+        try:
+            with urlopen(base + path, timeout=5) as response:
+                return response.status, json.load(response)
+        except HTTPError as error:
+            with error:
+                return error.code, json.load(error)
+
+    @staticmethod
+    def redis_cli(*arguments, auth=None, user=None, timeout=10):
+        env = dict(os.environ)
+        command = COMPOSE + ["exec", "-T"]
+        if auth is not None:
+            env["REDISCLI_AUTH"] = auth
+            command.extend(["-e", "REDISCLI_AUTH"])
+        command.extend(["redis", "redis-cli", "-h", "127.0.0.1", "--raw"])
+        if user:
+            command.extend(["--user", user])
+        command.extend(arguments)
+        return subprocess.run(command, env=env, capture_output=True, text=True, timeout=timeout)
 
     @staticmethod
     def app_client(base, app, kind, subject, scopes):
@@ -335,7 +525,7 @@ class Foundation(MessagingTests):
                     res = run.result()
                     self.assertEqual(res.returncode, 0, res.stderr)
 
-            self.assert_schema_v3(scratch_db)
+            self.assert_schema_v4(scratch_db)
 
             tables = sql(
                 "SELECT table_name FROM information_schema.tables "
@@ -484,40 +674,114 @@ class Foundation(MessagingTests):
         finally:
             sql(f"DROP DATABASE IF EXISTS {scratch_db} WITH (FORCE);", database="postgres")
 
+    def test_v3_to_v4_upgrade(self):
+        scratch_db = f"scratch_{uuid.uuid4().hex[:12]}"
+        room = uuid.uuid4()
+        migrations = [(MIGRATION_DIR / name).read_text(encoding="utf-8") for name in MIGRATION_FILES[:3]]
+        versions = ", ".join(f"({i}, '{hashlib.sha256(ddl.encode()).hexdigest()}')"
+                             for i, ddl in enumerate(migrations, start=1))
+        sql(f"CREATE DATABASE {scratch_db} OWNER messaging;", database="postgres")
+        try:
+            sql(f"""
+                BEGIN;
+                SET LOCAL ROLE messaging;
+                {migrations[0]}
+                {migrations[1]}
+                {migrations[2]}
+                CREATE TABLE schema_versions (
+                    version integer PRIMARY KEY, checksum text, applied_at timestamptz NOT NULL DEFAULT now()
+                );
+                INSERT INTO schema_versions(version,checksum) VALUES {versions};
+                INSERT INTO conversations(app,id,kind,visibility,admission,last_seq)
+                    VALUES ('demo','{room}','group','private','managed',2);
+                INSERT INTO members(app,conversation,principal,role) VALUES
+                    ('demo','{room}','human:a','manager'), ('demo','{room}','agent:a','member');
+                INSERT INTO messages(app,conversation,seq,sender,client_key,body) VALUES
+                    ('demo','{room}',1,'human:a','legacy-published','already published history'),
+                    ('demo','{room}',2,'human:a','legacy-pending','still pending history');
+                INSERT INTO outbox(app,conversation,seq,event_type,created_at,published_at) VALUES
+                    ('demo','{room}',1,'message.created.v1',
+                     '2026-01-02 03:04:05.123456+00','2026-01-02 03:04:06.654321+00'),
+                    ('demo','{room}',2,'message.created.v1','2026-01-02 03:04:07.000001+00',NULL);
+                COMMIT;
+            """, database=scratch_db)
+            before = self.legacy_rows(scratch_db)
+            self.assertEqual([len(rows) for rows in before.values()], [1, 2, 2, 2])
+            old_registry = sql("SELECT * FROM schema_versions ORDER BY version;", database=scratch_db)
+            self.assert_upgrade(scratch_db, 3, before)
+            self.assertEqual(
+                sql("SELECT * FROM schema_versions WHERE version < 4 ORDER BY version;", database=scratch_db),
+                old_registry,
+            )
+        finally:
+            sql(f"DROP DATABASE IF EXISTS {scratch_db} WITH (FORCE);", database="postgres")
+
     def assert_upgrade(self, database, source_version, before):
-        env = {**os.environ, "DATABASE_URL": scratch_database_url(database)}
-        run = COMPOSE + ["run", "--rm", "--no-deps", "-T", "-e", "DATABASE_URL"]
-        api = subprocess.run(run + ["api"], env=env, capture_output=True, text=True, timeout=45)
-        self.assertNotEqual(api.returncode, 0)
-        self.assertTrue(
-            any(entry.get("reason") == "database compatibility check failed"
-                and entry.get("category") == "unsupported_schema"
-                and entry.get("migration_version") == source_version
-                for entry in parse_json_logs(api.stderr)),
-            f"expected unsupported_schema migration_version={source_version} log, got: {api.stderr}",
-        )
+        env = {
+            **os.environ,
+            "DATABASE_URL": scratch_database_url(database),
+            "APP_ID": "demo",
+            "REDIS_URL": "redis://worker:dummy@redis:6379/0",
+        }
+        run = COMPOSE + ["run", "--rm", "--no-deps", "-T",
+                         "-e", "DATABASE_URL", "-e", "APP_ID", "-e", "REDIS_URL"]
+        for service in ("api", "worker"):
+            rejected = subprocess.run(run + [service], env=env, capture_output=True, text=True, timeout=45)
+            self.assertNotEqual(rejected.returncode, 0, f"{service} accepted an incompatible schema")
+            self.assertTrue(
+                any(entry.get("reason") == "database compatibility check failed"
+                    and entry.get("category") == "unsupported_schema"
+                    and entry.get("migration_version") == source_version
+                    for entry in parse_json_logs(rejected.stderr)),
+                f"expected unsupported_schema migration_version={source_version} log from {service}, "
+                f"got: {rejected.stderr}",
+            )
 
         first_upgrade = None
         for _ in range(2):
             res = subprocess.run(run + ["migrate"], env=env, capture_output=True, text=True, timeout=45)
             self.assertEqual(res.returncode, 0, res.stderr)
-            self.assert_schema_v3(database)
+            self.assert_schema_v4(database)
             self.assertEqual(self.legacy_rows(database), before)
             self.assertEqual(sql("""
                 SELECT bool_and(isfinite(created_at) AND num_nonnulls(provision_creator, client_key, provision_hash) = 0)
                 FROM conversations;
             """, database=database), "t")
             self.assertEqual(sql("SELECT count(*) FROM invitations;", database=database), "0")
+            self.assertEqual(sql("""
+                SELECT COALESCE(bool_and(
+                    next_attempt_at IS NOT NULL AND next_attempt_at <= statement_timestamp()
+                    AND attempt_count = 0 AND lease_token IS NULL AND leased_until IS NULL
+                ), true) FROM outbox WHERE published_at IS NULL;
+            """, database=database), "t")
+            self.assertEqual(sql("""
+                SELECT COALESCE(bool_and(
+                    next_attempt_at IS NULL AND attempt_count = 0
+                    AND lease_token IS NULL AND leased_until IS NULL
+                ), true) FROM outbox WHERE published_at IS NOT NULL;
+            """, database=database), "t")
+            published = {}
+            for line in sql("""
+                SELECT app, conversation, seq, to_jsonb(t)->>'published_at' FROM outbox AS t
+                WHERE published_at IS NOT NULL ORDER BY app, conversation, seq;
+            """, database=database).splitlines():
+                app, conversation, seq, value = line.split("|")
+                published[(app, conversation, int(seq))] = value
+            self.assertEqual(published, {
+                (row["app"], row["conversation"], row["seq"]): row["published_at"]
+                for row in before["outbox"] if row["published_at"] is not None
+            })
             upgraded = sql("""
                 SELECT version, checksum, applied_at FROM schema_versions ORDER BY version;
                 SELECT id, created_at, provision_creator, client_key, provision_hash FROM conversations ORDER BY app,id;
+                SELECT id, attempt_count, next_attempt_at, leased_until, lease_token FROM outbox ORDER BY app,conversation,seq;
             """, database=database)
             if first_upgrade is None:
                 first_upgrade = upgraded
             else:
                 self.assertEqual(upgraded, first_upgrade)
 
-    def assert_schema_v3(self, database):
+    def assert_schema_v4(self, database):
         expected = [
             f"{version}|{hashlib.sha256((MIGRATION_DIR / name).read_bytes()).hexdigest()}|t"
             for version, name in enumerate(MIGRATION_FILES, start=1)
@@ -527,22 +791,67 @@ class Foundation(MessagingTests):
             database=database,
         ).splitlines()
         self.assertEqual(rows, expected)
-        index = sql("""
-            SELECT indexdef FROM pg_indexes WHERE schemaname='public'
-              AND tablename='members' AND indexname='members_group_manager_lookup';
-        """, database=database)
-        self.assertTrue(
-            index.endswith("USING btree (app, conversation, principal) WHERE (role = 'manager'::text)"),
-            index,
-        )
+        self.assertEqual(sql("""
+            SELECT column_name, data_type, is_nullable, coalesce(column_default, '')
+            FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='outbox'
+              AND column_name IN ('attempt_count','next_attempt_at','leased_until','lease_token')
+            ORDER BY column_name;
+        """, database=database).splitlines(), [
+            "attempt_count|bigint|NO|0",
+            "lease_token|uuid|YES|",
+            "leased_until|timestamp with time zone|YES|",
+            "next_attempt_at|timestamp with time zone|YES|now()",
+        ])
+        checks = dict(line.split("|", 1) for line in sql("""
+            SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint
+            WHERE conrelid='public.outbox'::regclass AND contype='c' AND conname LIKE 'outbox_%'
+            ORDER BY conname;
+        """, database=database).splitlines())
+        self.assertEqual(set(checks), {
+            "outbox_attempt_count_nonnegative", "outbox_finite_timestamps", "outbox_lease_pair",
+            "outbox_leased_state", "outbox_published_next_attempt", "outbox_valid_identifiers",
+        })
+        for name, fragments in (
+            ("outbox_valid_identifiers", ("event_type", "seq > 0")),
+            ("outbox_finite_timestamps", ("isfinite(created_at)", "isfinite(next_attempt_at)")),
+            ("outbox_attempt_count_nonnegative", ("attempt_count >= 0",)),
+            ("outbox_published_next_attempt", ("(published_at IS NULL) = (next_attempt_at IS NOT NULL)",)),
+            ("outbox_lease_pair", ("(lease_token IS NULL) = (leased_until IS NULL)",)),
+            ("outbox_leased_state", ("lease_token IS NULL", "next_attempt_at = leased_until")),
+        ):
+            for fragment in fragments:
+                self.assertIn(fragment, checks[name], name)
+        for name, definition in (
+            ("outbox_unpublished_claim",
+             "CREATE INDEX outbox_unpublished_claim ON public.outbox USING btree "
+             "(app, next_attempt_at, created_at, id) WHERE (published_at IS NULL)"),
+            ("outbox_unpublished_age",
+             "CREATE INDEX outbox_unpublished_age ON public.outbox USING btree "
+             "(app, created_at) WHERE (published_at IS NULL)"),
+            ("outbox_active_leases",
+             "CREATE INDEX outbox_active_leases ON public.outbox USING btree "
+             "(app, leased_until) WHERE ((published_at IS NULL) AND (lease_token IS NOT NULL))"),
+            ("members_group_manager_lookup",
+             "CREATE INDEX members_group_manager_lookup ON public.members USING btree "
+             "(app, conversation, principal) WHERE (role = 'manager'::text)"),
+        ):
+            with self.subTest(index=name):
+                self.assertEqual(sql(
+                    f"SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND indexname='{name}';",
+                    database=database,
+                ), definition)
 
     @staticmethod
     def legacy_rows(database):
-        projection = "to_jsonb(t) - ARRAY['created_at','provision_creator','client_key','provision_hash']"
+        projections = {
+            "conversations": "to_jsonb(t) - ARRAY['created_at','provision_creator','client_key','provision_hash']",
+            "outbox": "to_jsonb(t) - ARRAY['attempt_count','next_attempt_at','leased_until','lease_token']",
+        }
         return {
             table: [
                 json.loads(row) for row in sql(
-                    f"SELECT {projection if table == 'conversations' else 'to_jsonb(t)'} "
+                    f"SELECT {projections.get(table, 'to_jsonb(t)')} "
                     f"FROM {table} AS t ORDER BY {order};", database=database,
                 ).splitlines()
             ]
@@ -555,23 +864,26 @@ class Foundation(MessagingTests):
     def test_startup_compatibility_gate(self):
         try:
             sql("INSERT INTO schema_versions(version) VALUES (999)")
-            res = subprocess.run(
-                COMPOSE + ["run", "--rm", "--no-deps", "-T", "api"],
-                capture_output=True, text=True, timeout=30,
-            )
+            for service in ("api", "worker"):
+                with self.subTest(service=service):
+                    res = subprocess.run(
+                        COMPOSE + ["run", "--rm", "--no-deps", "-T", service],
+                        capture_output=True, text=True, timeout=30,
+                    )
+                    self.assertNotEqual(res.returncode, 0)
+                    entries = parse_json_logs(res.stderr)
+                    self.assertTrue(
+                        any(
+                            entry.get("reason") == "database compatibility check failed"
+                            and entry.get("category") == "unsupported_schema"
+                            and entry.get("migration_version") == 999
+                            for entry in entries
+                        ),
+                        f"expected unsupported_schema migration_version=999 log from {service} "
+                        f"in stderr, got: {res.stderr}",
+                    )
         finally:
             sql("DELETE FROM schema_versions WHERE version = 999")
-        self.assertNotEqual(res.returncode, 0)
-        entries = parse_json_logs(res.stderr)
-        self.assertTrue(
-            any(
-                entry.get("reason") == "database compatibility check failed"
-                and entry.get("category") == "unsupported_schema"
-                and entry.get("migration_version") == 999
-                for entry in entries
-            ),
-            f"expected unsupported_schema migration_version=999 log in stderr, got: {res.stderr}",
-        )
 
         bad_dsn = "postgres://messaging:invalid@127.0.0.1:1/messaging?sslmode=disable&connect_timeout=1"
         res = subprocess.run(
@@ -622,6 +934,58 @@ class Foundation(MessagingTests):
 
 
 class PostgresMessagingTests(MessagingTests):
+    def wait_until(self, description, predicate, timeout=20):
+        deadline = monotonic() + timeout
+        value = None
+        while True:
+            value = predicate()
+            if value:
+                return value
+            if monotonic() >= deadline:
+                self.fail(f"{description} did not occur within {timeout}s (last value: {value!r})")
+            sleep(.05)
+
+    def outbox_row(self, app, room, seq=1):
+        room = room if isinstance(room, uuid.UUID) else uuid.UUID(room)
+        row = sql(f"""
+            SELECT id, published_at IS NOT NULL, coalesce(published_at::text, ''),
+                   attempt_count, lease_token IS NOT NULL, leased_until IS NOT NULL,
+                   next_attempt_at IS NOT NULL
+            FROM outbox WHERE app='{app}' AND conversation='{room}' AND seq={seq};
+        """).split("|")
+        self.assertEqual(len(row), 7, row)
+        return {
+            "id": row[0], "published": row[1] == "t", "published_at": row[2],
+            "attempts": int(row[3]), "leased": row[4] == "t", "has_leased_until": row[5] == "t",
+            "has_next_attempt": row[6] == "t",
+        }
+
+    def wait_outbox(self, app, room, predicate, timeout=20, description="outbox condition", seq=1):
+        def probe():
+            row = self.outbox_row(app, room, seq)
+            return row if predicate(row) else None
+        return self.wait_until(description, probe, timeout)
+
+    def wait_metrics(self, base, predicate, timeout=20, description="worker metrics condition"):
+        def probe():
+            status, _, metrics = parse_metrics(base)
+            return metrics if status == 200 and predicate(metrics) else None
+        return self.wait_until(description, probe, timeout)
+
+    def wait_redis_healthy(self, timeout=60):
+        def probe():
+            container = subprocess.check_output(
+                COMPOSE + ["ps", "--status", "running", "--quiet", "redis"], text=True, timeout=10,
+            ).strip()
+            if not container:
+                return None
+            state = subprocess.check_output(
+                ["docker", "inspect", "--format", "{{.State.Health.Status}}", container],
+                text=True, timeout=10,
+            ).strip()
+            return state == "healthy"
+        self.wait_until("redis health", probe, timeout)
+
     def roles(self, room, app="demo"):
         rows = sql(f"""
             SELECT principal,role FROM members WHERE app='{app}' AND conversation='{uuid.UUID(room)}'
@@ -635,13 +999,13 @@ class PostgresMessagingTests(MessagingTests):
         return self.http_response(actor, method, actor.path(room) + "/" + endpoint, body)
 
     @contextmanager
-    def transaction_gate(self, lock_sql):
+    def transaction_gate(self, lock_sql, statement_timeout="4s", idle_timeout="12s"):
         with subprocess.Popen(PSQL, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as controller:
             try:
                 controller.stdin.write(f"""
                     BEGIN;
-                    SET LOCAL statement_timeout = '4s';
-                    SET LOCAL idle_in_transaction_session_timeout = '12s';
+                    SET LOCAL statement_timeout = '{statement_timeout}';
+                    SET LOCAL idle_in_transaction_session_timeout = '{idle_timeout}';
                     DO $$ BEGIN {lock_sql}; END $$;
                     SELECT 'LOCKED:' || pg_backend_pid();
                 """)
@@ -659,8 +1023,10 @@ class PostgresMessagingTests(MessagingTests):
                     raise
                 self.assertEqual(controller.returncode, 0)
 
-    def advisory_gate(self):
-        return self.transaction_gate(f"PERFORM pg_advisory_xact_lock({ADVISORY_GATE})")
+    def advisory_gate(self, idle_timeout="12s"):
+        return self.transaction_gate(
+            f"PERFORM pg_advisory_xact_lock({ADVISORY_GATE})", idle_timeout=idle_timeout,
+        )
 
     def waiting_backend(self, blocker, request, wait_predicate, description):
         deadline = monotonic() + 4
@@ -752,20 +1118,25 @@ class GroupLifecycle(PostgresMessagingTests):
         room = uuid.UUID(room)
         self.assertEqual(len(messages), len(keys))
         expected = [dict(message, client_key=key) for message, key in zip(messages, keys)]
-        count, stored, outbox = sql(f"""
+        count, stored, outbox, finite = sql(f"""
             SELECT last_seq FROM conversations WHERE app='demo' AND id='{room}';
             SELECT COALESCE(json_agg(row_to_json(m) ORDER BY seq), '[]') FROM (
                 SELECT id,seq,sender,client_key,body AS text FROM messages
                 WHERE app='demo' AND conversation='{room}'
             ) m;
-            SELECT COALESCE(json_agg(json_build_array(seq,event_type,published_at) ORDER BY seq), '[]')
+            SELECT COALESCE(json_agg(json_build_array(seq,event_type) ORDER BY seq), '[]')
+            FROM outbox WHERE app='demo' AND conversation='{room}';
+            SELECT COALESCE(bool_and(published_at IS NULL OR isfinite(published_at)), true)
             FROM outbox WHERE app='demo' AND conversation='{room}';
         """).splitlines()
         self.assertEqual(int(count), len(messages))
         self.assertEqual(json.loads(stored), expected)
+        # The live worker publishes demo hints concurrently. Exact published_at
+        # transitions are asserted by OutboxWorker against isolated per-test apps.
         self.assertEqual(
-            json.loads(outbox), [[seq, "message.created.v1", None] for seq in range(1, len(messages) + 1)],
+            json.loads(outbox), [[seq, "message.created.v1"] for seq in range(1, len(messages) + 1)],
         )
+        self.assertEqual(finite, "t")
 
     def revoke(self, room, operation):
         if operation == "leave":
@@ -1797,6 +2168,637 @@ class Invitations(PostgresMessagingTests):
         """).splitlines()
         self.assertEqual(probe, ["-1|accepted", "0|rejected_23514", "1|rejected_23514"])
         self.assert_invite_state(invite_id, "pending")
+
+
+class OutboxWorker(PostgresMessagingTests):
+    @staticmethod
+    def new_app():
+        return f"outbox-{uuid.uuid4().hex[:8]}"
+
+    def room_and_clients(self, base, app):
+        provisioner = self.app_client(base, app, "service", "adapter", "provision")
+        sender = self.app_client(base, app, "human", "a", "send history")
+        room = provisioner.provision("group", [
+            dict(kind="human", sub="a"), dict(kind="agent", sub="b"),
+        ])
+        return provisioner, sender, room
+
+    @staticmethod
+    def channel(app, room):
+        return f"messaging:v1:app:{app}:conv:{room.lower()}"
+
+    @staticmethod
+    def seed_pending_event(app, room, created_at="statement_timestamp()", next_attempt_at="statement_timestamp()"):
+        sql(f"""
+            INSERT INTO conversations(app,id,kind,visibility,admission)
+                VALUES ('{app}','{room}','group','private','managed');
+            INSERT INTO messages(app,conversation,seq,sender,client_key,body)
+                VALUES ('{app}','{room}',1,'human:a','seed-key','seeded body');
+            INSERT INTO outbox(app,conversation,seq,event_type,created_at,next_attempt_at)
+                VALUES ('{app}','{room}',1,'message.created.v1',{created_at},{next_attempt_at});
+        """)
+
+    @staticmethod
+    def remove_seeded(app, room):
+        sql(f"""
+            DELETE FROM outbox WHERE app='{app}' AND conversation='{room}';
+            DELETE FROM messages WHERE app='{app}' AND conversation='{room}';
+            DELETE FROM conversations WHERE app='{app}' AND id='{room}';
+        """)
+
+    @staticmethod
+    def blocked_outbox_backend(gate_pid):
+        pids = sql(f"""
+            SELECT pid FROM pg_stat_activity
+            WHERE datname=current_database() AND usename='messaging' AND state='active'
+              AND wait_event_type='Lock' AND wait_event='advisory'
+              AND {gate_pid}=ANY(pg_blocking_pids(pid))
+              AND query LIKE 'UPDATE outbox%';
+        """).splitlines()
+        return int(pids[0]) if len(pids) == 1 else None
+
+    def test_outbox_hint_payload_zero_subscribers_and_metrics(self):
+        app = self.new_app()
+        with self.disposable_api(app=app) as base, self.disposable_worker(app=app) as (name, worker_base):
+            _, sender, room = self.room_and_clients(base, app)
+            first = sender.send(room, "first-key", "first-secret-body")
+            row = self.wait_outbox(
+                app, room, lambda value: value["published"], timeout=30, description="first outbox publication",
+            )
+            self.assertEqual(
+                (row["attempts"], row["leased"], row["has_leased_until"], row["has_next_attempt"]),
+                (1, False, False, False),
+            )
+            self.wait_metrics(worker_base, lambda metrics: (
+                metrics.get("messaging_outbox_zero_subscriber_publishes_total", 0) >= 1
+                and metrics.get("messaging_outbox_published_total", 0) >= 1
+                and metrics.get("messaging_outbox_backlog") == 0
+                and metrics.get("messaging_outbox_active_leases") == 0
+            ), timeout=10, description="zero-subscriber publish counters")
+
+            channel = self.channel(app, room)
+            client_key = f"key-{uuid.uuid4().hex}"
+            secret = "secret-body-never-in-hint"
+            with self.redis_subscriber(channel) as next_hint:
+                second = sender.send(room, client_key, secret)
+                received, hint = next_hint(timeout=15)
+                payload = next_hint.last_raw
+                row = self.wait_outbox(
+                    app, room, lambda value: value["published"], timeout=30, seq=2,
+                    description="second outbox publication",
+                )
+            self.assertEqual(received, channel)
+            self.assertEqual(set(hint), {
+                "schema_version", "event_id", "event_type", "app", "conversation_id", "seq", "created_at",
+            })
+            self.assertEqual(hint["schema_version"], 1)
+            self.assertEqual(hint["event_id"], row["id"].lower())
+            self.assertRegex(hint["event_id"], r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+            self.assertEqual(hint["event_type"], "message.created.v1")
+            self.assertEqual(hint["app"], app)
+            self.assertEqual(hint["conversation_id"], room.lower())
+            self.assertEqual(hint["seq"], 2)
+            self.assertRegex(hint["created_at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$")
+            for forbidden in (secret, second["id"], "human:a", client_key, "sender", "client_key",
+                              "lease_token", "attempt_count", first["text"]):
+                self.assertNotIn(forbidden, payload)
+
+            for path in ("/healthz", "/readyz"):
+                status, headers = self.http_status_headers(worker_base, path)
+                self.assertEqual(status, 200, path)
+                self.assertEqual(headers.get("Cache-Control"), "no-store", path)
+            status, headers, metrics = parse_metrics(worker_base)
+            self.assertEqual(status, 200)
+            self.assertEqual(headers.get("Cache-Control"), "no-store")
+            for metric in OUTBOX_METRICS:
+                self.assertIn(metric, metrics)
+            with urlopen(worker_base + "/metrics", timeout=5) as response:
+                body = response.read().decode("utf-8")
+            logs = subprocess.check_output(
+                ["docker", "logs", name], stderr=subprocess.STDOUT, text=True, timeout=10,
+            )
+            for forbidden in (app, room, room.lower(), row["id"], row["id"].lower(), second["id"],
+                              secret, first["text"], client_key, messaging_password(),
+                              redis_password(), redis_test_password()):
+                self.assertNotIn(forbidden, body)
+                self.assertNotIn(forbidden, logs)
+
+    def test_broker_offline_during_commit_and_recovery(self):
+        app = self.new_app()
+        overrides = {
+            "OUTBOX_POLL_INTERVAL": "50ms", "OUTBOX_RETRY_BASE": "100ms", "OUTBOX_RETRY_MAX": "400ms",
+            "OUTBOX_BROKER_COOLDOWN_BASE": "100ms", "OUTBOX_BROKER_COOLDOWN_MAX": "300ms",
+        }
+        with self.disposable_api(app=app) as base, self.disposable_worker(app=app, extra_env=overrides) as (
+            name, worker_base,
+        ):
+            _, sender, room = self.room_and_clients(base, app)
+            with ExitStack() as cold_stack:
+                try:
+                    subprocess.run(COMPOSE + ["stop", "redis"], check=True, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(self.http_status_headers(base, "/readyz")[0], 200)
+                    sent = sender.send(room, "offline-key", "committed while broker offline")
+                    self.assertEqual(sender.send(room, "offline-key", "committed while broker offline"), sent)
+                    self.assertEqual(sender.history(room), [sent])
+
+                    # Verify a cold worker can start cleanly while Redis is already offline.
+                    cold_app = self.new_app()
+                    _, cold_base = cold_stack.enter_context(
+                        self.disposable_worker(app=cold_app, wait_ready=False),
+                    )
+                    self.assertEqual(self.http_status_headers(cold_base, "/healthz")[0], 200)
+                    self.assertEqual(self.http_json(cold_base, "/readyz"), (503, {"error": "unready"}))
+
+                    self.wait_until(
+                        "worker liveness while redis is offline",
+                        lambda: self.http_status_headers(worker_base, "/healthz")[0] == 200, timeout=20,
+                    )
+
+                    def unready():
+                        status, body = self.http_json(worker_base, "/readyz")
+                        return (status, body) if status == 503 and body.get("error") == "unready" else None
+
+                    self.assertEqual(self.wait_until("worker reports unready", unready, 20), (503, {"error": "unready"}))
+                    row = self.wait_outbox(app, room, lambda value: not value["published"] and value["attempts"] >= 1,
+                                           timeout=30, description="failed publish with retry scheduled")
+                    self.assertTrue(row["has_next_attempt"])
+                    self.wait_metrics(worker_base, lambda metrics: (
+                        metrics.get("messaging_outbox_backlog", 0) >= 1
+                        and metrics.get("messaging_outbox_oldest_unpublished_age_seconds", 0) > 0
+                        and metrics.get("messaging_outbox_publish_errors_total", 0) >= 1
+                        and metrics.get("messaging_outbox_retries_scheduled_total", 0) >= 1
+                    ), timeout=30, description="offline broker metrics")
+                    self.assertEqual(sql(f"""
+                        SELECT count(*) FROM outbox WHERE app='{app}' AND conversation='{uuid.UUID(room)}'
+                          AND published_at IS NULL;
+                    """), "1")
+                finally:
+                    subprocess.run(COMPOSE + ["start", "redis"], check=True, capture_output=True, text=True, timeout=30)
+                    self.wait_redis_healthy()
+
+                wait_http(cold_base, "/readyz", 200, timeout=30)
+
+                def recovered():
+                    status, _ = self.http_status_headers(worker_base, "/readyz")
+                    row = self.outbox_row(app, room)
+                    return row if status == 200 and row["published"] else None
+
+                row = self.wait_until("worker recovery and publication", recovered, timeout=40)
+                self.assertEqual((row["leased"], row["has_leased_until"], row["has_next_attempt"]), (False, False, False))
+                self.assertGreaterEqual(row["attempts"], 2)
+                self.wait_metrics(worker_base, lambda metrics: (
+                    metrics.get("messaging_outbox_backlog") == 0
+                    and metrics.get("messaging_outbox_oldest_unpublished_age_seconds") == 0
+                    and metrics.get("messaging_outbox_published_total", 0) >= 1
+                ), timeout=30, description="recovered broker metrics")
+
+    def test_crash_after_publish_before_mark_duplicate_event_id_and_lease_expiry(self):
+        app = self.new_app()
+        with self.disposable_api(app=app) as base:
+            _, sender, room = self.room_and_clients(base, app)
+            channel = self.channel(app, room)
+            condition = (
+                f"OLD.published_at IS NULL AND NEW.published_at IS NOT NULL "
+                f"AND NEW.app='{app}' AND NEW.conversation='{uuid.UUID(room)}'"
+            )
+            with self.redis_subscriber(channel) as next_hint:
+                with self.write_gate("outbox", "UPDATE OF published_at", condition):
+                    with self.advisory_gate(idle_timeout="30s") as gate_pid:
+                        with self.disposable_worker(app=app, extra_env={
+                            "OUTBOX_LEASE_DURATION": "2s", "OUTBOX_PUBLISH_TIMEOUT": "1s",
+                            "OUTBOX_MARK_TIMEOUT": "5s", "OUTBOX_DRAIN_TIMEOUT": "7s",
+                            "OUTBOX_POLL_INTERVAL": "50ms",
+                        }) as (worker_name, _):
+                            sent = sender.send(room, "crash-key", "delivered exactly once in history")
+                            row = self.outbox_row(app, room)
+                            received, hint = next_hint(timeout=20)
+                            self.assertEqual(received, channel)
+                            self.assertEqual(
+                                (hint["event_id"], hint["seq"], hint["conversation_id"]),
+                                (row["id"].lower(), 1, room.lower()),
+                            )
+                            worker_pid = self.wait_until(
+                                "worker mark blocked on the advisory gate",
+                                lambda: self.blocked_outbox_backend(gate_pid), timeout=10,
+                            )
+                            subprocess.run(
+                                ["docker", "kill", "-s", "SIGKILL", worker_name],
+                                check=True, capture_output=True, timeout=15,
+                            )
+                            if sql(f"SELECT count(*) FROM pg_stat_activity WHERE pid={worker_pid}") != "0":
+                                sql(f"SELECT pg_terminate_backend({worker_pid})")
+                            self.wait_until(
+                                "killed worker backend exit",
+                                lambda: sql(f"SELECT count(*) FROM pg_stat_activity WHERE pid={worker_pid}") == "0",
+                                timeout=10,
+                            )
+                    rolled_back = self.outbox_row(app, room)
+                    self.assertEqual(
+                        (rolled_back["published"], rolled_back["attempts"],
+                         rolled_back["leased"], rolled_back["has_leased_until"]),
+                        (False, 1, True, True),
+                    )
+                    # Claim committed separately before Redis I/O (attempts=1, leased=True survived
+                    # mark rollback), and the rolled-back mark left no lingering row lock.
+                    self.assertEqual(sql(f"""
+                        SELECT id FROM outbox WHERE id='{row["id"]}' AND app='{app}' FOR UPDATE NOWAIT;
+                    """), row["id"])
+                with self.disposable_worker(app=app, extra_env={
+                    "OUTBOX_LEASE_DURATION": "2s", "OUTBOX_PUBLISH_TIMEOUT": "1s",
+                    "OUTBOX_MARK_TIMEOUT": "2s", "OUTBOX_DRAIN_TIMEOUT": "5s",
+                    "OUTBOX_POLL_INTERVAL": "50ms",
+                }) as (_, worker_base):
+                    received, hint = next_hint(timeout=20)
+                    self.assertEqual(received, channel)
+                    self.assertEqual(
+                        (hint["event_id"], hint["seq"], hint["conversation_id"]),
+                        (row["id"].lower(), 1, room.lower()),
+                    )
+                    final = self.wait_outbox(
+                        app, room, lambda value: value["published"], timeout=10,
+                        description="recovered publication",
+                    )
+                    self.assertEqual(
+                        (final["attempts"], final["leased"], final["has_leased_until"],
+                         final["has_next_attempt"]),
+                        (2, False, False, False),
+                    )
+                    self.wait_metrics(worker_base, lambda metrics: (
+                        metrics.get("messaging_outbox_lease_recoveries_total", 0) >= 1
+                        and metrics.get("messaging_outbox_published_total", 0) >= 1
+                    ), timeout=10, description="lease recovery metrics")
+            self.assertEqual(sender.history(room), [sent])
+
+    def test_concurrent_workers_exclusivity_fencing_and_no_lock_across_io(self):
+        app = self.new_app()
+        with self.disposable_api(app=app) as base:
+            provisioner, sender, room = self.room_and_clients(base, app)
+            sent = sender.send(room, "part-a", "unclaimed message")
+            row = self.outbox_row(app, room)
+            self.assertEqual((row["attempts"], row["published"], row["has_next_attempt"]), (0, False, True))
+            token = str(uuid.uuid4())
+            # Park the pending row so the idle metrics worker cannot claim it
+            # before the committed lease is simulated.
+            sql(f"""
+                UPDATE outbox SET next_attempt_at=statement_timestamp() + interval '1 hour'
+                WHERE id='{row["id"]}' AND app='{app}';
+            """)
+            with self.disposable_worker(app=app, extra_env={"OUTBOX_POLL_INTERVAL": "30s"}) as (
+                _, metrics_base,
+            ):
+                sleep(.5)
+                sql(f"""
+                    UPDATE outbox SET lease_token='{token}'::uuid,
+                        leased_until=statement_timestamp() + interval '10 seconds',
+                        next_attempt_at=statement_timestamp() + interval '10 seconds',
+                        attempt_count=1
+                    WHERE id='{row["id"]}' AND app='{app}';
+                """)
+                self.wait_metrics(metrics_base, lambda metrics: (
+                    metrics.get("messaging_outbox_active_leases") == 1
+                    and metrics.get("messaging_outbox_backlog") == 1
+                ), timeout=10, description="active lease observable via /metrics")
+                # Isolate lease_token fencing while published_at IS NULL and a replacement lease is active.
+                replacement_token = str(uuid.uuid4())
+                sql(f"""
+                    UPDATE outbox SET lease_token='{replacement_token}'::uuid,
+                        leased_until=statement_timestamp() + interval '10 seconds',
+                        next_attempt_at=statement_timestamp() + interval '10 seconds',
+                        attempt_count=2
+                    WHERE id='{row["id"]}' AND app='{app}';
+                """)
+                self.assertEqual(sql(f"""
+                    WITH updated AS (
+                        UPDATE outbox SET published_at=statement_timestamp(), leased_until=NULL,
+                            lease_token=NULL, next_attempt_at=NULL
+                        WHERE id='{row["id"]}' AND app='{app}' AND published_at IS NULL
+                          AND lease_token='{token}' RETURNING 1
+                    ) SELECT count(*) FROM updated;
+                """), "0")
+                self.assertEqual(sql(f"""
+                    WITH updated AS (
+                        UPDATE outbox SET leased_until=NULL, lease_token=NULL,
+                            next_attempt_at=statement_timestamp()
+                        WHERE id='{row["id"]}' AND app='{app}' AND published_at IS NULL
+                          AND lease_token='{token}' RETURNING 1
+                    ) SELECT count(*) FROM updated;
+                """), "0")
+                # Restore token_A with a short lease so Worker B reclaims it after expiry.
+                sql(f"""
+                    UPDATE outbox SET lease_token='{token}'::uuid,
+                        leased_until=statement_timestamp() + interval '200 milliseconds',
+                        next_attempt_at=statement_timestamp() + interval '200 milliseconds',
+                        attempt_count=1
+                    WHERE id='{row["id"]}' AND app='{app}';
+                """)
+            self.wait_until(
+                "simulated lease expiry",
+                lambda: sql(f"""
+                    SELECT leased_until <= statement_timestamp() FROM outbox WHERE id='{row["id"]}';
+                """) == "t", timeout=10,
+            )
+            with self.disposable_worker(app=app, extra_env={"OUTBOX_POLL_INTERVAL": "50ms"}) as (
+                _, worker_base,
+            ):
+                final = self.wait_outbox(
+                    app, room, lambda value: value["published"], timeout=30,
+                    description="worker B reclaims the simulated lease",
+                )
+                self.assertEqual(
+                    (final["attempts"], final["leased"], final["has_leased_until"], final["has_next_attempt"]),
+                    (2, False, False, False),
+                )
+                published_at = final["published_at"]
+                self.wait_metrics(worker_base, lambda metrics: (
+                    metrics.get("messaging_outbox_published_total", 0) >= 1
+                ), timeout=10)
+                self.assertEqual(sql(f"""
+                    WITH updated AS (
+                        UPDATE outbox SET published_at=statement_timestamp(), leased_until=NULL,
+                            lease_token=NULL, next_attempt_at=NULL
+                        WHERE id='{row["id"]}' AND app='{app}' AND published_at IS NULL
+                          AND lease_token='{token}' RETURNING 1
+                    ) SELECT count(*) FROM updated;
+                """), "0")
+                self.assertEqual(sql(f"""
+                    WITH updated AS (
+                        UPDATE outbox SET leased_until=NULL, lease_token=NULL,
+                            next_attempt_at=statement_timestamp()
+                        WHERE id='{row["id"]}' AND app='{app}' AND published_at IS NULL
+                          AND lease_token='{token}' RETURNING 1
+                    ) SELECT count(*) FROM updated;
+                """), "0")
+                self.assertEqual(self.outbox_row(app, room)["published_at"], published_at)
+
+            rooms = [provisioner.provision("group", [
+                dict(kind="human", sub="a"), dict(kind="agent", sub="b"),
+            ]) for _ in range(2)]
+            channels = [self.channel(app, value) for value in rooms]
+            for index in range(20):
+                room = rooms[index % 2]
+                sent = sender.send(room, f"concurrent-{index}", f"concurrent body {index}")
+                self.assertEqual(sent["seq"], index // 2 + 1)
+            # Park all 20 events until both workers are ready, then release together for real contention.
+            sql(f"""
+                UPDATE outbox SET next_attempt_at=statement_timestamp() + interval '1 hour'
+                WHERE app='{app}' AND conversation IN ('{uuid.UUID(rooms[0])}','{uuid.UUID(rooms[1])}');
+            """)
+            with self.redis_subscriber(*channels) as next_hint:
+                with ExitStack() as stack:
+                    workers = [
+                        stack.enter_context(self.disposable_worker(
+                            app=app, extra_env={"OUTBOX_POLL_INTERVAL": "20ms"},
+                        ))
+                        for _ in range(2)
+                    ]
+                    sql(f"""
+                        UPDATE outbox SET next_attempt_at=statement_timestamp()
+                        WHERE app='{app}' AND conversation IN ('{uuid.UUID(rooms[0])}','{uuid.UUID(rooms[1])}');
+                    """)
+                    received = [next_hint(timeout=30) for _ in range(20)]
+                    sequences = {channel: [] for channel in channels}
+                    event_ids = set()
+                    for received_channel, hint in received:
+                        self.assertIn(received_channel, channels)
+                        self.assertEqual(set(hint), {
+                            "schema_version", "event_id", "event_type", "app", "conversation_id",
+                            "seq", "created_at",
+                        })
+                        self.assertEqual(hint["schema_version"], 1)
+                        self.assertEqual(hint["event_type"], "message.created.v1")
+                        self.assertEqual(hint["app"], app)
+                        self.assertRegex(hint["event_id"],
+                                         r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+                        self.assertRegex(hint["created_at"],
+                                         r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$")
+                        self.assertEqual(self.channel(app, hint["conversation_id"]), received_channel)
+                        sequences[received_channel].append(hint["seq"])
+                        event_ids.add(hint["event_id"])
+                    self.assertEqual(len(event_ids), 20)
+                    for channel in channels:
+                        self.assertEqual(sorted(sequences[channel]), list(range(1, 11)))
+
+                    def drained():
+                        metrics = [parse_metrics(worker_base)[2] for _, worker_base in workers]
+                        done = sql(f"""
+                            SELECT count(*) FROM outbox
+                            WHERE app='{app}' AND conversation IN ('{uuid.UUID(rooms[0])}','{uuid.UUID(rooms[1])}')
+                              AND published_at IS NOT NULL AND lease_token IS NULL;
+                        """)
+                        if done == "20" and all(value.get("messaging_outbox_backlog") == 0 for value in metrics):
+                            return metrics
+                        return None
+
+                    metrics = self.wait_until("concurrent workers drain both rooms", drained, timeout=40)
+                    self.assertEqual(sum(value.get("messaging_outbox_published_total", 0) for value in metrics), 20)
+
+    def test_redis_acl_tenant_isolation_log_hygiene_and_graceful_shutdown(self):
+        other_channel = f"messaging:v1:app:other:conv:{uuid.uuid4()}"
+        for arguments in (("PING",), ("PUBLISH", other_channel, "{}")):
+            result = self.redis_cli(*arguments)
+            self.assertIn("NOAUTH", result.stdout + result.stderr)
+
+        result = self.redis_cli("PING", auth=uuid.uuid4().hex, user="worker")
+        self.assertIn("WRONGPASS", result.stdout + result.stderr)
+        demo_channel = f"messaging:v1:app:demo:conv:{uuid.uuid4()}"
+        result = self.redis_cli("PING", auth=redis_password(), user="worker")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PONG", result.stdout)
+        result = self.redis_cli("PUBLISH", demo_channel, "{}", auth=redis_password(), user="worker")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.redis_cli(
+            "PUBLISH", f"messaging:v1:app:other:conv:{uuid.uuid4()}", "{}",
+            auth=redis_password(), user="worker",
+        )
+        self.assertIn("NOPERM", result.stdout + result.stderr)
+        result = self.redis_cli(
+            "SUBSCRIBE", demo_channel, auth=redis_password(), user="worker", timeout=5,
+        )
+        self.assertIn("NOPERM", result.stdout + result.stderr)
+
+        app = self.new_app()
+        bad_password = uuid.uuid4().hex
+        bad_url = f"redis://testsub:{bad_password}@redis:6379/0"
+        with self.disposable_api(app=app) as base, self.disposable_worker(
+            app=app, redis_url=bad_url, wait_ready=False,
+        ) as (worker_name, worker_base):
+            self.assertEqual(self.http_status_headers(worker_base, "/healthz")[0], 200)
+            self.assertEqual(self.http_json(worker_base, "/readyz"), (503, {"error": "unready"}))
+            _, sender, room = self.room_and_clients(base, app)
+            sent = sender.send(room, "auth-failure", "must not be delivered")
+            self.wait_metrics(worker_base, lambda metrics: (
+                metrics.get("messaging_outbox_publish_errors_total", 0) >= 1
+                and metrics.get("messaging_outbox_retries_scheduled_total", 0) >= 1
+            ), timeout=20, description="redis auth publish failure")
+            row = self.outbox_row(app, room)
+            self.assertFalse(row["published"])
+            logs = subprocess.check_output(
+                ["docker", "logs", worker_name], stderr=subprocess.STDOUT, text=True, timeout=10,
+            )
+            self.assertTrue(
+                any(entry.get("category") == "redis_auth_error" for entry in parse_json_logs(logs)),
+                f"expected a sanitized redis_auth_error log entry, got: {logs}",
+            )
+            for forbidden in (bad_password, bad_url, app, self.channel(app, room), room, row["id"],
+                              "auth-failure", sent["text"], "redis://"):
+                self.assertNotIn(forbidden, logs)
+
+        app_a, app_b = self.new_app(), self.new_app()
+        room_a, room_b = uuid.uuid4(), uuid.uuid4()
+        try:
+            self.seed_pending_event(app_a, room_a)
+            self.seed_pending_event(app_b, room_b)
+            with self.disposable_worker(app=app_a) as (_, worker_base):
+                self.wait_outbox(app_a, room_a, lambda value: value["published"], timeout=30,
+                                 description="tenant A publication")
+                self.wait_metrics(worker_base, lambda metrics: (
+                    metrics.get("messaging_outbox_backlog") == 0
+                ), timeout=10, description="tenant A backlog drain")
+                sleep(.5)
+                row_b = self.outbox_row(app_b, room_b)
+                self.assertEqual((row_b["published"], row_b["attempts"], row_b["leased"]), (False, 0, False))
+                self.assertEqual(sql(f"""
+                    SELECT count(*) FROM outbox WHERE app='{app_b}'
+                      AND published_at IS NULL AND attempt_count = 0;
+                """), "1")
+        finally:
+            self.remove_seeded(app_a, room_a)
+            self.remove_seeded(app_b, room_b)
+
+        app = self.new_app()
+        with self.disposable_worker(app=app, auto_remove=False) as (worker_name, _):
+            stop = subprocess.run(
+                ["docker", "stop", "-t", "12", worker_name],
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(stop.returncode, 0, stop.stderr)
+            exit_code = subprocess.check_output(
+                ["docker", "inspect", "--format", "{{.State.ExitCode}}", worker_name],
+                text=True, timeout=10,
+            ).strip()
+            self.assertEqual(exit_code, "0")
+
+    def test_outbox_check_constraints_and_future_timestamp_stats(self):
+        app = self.new_app()
+        room = uuid.uuid4()
+        try:
+            self.seed_pending_event(app, room)
+            event_id = sql(f"SELECT id FROM outbox WHERE app='{app}' AND conversation='{room}' AND seq=1;")
+            probe = sql(f"""
+                BEGIN;
+                CREATE TEMP TABLE _constraint_probe(label text, outcome text) ON COMMIT DROP;
+                DO $$
+                DECLARE
+                    outcome text;
+                    state text;
+                    constraint_name text;
+                BEGIN
+                    BEGIN
+                        UPDATE outbox SET event_type='invalid.event' WHERE id='{event_id}';
+                        RAISE EXCEPTION 'accepted';
+                    EXCEPTION
+                        WHEN check_violation THEN
+                            GET STACKED DIAGNOSTICS state = RETURNED_SQLSTATE,
+                                constraint_name = CONSTRAINT_NAME;
+                            outcome := state || ':' || constraint_name;
+                        WHEN raise_exception THEN outcome := 'accepted';
+                    END;
+                    INSERT INTO _constraint_probe VALUES ('outbox_valid_identifiers', outcome);
+
+                    BEGIN
+                        UPDATE outbox SET next_attempt_at='infinity' WHERE id='{event_id}';
+                        RAISE EXCEPTION 'accepted';
+                    EXCEPTION
+                        WHEN check_violation THEN
+                            GET STACKED DIAGNOSTICS state = RETURNED_SQLSTATE,
+                                constraint_name = CONSTRAINT_NAME;
+                            outcome := state || ':' || constraint_name;
+                        WHEN raise_exception THEN outcome := 'accepted';
+                    END;
+                    INSERT INTO _constraint_probe VALUES ('outbox_finite_timestamps', outcome);
+
+                    BEGIN
+                        UPDATE outbox SET attempt_count=-1 WHERE id='{event_id}';
+                        RAISE EXCEPTION 'accepted';
+                    EXCEPTION
+                        WHEN check_violation THEN
+                            GET STACKED DIAGNOSTICS state = RETURNED_SQLSTATE,
+                                constraint_name = CONSTRAINT_NAME;
+                            outcome := state || ':' || constraint_name;
+                        WHEN raise_exception THEN outcome := 'accepted';
+                    END;
+                    INSERT INTO _constraint_probe VALUES ('outbox_attempt_count_nonnegative', outcome);
+
+                    BEGIN
+                        UPDATE outbox SET published_at=statement_timestamp() WHERE id='{event_id}';
+                        RAISE EXCEPTION 'accepted';
+                    EXCEPTION
+                        WHEN check_violation THEN
+                            GET STACKED DIAGNOSTICS state = RETURNED_SQLSTATE,
+                                constraint_name = CONSTRAINT_NAME;
+                            outcome := state || ':' || constraint_name;
+                        WHEN raise_exception THEN outcome := 'accepted';
+                    END;
+                    INSERT INTO _constraint_probe VALUES ('outbox_published_next_attempt', outcome);
+
+                    BEGIN
+                        UPDATE outbox SET lease_token=gen_random_uuid(), attempt_count=1
+                        WHERE id='{event_id}';
+                        RAISE EXCEPTION 'accepted';
+                    EXCEPTION
+                        WHEN check_violation THEN
+                            GET STACKED DIAGNOSTICS state = RETURNED_SQLSTATE,
+                                constraint_name = CONSTRAINT_NAME;
+                            outcome := state || ':' || constraint_name;
+                        WHEN raise_exception THEN outcome := 'accepted';
+                    END;
+                    INSERT INTO _constraint_probe VALUES ('outbox_lease_pair', outcome);
+
+                    BEGIN
+                        UPDATE outbox SET lease_token=gen_random_uuid(),
+                            leased_until=statement_timestamp() + interval '1 hour'
+                        WHERE id='{event_id}';
+                        RAISE EXCEPTION 'accepted';
+                    EXCEPTION
+                        WHEN check_violation THEN
+                            GET STACKED DIAGNOSTICS state = RETURNED_SQLSTATE,
+                                constraint_name = CONSTRAINT_NAME;
+                            outcome := state || ':' || constraint_name;
+                        WHEN raise_exception THEN outcome := 'accepted';
+                    END;
+                    INSERT INTO _constraint_probe VALUES ('outbox_leased_state', outcome);
+                END $$;
+                SELECT label, outcome FROM _constraint_probe ORDER BY label;
+                ROLLBACK;
+            """).splitlines()
+            expected = sorted((
+                "outbox_attempt_count_nonnegative", "outbox_finite_timestamps", "outbox_lease_pair",
+                "outbox_leased_state", "outbox_published_next_attempt", "outbox_valid_identifiers",
+            ))
+            self.assertEqual(probe, [f"{name}|23514:{name}" for name in expected])
+        finally:
+            self.remove_seeded(app, room)
+
+        future_app = self.new_app()
+        future_room = uuid.uuid4()
+        try:
+            self.seed_pending_event(
+                future_app, future_room,
+                created_at="statement_timestamp() + interval '10 minutes'",
+                next_attempt_at="statement_timestamp() + interval '10 minutes'",
+            )
+            with self.disposable_worker(app=future_app, extra_env={"OUTBOX_POLL_INTERVAL": "20ms"}) as (
+                _, worker_base,
+            ):
+                self.wait_metrics(worker_base, lambda metrics: (
+                    metrics.get("messaging_outbox_backlog") == 1
+                    and metrics.get("messaging_outbox_oldest_unpublished_age_seconds") == 0
+                ), timeout=20, description="clamped future timestamp stats")
+                sleep(.5)
+                row = self.outbox_row(future_app, future_room)
+                self.assertEqual((row["published"], row["attempts"]), (False, 0))
+        finally:
+            self.remove_seeded(future_app, future_room)
 
 
 def tearDownModule():

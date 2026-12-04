@@ -11,24 +11,44 @@ sys.path.insert(0, str(ROOT / "sdk/python"))
 from messaging import Client
 
 
-def host_port():
-    if "MESSAGING_PORT" in os.environ:
-        return os.environ["MESSAGING_PORT"]
+def _valid_port(port):
+    return (port.isascii() and port.isdigit()
+            and len(port) <= 5 and 0 < int(port) <= 65535)
+
+
+def _service_port(env_name, service, container_port, fallback):
+    raw = os.environ.get(env_name, "").strip()
+    if _valid_port(raw):
+        return raw
     try:
+        cmd = ["docker", "compose", "--env-file", ".local/dev.env"]
+        project = os.environ.get("COMPOSE_PROJECT_NAME", "").strip()
+        if project:
+            cmd.extend(["-p", project])
+        cmd.extend(["port", service, str(container_port)])
         mapping = subprocess.check_output(
-            ["docker", "compose", "--env-file", ".local/dev.env", "port", "api", "8090"],
-            cwd=ROOT, text=True, stderr=subprocess.DEVNULL, timeout=3,
+            cmd, cwd=ROOT, text=True, stderr=subprocess.DEVNULL, timeout=3,
         ).strip()
         host, _, port = mapping.rpartition(":")
-        if (host and port.isascii() and port.isdigit()
-                and len(port) <= 5 and 0 < int(port) <= 65535):
+        if host and _valid_port(port):
             return port
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
-    return "18094"
+    return fallback
+
+
+def host_port():
+    return _service_port("MESSAGING_PORT", "api", 8090, "18094")
 
 
 BASE = "http://127.0.0.1:" + host_port()
+
+
+def worker_host_port():
+    return _service_port("MESSAGING_WORKER_PORT", "worker", 8091, "18095")
+
+
+WORKER_BASE = "http://127.0.0.1:" + worker_host_port()
 
 
 def token(kind, subject, scope):
@@ -41,7 +61,7 @@ def client(kind, subject, scopes):
     return Client(BASE, lambda: credential)
 
 
-def ready(base=BASE):
+def ready(base=BASE, label="messaging API"):
     deadline = monotonic() + 25
     while monotonic() < deadline:
         try:
@@ -51,7 +71,35 @@ def ready(base=BASE):
         except OSError:
             pass
         sleep(.25)
-    raise RuntimeError("messaging API did not become ready")
+    raise RuntimeError(f"{label} did not become ready")
+
+
+def metric(body, name):
+    prefix = name + " "
+    for line in body.splitlines():
+        if line.startswith(prefix):
+            try:
+                return float(line[len(prefix):].split()[0])
+            except (IndexError, ValueError):
+                return None
+    return None
+
+
+def wait_for_outbox():
+    deadline = monotonic() + 10
+    while monotonic() < deadline:
+        try:
+            with urlopen(WORKER_BASE + "/metrics", timeout=2) as response:
+                body = response.read().decode("utf-8")
+        except OSError:
+            pass
+        else:
+            published = metric(body, "messaging_outbox_published_total")
+            backlog = metric(body, "messaging_outbox_backlog")
+            if published is not None and published >= 1 and backlog == 0:
+                return
+        sleep(.25)
+    raise RuntimeError("outbox worker did not publish the smoke event")
 
 
 if __name__ == "__main__":
@@ -64,3 +112,6 @@ if __name__ == "__main__":
     assert sent["sender"] == "agent:echo" and sent["seq"] == 1
     assert reader.history(room) == [sent]
     print("PASS agent send and human history")
+    ready(WORKER_BASE, label="outbox worker")
+    wait_for_outbox()
+    print("PASS outbox worker publish")
