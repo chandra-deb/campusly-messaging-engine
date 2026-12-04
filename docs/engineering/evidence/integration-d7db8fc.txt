@@ -1,0 +1,46 @@
+PASS agent send and human history
+.........
+----------------------------------------------------------------------
+Ran 9 tests in 0.360s
+
+OK
+test_app_partition_and_http_boundary (__main__.Foundation.test_app_partition_and_http_boundary) ... ok
+test_atomic_send_and_cursor (__main__.Foundation.test_atomic_send_and_cursor) ... ok
+test_concurrent_direct_provision (__main__.Foundation.test_concurrent_direct_provision) ... ok
+test_concurrent_migrators (__main__.Foundation.test_concurrent_migrators) ...  Container msg-f0-1b9922010c0b8d12-migrate-run-0e748e9c95c4 Creating 
+ Container msg-f0-1b9922010c0b8d12-migrate-run-69713f8d4bf0 Creating 
+ Container msg-f0-1b9922010c0b8d12-migrate-run-69713f8d4bf0 Created 
+ Container msg-f0-1b9922010c0b8d12-migrate-run-0e748e9c95c4 Created 
+ok
+test_direct_pairs (__main__.Foundation.test_direct_pairs) ... ok
+test_fresh_concurrent_migrators (__main__.Foundation.test_fresh_concurrent_migrators) ... ok
+test_identity_and_membership (__main__.Foundation.test_identity_and_membership) ... ok
+test_legacy_schema_backfill (__main__.Foundation.test_legacy_schema_backfill) ... ok
+test_open_admission (__main__.Foundation.test_open_admission) ... ok
+test_outbox_rollback_and_restart (__main__.Foundation.test_outbox_rollback_and_restart) ...  Container msg-f0-1b9922010c0b8d12-api-1 Restarting 
+ Container msg-f0-1b9922010c0b8d12-api-1 Started 
+ok
+test_payload_bounds (__main__.Foundation.test_payload_bounds) ... ok
+test_readiness_and_liveness_with_incompatible_schema (__main__.Foundation.test_readiness_and_liveness_with_incompatible_schema) ... ok
+test_send_blocked_by_concurrent_member_removal (__main__.Foundation.test_send_blocked_by_concurrent_member_removal) ... ok
+test_service_member_and_public_managed_admission (__main__.Foundation.test_service_member_and_public_managed_admission) ... ok
+test_startup_compatibility_gate (__main__.Foundation.test_startup_compatibility_gate) ... ok
+test_concurrent_last_manager (__main__.GroupLifecycle.test_concurrent_last_manager) ... ok
+test_cross_app_colliding_uuid (__main__.GroupLifecycle.test_cross_app_colliding_uuid) ... ok
+test_hidden_resources_and_idempotent_management (__main__.GroupLifecycle.test_hidden_resources_and_idempotent_management) ... ok
+test_in_flight_history_keeps_its_snapshot (__main__.GroupLifecycle.test_in_flight_history_keeps_its_snapshot) ... ok
+test_invalid_lifecycle_requests_and_direct_immutability (__main__.GroupLifecycle.test_invalid_lifecycle_requests_and_direct_immutability) ... ok
+test_last_manager_with_other_members (__main__.GroupLifecycle.test_last_manager_with_other_members) ... ok
+test_legacy_zero_manager_lifecycle_and_bootstrap (__main__.GroupLifecycle.test_legacy_zero_manager_lifecycle_and_bootstrap) ... ok
+test_open_join_and_remove_orderings (__main__.GroupLifecycle.test_open_join_and_remove_orderings) ... ok
+test_removed_sender_replay_and_open_rejoin (__main__.GroupLifecycle.test_removed_sender_replay_and_open_rejoin) ... ok
+test_revocation_first_blocks_send (__main__.GroupLifecycle.test_revocation_first_blocks_send) ... ok
+test_scope_and_kind_requirements (__main__.GroupLifecycle.test_scope_and_kind_requirements) ... ok
+test_send_first_commits_before_revocation (__main__.GroupLifecycle.test_send_first_commits_before_revocation) ... ok
+test_sole_occupant_can_leave_or_be_removed (__main__.GroupLifecycle.test_sole_occupant_can_leave_or_be_removed) ... ok
+test_typed_principals_and_dot_subjects (__main__.GroupLifecycle.test_typed_principals_and_dot_subjects) ... ok
+
+----------------------------------------------------------------------
+Ran 29 tests in 47.345s
+
+OK

@@ -39,11 +39,23 @@ class Client:
             raise MessagingError(error.code, code) from error
 
     def provision(self, kind, members, visibility="private", admission="managed"):
+        # Group member dicts may carry an optional "role" ("member" or "manager");
+        # direct members must stay strict {"kind", "sub"} principals.
         return self.request("POST", "/v1/conversations", dict(
             kind=kind, members=members, visibility=visibility, admission=admission))["id"]
 
     def join(self, room):
         return self.request("POST", self.path(room) + "/join")
+
+    def leave(self, room):
+        return self.request("POST", self.path(room) + "/leave")
+
+    def remove_member(self, room, *, kind, sub):
+        return self.request("POST", self.path(room) + "/members/remove", {"kind": kind, "sub": sub})
+
+    def set_member_role(self, room, *, kind, sub, role):
+        return self.request("POST", self.path(room) + "/members/role",
+                            {"kind": kind, "sub": sub, "role": role})
 
     @staticmethod
     def path(room):

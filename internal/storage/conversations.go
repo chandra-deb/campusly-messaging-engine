@@ -1,8 +1,10 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"sort"
 	"strings"
@@ -12,52 +14,123 @@ import (
 )
 
 var (
-	ErrInvalid  = errors.New("invalid request")
-	ErrHidden   = errors.New("unavailable conversation")
-	ErrConflict = errors.New("idempotency conflict")
+	ErrInvalid     = errors.New("invalid request")
+	ErrHidden      = errors.New("unavailable conversation")
+	ErrConflict    = errors.New("idempotency conflict")
+	ErrLastManager = errors.New("last manager")
 )
 
 type Store struct{ DB *sql.DB }
+
+type SeedMember struct {
+	Kind    string `json:"kind"`
+	Subject string `json:"sub"`
+	Role    string `json:"role,omitempty"`
+}
+
+func (m SeedMember) Principal() identity.Principal {
+	return identity.Principal{Kind: m.Kind, Subject: m.Subject}
+}
+
+// UnmarshalJSON distinguishes an omitted role from explicit "role": "" or
+// "role": null and enforces exact case-sensitive field names.
+func (m *SeedMember) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil || raw == nil {
+		return ErrInvalid
+	}
+	var out SeedMember
+	for k, v := range raw {
+		trimmed := bytes.TrimSpace(v)
+		switch k {
+		case "kind":
+			if bytes.Equal(trimmed, []byte("null")) || json.Unmarshal(trimmed, &out.Kind) != nil {
+				return ErrInvalid
+			}
+		case "sub":
+			if bytes.Equal(trimmed, []byte("null")) || json.Unmarshal(trimmed, &out.Subject) != nil {
+				return ErrInvalid
+			}
+		case "role":
+			if bytes.Equal(trimmed, []byte("null")) || json.Unmarshal(trimmed, &out.Role) != nil {
+				return ErrInvalid
+			}
+			if out.Role != "member" && out.Role != "manager" {
+				return ErrInvalid
+			}
+		default:
+			return ErrInvalid
+		}
+	}
+	*m = out
+	return nil
+}
+
 type Conversation struct {
-	Kind       string               `json:"kind"`
-	Visibility string               `json:"visibility"`
-	Admission  string               `json:"admission"`
-	Members    []identity.Principal `json:"members"`
+	Kind       string       `json:"kind"`
+	Visibility string       `json:"visibility"`
+	Admission  string       `json:"admission"`
+	Members    []SeedMember `json:"members"`
+}
+
+func (c Conversation) Validate() error {
+	_, _, err := c.validateMembers()
+	return err
+}
+
+func (c Conversation) validateMembers() ([]string, []string, error) {
+	if len(c.Members) < 1 || len(c.Members) > 64 || (c.Visibility != "private" && c.Visibility != "public") ||
+		(c.Admission != "managed" && c.Admission != "open") {
+		return nil, nil, ErrInvalid
+	}
+	switch c.Kind {
+	case "direct":
+		if len(c.Members) != 2 || c.Visibility != "private" || c.Admission != "managed" {
+			return nil, nil, ErrInvalid
+		}
+	case "group":
+	default:
+		return nil, nil, ErrInvalid
+	}
+	ids := make([]string, 0, len(c.Members))
+	roles := make([]string, 0, len(c.Members))
+	seen := map[string]bool{}
+	for _, m := range c.Members {
+		p := m.Principal()
+		principal := p.ID()
+		if !p.Valid() || seen[principal] || (c.Kind == "direct" && m.Role != "") {
+			return nil, nil, ErrInvalid
+		}
+		role := m.Role
+		switch role {
+		case "":
+			role = "member"
+		case "member", "manager":
+		default:
+			return nil, nil, ErrInvalid
+		}
+		ids = append(ids, principal)
+		roles = append(roles, role)
+		seen[principal] = true
+	}
+	return ids, roles, nil
 }
 
 func (s Store) Create(ctx context.Context, app string, c Conversation) (string, error) {
-	if len(c.Members) < 1 || len(c.Members) > 64 || (c.Visibility != "private" && c.Visibility != "public") ||
-		(c.Admission != "managed" && c.Admission != "open") {
-		return "", ErrInvalid
+	ids, roles, err := c.validateMembers()
+	if err != nil {
+		return "", err
 	}
-	ids := make([]string, 0, len(c.Members))
-	seen := map[string]bool{}
-	for _, p := range c.Members {
-		if !p.Valid() || seen[p.ID()] {
-			return "", ErrInvalid
-		}
-		ids = append(ids, p.ID())
-		seen[p.ID()] = true
-	}
-	var pair string
-	switch c.Kind {
-	case "direct":
-		if len(ids) != 2 || c.Visibility != "private" || c.Admission != "managed" {
-			return "", ErrInvalid
-		}
-		sort.Strings(ids)
-		pair = strings.Join(ids, "|")
-	case "group":
-	default:
-		return "", ErrInvalid
-	}
-	tx, err := s.DB.BeginTx(ctx, nil)
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return "", err
 	}
 	defer tx.Rollback()
 	var id string
 	if c.Kind == "direct" {
+		// Both roles are "member", so sorting the IDs preserves their role assignments.
+		sort.Strings(ids)
+		pair := strings.Join(ids, "|")
 		const lookup = "SELECT id FROM conversations WHERE app=$1 AND direct_pair=$2"
 		err = tx.QueryRowContext(ctx, lookup, app, pair).Scan(&id)
 		if err == nil {
@@ -82,19 +155,171 @@ func (s Store) Create(ctx context.Context, app string, c Conversation) (string, 
 	if err != nil {
 		return "", err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO members(app,conversation,principal)
- SELECT $1,$2,p FROM unnest($3::text[]) AS p ON CONFLICT DO NOTHING`, app, id, pq.Array(ids)); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO members(app,conversation,principal,role)
+ SELECT $1,$2,p,r FROM unnest($3::text[], $4::text[]) AS t(p,r) ON CONFLICT DO NOTHING`,
+		app, id, pq.Array(ids), pq.Array(roles)); err != nil {
 		return "", err
 	}
 	return id, tx.Commit()
 }
+
 func (s Store) Join(ctx context.Context, app, id, who string) error {
-	var found bool
-	return hidden(s.DB.QueryRowContext(ctx, `WITH target AS (
- SELECT id FROM conversations WHERE app=$1 AND id=$2 AND kind='group' AND admission='open' FOR UPDATE
- ), added AS (INSERT INTO members(app,conversation,principal) SELECT $1,id,$3 FROM target ON CONFLICT DO NOTHING)
- SELECT true FROM target`, app, id, who).Scan(&found))
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var kind, admission string
+	err = tx.QueryRowContext(ctx, "SELECT kind, admission FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE",
+		app, id).Scan(&kind, &admission)
+	if err != nil {
+		return hidden(err)
+	}
+	if kind != "group" || admission != "open" {
+		return ErrHidden
+	}
+
+	if _, err = tx.ExecContext(ctx, "INSERT INTO members(app,conversation,principal) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
+		app, id, who); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
+
+func (s Store) Leave(ctx context.Context, app, id, who string) error {
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	kind, err := lockConversationKind(ctx, tx, app, id)
+	if err != nil {
+		return err
+	}
+	// Check the caller's membership before inspecting the conversation kind.
+	role, err := memberRole(ctx, tx, app, id, who)
+	if err != nil {
+		return hidden(err)
+	}
+	if kind != "group" {
+		return ErrHidden
+	}
+	if err = deleteMember(ctx, tx, app, id, who, role); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s Store) RemoveMember(ctx context.Context, app, id string, target identity.Principal) error {
+	if !target.Valid() {
+		return ErrInvalid
+	}
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	kind, err := lockConversationKind(ctx, tx, app, id)
+	if err != nil {
+		return err
+	}
+	if kind != "group" {
+		return ErrHidden
+	}
+	principal := target.ID()
+	role, err := memberRole(ctx, tx, app, id, principal)
+	if errors.Is(err, sql.ErrNoRows) {
+		return tx.Commit()
+	}
+	if err != nil {
+		return err
+	}
+	if err = deleteMember(ctx, tx, app, id, principal, role); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s Store) SetMemberRole(ctx context.Context, app, id string, target identity.Principal, role string) error {
+	if !target.Valid() || (role != "member" && role != "manager") {
+		return ErrInvalid
+	}
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	kind, err := lockConversationKind(ctx, tx, app, id)
+	if err != nil {
+		return err
+	}
+	if kind != "group" {
+		return ErrHidden
+	}
+	principal := target.ID()
+	currentRole, err := memberRole(ctx, tx, app, id, principal)
+	if err != nil {
+		return hidden(err)
+	}
+	if currentRole == role {
+		return tx.Commit()
+	}
+	if currentRole == "manager" && role == "member" {
+		var hasOtherManager bool
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS (
+ SELECT 1 FROM members WHERE app=$1 AND conversation=$2 AND role='manager' AND principal<>$3
+ )`, app, id, principal).Scan(&hasOtherManager)
+		if err != nil {
+			return err
+		}
+		if !hasOtherManager {
+			return ErrLastManager
+		}
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE members SET role=$4 WHERE app=$1 AND conversation=$2 AND principal=$3",
+		app, id, principal, role); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Acquire the conversation lock in its own statement so subsequent membership
+// statements see the previous lock holder's changes under READ COMMITTED.
+func lockConversationKind(ctx context.Context, tx *sql.Tx, app, id string) (string, error) {
+	var kind string
+	err := tx.QueryRowContext(ctx, "SELECT kind FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE", app, id).Scan(&kind)
+	return kind, hidden(err)
+}
+
+func memberRole(ctx context.Context, tx *sql.Tx, app, id, principal string) (string, error) {
+	var role string
+	err := tx.QueryRowContext(ctx, "SELECT role FROM members WHERE app=$1 AND conversation=$2 AND principal=$3",
+		app, id, principal).Scan(&role)
+	return role, err
+}
+
+func deleteMember(ctx context.Context, tx *sql.Tx, app, id, principal, role string) error {
+	if role == "manager" {
+		var hasOtherManager, hasOtherMember bool
+		err := tx.QueryRowContext(ctx, `SELECT
+ EXISTS (SELECT 1 FROM members WHERE app=$1 AND conversation=$2 AND role='manager' AND principal<>$3),
+ EXISTS (SELECT 1 FROM members WHERE app=$1 AND conversation=$2 AND principal<>$3)`,
+			app, id, principal).Scan(&hasOtherManager, &hasOtherMember)
+		if err != nil {
+			return err
+		}
+		if !hasOtherManager && hasOtherMember {
+			return ErrLastManager
+		}
+	}
+	_, err := tx.ExecContext(ctx, "DELETE FROM members WHERE app=$1 AND conversation=$2 AND principal=$3", app, id, principal)
+	return err
+}
+
 func hidden(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrHidden

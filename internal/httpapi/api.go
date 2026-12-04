@@ -1,14 +1,17 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -23,6 +26,9 @@ import (
 type Store interface {
 	Create(ctx context.Context, app string, c storage.Conversation) (string, error)
 	Join(ctx context.Context, app, id, who string) error
+	Leave(ctx context.Context, app, id, who string) error
+	RemoveMember(ctx context.Context, app, id string, target identity.Principal) error
+	SetMemberRole(ctx context.Context, app, id string, target identity.Principal, role string) error
 	Send(ctx context.Context, app, id, who string, input storage.Send) (storage.Message, error)
 	History(ctx context.Context, app, id, who string, after int64, limit int) ([]storage.Message, error)
 }
@@ -41,7 +47,10 @@ type API struct {
 
 type operation func(http.ResponseWriter, *http.Request, *identity.Claims) (int, error)
 
-var uuid = regexp.MustCompile("^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$")
+var (
+	uuid        = regexp.MustCompile("^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$")
+	errStoreNil = errors.New("nil store")
+)
 
 func errorCategory(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) {
@@ -133,10 +142,13 @@ func (a *API) Handler() http.Handler {
 			a.clientErrors.Load(),
 		)
 	})
-	mux.HandleFunc("POST /v1/conversations", a.authorize("provision", a.create))
-	mux.HandleFunc("POST /v1/conversations/{id}/join", a.authorize("join", a.join))
-	mux.HandleFunc("POST /v1/conversations/{id}/messages", a.authorize("send", a.send))
-	mux.HandleFunc("GET /v1/conversations/{id}/messages", a.authorize("history", a.history))
+	mux.HandleFunc("POST /v1/conversations", a.authorize("provision", "provision", true, a.create))
+	mux.HandleFunc("POST /v1/conversations/{id}/join", a.authorize("join", "join", false, a.join))
+	mux.HandleFunc("POST /v1/conversations/{id}/leave", a.authorize("leave", "leave", false, a.leave))
+	mux.HandleFunc("POST /v1/conversations/{id}/members/remove", a.authorize("remove_member", "members:write", true, a.removeMember))
+	mux.HandleFunc("POST /v1/conversations/{id}/members/role", a.authorize("set_member_role", "members:write", true, a.setMemberRole))
+	mux.HandleFunc("POST /v1/conversations/{id}/messages", a.authorize("send", "send", false, a.send))
+	mux.HandleFunc("GET /v1/conversations/{id}/messages", a.authorize("history", "history", false, a.history))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.RequestURI == "*" {
@@ -187,7 +199,7 @@ func (a *API) Handler() http.Handler {
 	})
 }
 
-func (a *API) authorize(scope string, op operation) http.HandlerFunc {
+func (a *API) authorize(opName, scope string, serviceOnly bool, op operation) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		a.requests.Add(1)
@@ -198,7 +210,7 @@ func (a *API) authorize(scope string, op operation) http.HandlerFunc {
 			a.authFailures.Add(1)
 			problem(w, http.StatusUnauthorized, "invalid_credential")
 			slog.Info("request completed",
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusUnauthorized,
 				"outcome", "invalid_credential",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -210,18 +222,18 @@ func (a *API) authorize(scope string, op operation) http.HandlerFunc {
 			a.authFailures.Add(1)
 			problem(w, http.StatusUnauthorized, "invalid_credential")
 			slog.Info("request completed",
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusUnauthorized,
 				"outcome", "invalid_credential",
 				"duration_ms", time.Since(start).Milliseconds(),
 			)
 			return
 		}
-		if !c.Allows(scope) || (scope == "provision" && c.Kind != "service") {
+		if !c.Allows(scope) || (serviceOnly && c.Kind != "service") {
 			a.authFailures.Add(1)
 			problem(w, http.StatusForbidden, "scope_denied")
 			slog.Info("request completed",
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusForbidden,
 				"outcome", "scope_denied",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -232,22 +244,10 @@ func (a *API) authorize(scope string, op operation) http.HandlerFunc {
 			a.clientErrors.Add(1)
 			problem(w, http.StatusBadRequest, "invalid_request")
 			slog.Info("request completed",
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusBadRequest,
 				"outcome", "invalid_request",
 				"duration_ms", time.Since(start).Milliseconds(),
-			)
-			return
-		}
-		if a.Store == nil {
-			a.failures.Add(1)
-			problem(w, http.StatusServiceUnavailable, "storage_unavailable")
-			slog.Error("storage operation failed",
-				"operation", scope,
-				"status", http.StatusServiceUnavailable,
-				"outcome", "storage_unavailable",
-				"duration_ms", time.Since(start).Milliseconds(),
-				"category", "storage_error",
 			)
 			return
 		}
@@ -258,7 +258,7 @@ func (a *API) authorize(scope string, op operation) http.HandlerFunc {
 		switch {
 		case err == nil:
 			slog.Info("request completed",
-				"operation", scope,
+				"operation", opName,
 				"status", status,
 				"outcome", "ok",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -267,7 +267,7 @@ func (a *API) authorize(scope string, op operation) http.HandlerFunc {
 			a.clientErrors.Add(1)
 			problem(w, http.StatusBadRequest, "invalid_request")
 			slog.Info("request completed",
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusBadRequest,
 				"outcome", "invalid_request",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -276,16 +276,25 @@ func (a *API) authorize(scope string, op operation) http.HandlerFunc {
 			a.clientErrors.Add(1)
 			problem(w, http.StatusConflict, "key_conflict")
 			slog.Info("request completed",
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusConflict,
 				"outcome", "key_conflict",
+				"duration_ms", time.Since(start).Milliseconds(),
+			)
+		case errors.Is(err, storage.ErrLastManager):
+			a.clientErrors.Add(1)
+			problem(w, http.StatusConflict, "last_manager")
+			slog.Info("request completed",
+				"operation", opName,
+				"status", http.StatusConflict,
+				"outcome", "last_manager",
 				"duration_ms", time.Since(start).Milliseconds(),
 			)
 		case errors.Is(err, storage.ErrHidden):
 			a.clientErrors.Add(1)
 			problem(w, http.StatusNotFound, "unavailable")
 			slog.Info("request completed",
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusNotFound,
 				"outcome", "unavailable",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -295,7 +304,7 @@ func (a *API) authorize(scope string, op operation) http.HandlerFunc {
 			cat := errorCategory(err)
 			problem(w, http.StatusServiceUnavailable, "storage_unavailable")
 			attrs := []any{
-				"operation", scope,
+				"operation", opName,
 				"status", http.StatusServiceUnavailable,
 				"outcome", "storage_unavailable",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -321,9 +330,123 @@ func read(w http.ResponseWriter, r *http.Request, v any) error {
 	if r.Body == nil {
 		return storage.ErrInvalid
 	}
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536))
-	d.DisallowUnknownFields()
-	if d.Decode(v) != nil || d.Decode(new(any)) != io.EOF {
+	if ct := r.Header.Get("Content-Type"); ct != "" {
+		mediaType, _, err := mime.ParseMediaType(ct)
+		if err != nil || mediaType != "application/json" {
+			return storage.ErrInvalid
+		}
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 65536))
+	if err != nil || len(raw) == 0 {
+		return storage.ErrInvalid
+	}
+	if err := validateStrictJSON(raw, reflect.TypeOf(v).Elem()); err != nil {
+		return storage.ErrInvalid
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		return storage.ErrInvalid
+	}
+	return nil
+}
+
+// validateStrictJSON enforces exact case-sensitive struct JSON keys, forbids
+// duplicate keys, rejects null for string/slice fields, and requires a single
+// top-level JSON value with no trailing tokens.
+func validateStrictJSON(raw []byte, target reflect.Type) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if err := validateStrictValue(dec, target); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return storage.ErrInvalid
+	}
+	return nil
+}
+
+func validateStrictValue(dec *json.Decoder, t reflect.Type) error {
+	switch t.Kind() {
+	case reflect.Struct:
+		tok, err := dec.Token()
+		if err != nil || tok != json.Delim('{') {
+			return storage.ErrInvalid
+		}
+		fields := make(map[string]reflect.Type, t.NumField())
+		for i := range t.NumField() {
+			f := t.Field(i)
+			tag := f.Tag.Get("json")
+			if tag == "" || tag == "-" {
+				continue
+			}
+			name, _, _ := strings.Cut(tag, ",")
+			if name != "" {
+				fields[name] = f.Type
+			}
+		}
+		seen := make(map[string]bool, len(fields))
+		for dec.More() {
+			keyTok, err := dec.Token()
+			if err != nil {
+				return storage.ErrInvalid
+			}
+			key, ok := keyTok.(string)
+			if !ok || seen[key] {
+				return storage.ErrInvalid
+			}
+			ft, ok := fields[key]
+			if !ok {
+				return storage.ErrInvalid
+			}
+			seen[key] = true
+			if err := validateStrictValue(dec, ft); err != nil {
+				return err
+			}
+		}
+		end, err := dec.Token()
+		if err != nil || end != json.Delim('}') {
+			return storage.ErrInvalid
+		}
+		return nil
+	case reflect.Slice:
+		tok, err := dec.Token()
+		if err != nil || tok != json.Delim('[') {
+			return storage.ErrInvalid
+		}
+		for dec.More() {
+			if err := validateStrictValue(dec, t.Elem()); err != nil {
+				return err
+			}
+		}
+		end, err := dec.Token()
+		if err != nil || end != json.Delim(']') {
+			return storage.ErrInvalid
+		}
+		return nil
+	case reflect.String:
+		tok, err := dec.Token()
+		if err != nil {
+			return storage.ErrInvalid
+		}
+		if _, ok := tok.(string); !ok {
+			return storage.ErrInvalid
+		}
+		return nil
+	default:
+		return storage.ErrInvalid
+	}
+}
+
+// requireEmptyBody rejects any non-empty request body (including "{}", whitespace,
+// or a JSON object) with storage.ErrInvalid, which the caller maps to 400.
+// Positive Content-Length fails immediately; unknown/chunked lengths are bounded
+// by a zero-byte MaxBytesReader so net/http closes the connection on payload bytes.
+func requireEmptyBody(w http.ResponseWriter, r *http.Request) error {
+	if r.ContentLength > 0 {
+		return storage.ErrInvalid
+	}
+	if r.Body == nil {
+		return nil
+	}
+	if _, err := io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, 0)); err != nil {
 		return storage.ErrInvalid
 	}
 	return nil
@@ -334,6 +457,12 @@ func (a *API) create(w http.ResponseWriter, r *http.Request, c *identity.Claims)
 	if err := read(w, r, &req); err != nil {
 		return 0, err
 	}
+	if err := req.Validate(); err != nil {
+		return 0, err
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
 	id, err := a.Store.Create(r.Context(), c.App, req)
 	if err != nil {
 		return 0, err
@@ -343,7 +472,65 @@ func (a *API) create(w http.ResponseWriter, r *http.Request, c *identity.Claims)
 }
 
 func (a *API) join(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
 	if err := a.Store.Join(r.Context(), c.App, r.PathValue("id"), c.Principal().ID()); err != nil {
+		return 0, err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return http.StatusNoContent, nil
+}
+
+func (a *API) leave(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	if err := requireEmptyBody(w, r); err != nil {
+		return 0, err
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
+	if err := a.Store.Leave(r.Context(), c.App, r.PathValue("id"), c.Principal().ID()); err != nil {
+		return 0, err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return http.StatusNoContent, nil
+}
+
+func (a *API) removeMember(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	var req identity.Principal
+	if err := read(w, r, &req); err != nil {
+		return 0, err
+	}
+	if !req.Valid() {
+		return 0, storage.ErrInvalid
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
+	if err := a.Store.RemoveMember(r.Context(), c.App, r.PathValue("id"), req); err != nil {
+		return 0, err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return http.StatusNoContent, nil
+}
+
+func (a *API) setMemberRole(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	var req struct {
+		Kind    string `json:"kind"`
+		Subject string `json:"sub"`
+		Role    string `json:"role"`
+	}
+	if err := read(w, r, &req); err != nil {
+		return 0, err
+	}
+	target := identity.Principal{Kind: req.Kind, Subject: req.Subject}
+	if !target.Valid() || (req.Role != "member" && req.Role != "manager") {
+		return 0, storage.ErrInvalid
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
+	if err := a.Store.SetMemberRole(r.Context(), c.App, r.PathValue("id"), target, req.Role); err != nil {
 		return 0, err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -354,6 +541,12 @@ func (a *API) send(w http.ResponseWriter, r *http.Request, c *identity.Claims) (
 	var req storage.Send
 	if err := read(w, r, &req); err != nil {
 		return 0, err
+	}
+	if err := req.Validate(); err != nil {
+		return 0, err
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
 	}
 	m, err := a.Store.Send(r.Context(), c.App, r.PathValue("id"), c.Principal().ID(), req)
 	if err != nil {
@@ -388,6 +581,9 @@ func (a *API) history(w http.ResponseWriter, r *http.Request, c *identity.Claims
 		default:
 			return 0, storage.ErrInvalid
 		}
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
 	}
 	msgs, err := a.Store.History(r.Context(), c.App, r.PathValue("id"), c.Principal().ID(), after, limit)
 	if err != nil {

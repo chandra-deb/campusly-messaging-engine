@@ -1,6 +1,8 @@
 # Campusly Messaging
 
-A standalone Go messaging engine with its own PostgreSQL database. A service provisions a group or a canonical two-party conversation. Human and machine members send idempotent text messages and read ordered history. The server verifies credentials locally. The outbox records pending events for a later publisher.
+A standalone Go messaging engine with its own PostgreSQL database. A service provisions a group or a canonical two-party conversation. Human and machine members send idempotent text messages, read ordered history, and can leave a group; an app-scoped service can remove members and assign roles. The server verifies credentials locally. The outbox records pending events for a later publisher.
+
+F1.1 enforces group lifecycle at the database boundary: removal and a racing send share one commit order, the last manager cannot be orphaned, and an in-flight history read keeps a single MVCC snapshot without blocking writers.
 
 ## Start a local instance
 
@@ -25,7 +27,7 @@ make check
 make verify
 ```
 
-`make check` runs `gofmt`, `go vet ./...` and `go test -race -count=1 ./...`. `make verify` depends on `check`, then builds the lab and runs smoke plus the disposable integration suite. Verification allocates a separate Compose project, database volume and loopback port, guarded by a per-run sentinel token; on failure it archives the Compose logs under `.local/` before teardown. `make reset` removes the development containers and database volume cleanly. Do not point tests/integration.py at a shared instance. See [actual outcomes](docs/engineering/evidence/F0.md).
+`make check` runs `gofmt`, `go vet ./...`, `go test -race -count=1 ./...` and the Python SDK unit tests in `tests/test_sdk.py`. `make verify` depends on `check`, then builds the lab and runs smoke plus the disposable integration suite, including the F1.1 group leave, removal, role and revocation-race checks. Verification allocates a separate Compose project, database volume and loopback port, guarded by a per-run sentinel token; on failure it archives the Compose logs under `.local/` before teardown. `make reset` removes the development containers and database volume cleanly. Do not point tests/integration.py at a shared instance. See the [F1.1 outcomes](docs/engineering/evidence/F1.1.md); the [F0 record](docs/engineering/evidence/F0.md) remains the historical baseline.
 
 Optional tuning, none of which is required for the quickstart: the database pool accepts `DB_MAX_OPEN_CONNS`, `DB_MAX_IDLE_CONNS`, `DB_CONN_MAX_LIFETIME` and `DB_CONN_MAX_IDLE_TIME`, and `devissuer token` accepts `-issuer`, `-app`, `-kid` and `-ttl` flags.
 
@@ -34,11 +36,11 @@ Optional tuning, none of which is required for the quickstart: the database pool
 | Location | Responsibility |
 | --- | --- |
 | cmd/messaging, cmd/devissuer | Run/migrate the service; generate synthetic credentials separately. |
-| internal/identity, internal/httpapi, internal/storage | Verify typed identities, enforce scopes at the API, and enforce membership at the database boundary. |
-| migrations, deployments, compose.yaml | Versioned embedded SQL, runtime image and isolated development topology. |
-| api, sdk/python, scripts, tests | [OpenAPI](api/openapi.yaml), reference client, reproducible smoke and real-database checks. |
-| docs/decisions, docs/contracts | [Design rationale](docs/decisions/foundation.md) and [wire semantics and extensions](docs/contracts/protocol.md). |
+| internal/identity, internal/httpapi, internal/storage | Verify typed identities, enforce scopes and lifecycle routes at the API, and enforce membership, lock order and last-manager rules at the database boundary. |
+| migrations, deployments, compose.yaml | Versioned embedded SQL (schema v2), runtime image and isolated development topology. |
+| api, sdk/python, scripts, tests | [OpenAPI](api/openapi.yaml), reference client, reproducible smoke and real-database checks including F1.1 lifecycle operations. |
+| docs/decisions, docs/contracts | [Founding rationale](docs/decisions/foundation.md), [membership lifecycle](docs/decisions/membership.md), and [wire semantics and extensions](docs/contracts/protocol.md). |
 | docs/reports, docs/experiments | [Living report](docs/reports/standalone-messaging.md) and [proposed experimental protocol](docs/experiments/protocol.md). |
-| docs/engineering, docs/handoff, docs/blogs, docs/learning | Task gates, [current handoff](docs/handoff/F0.md), problem-oriented drafts and study notes. |
+| docs/engineering, docs/handoff, docs/blogs, docs/learning | Task gates, [current F1.1 handoff](docs/handoff/F1.1.md), [evidence](docs/engineering/evidence/F1.1.md), problem-oriented drafts and study notes. |
 
-Begin a contribution with [AGENTS.md](AGENTS.md). For F0 review, start with the [handoff](docs/handoff/F0.md).
+Begin a contribution with [AGENTS.md](AGENTS.md). For F1.1 review, start with the [handoff](docs/handoff/F1.1.md), [membership decision](docs/decisions/membership.md), [verification evidence](docs/engineering/evidence/F1.1.md), the [last-authorized-write blog](docs/blogs/last-authorized-write.md), and [Chapter 1 of the learning pack](docs/learning/01-group-lifecycle-and-revocation.md) (indexed from the [learning field guide](docs/learning/field-guide.md)).
