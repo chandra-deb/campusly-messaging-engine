@@ -12,8 +12,15 @@ if [[ ! -e .local/dev.env ]]; then
   ( set -o noclobber
     { echo "DB_ADMIN_PASSWORD=$(openssl rand -hex 24)"
       echo "MESSAGING_PASSWORD=$(openssl rand -hex 24)"
+      echo "REDIS_PASSWORD=$(openssl rand -hex 24)"
+      echo "REDIS_TEST_PASSWORD=$(openssl rand -hex 24)"
     } > .local/dev.env )
 fi
+for key in REDIS_PASSWORD REDIS_TEST_PASSWORD; do
+  if ! grep -q "^${key}=" .local/dev.env; then
+    printf '%s=%s\n' "$key" "$(openssl rand -hex 24)" >> .local/dev.env
+  fi
+done
 chmod 600 .local/dev.env
 CGO_ENABLED=0 GOOS=linux go build -trimpath -o .local/image/messaging ./cmd/messaging
 chmod 755 .local/image/messaging

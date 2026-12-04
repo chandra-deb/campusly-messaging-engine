@@ -25,6 +25,36 @@ services:
       interval: 2s
       timeout: 2s
       retries: 25
+  redis:
+    image: redis:alpine@sha256:2afba59292f25f5d1af200496db41bea2c6c816b059f57ae74703a50a03a27d0
+    user: "999:1000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /data:rw,noexec,nosuid,size=16m
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?run make prepare}
+      REDIS_TEST_PASSWORD: ${REDIS_TEST_PASSWORD:?run make prepare}
+    command:
+      - sh
+      - -c
+      - |
+        exec redis-server - <<EOF
+        save ""
+        appendonly no
+        protected-mode yes
+        user default off
+        user worker on >$$REDIS_PASSWORD &messaging:v1:app:demo:conv:* -@all +ping +publish
+        user testsub on >$$REDIS_TEST_PASSWORD &messaging:v1:app:*:conv:* -@all +ping +publish +subscribe +unsubscribe
+        EOF
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli --user worker -h 127.0.0.1 ping | grep -qx PONG"]
+      interval: 2s
+      timeout: 2s
+      retries: 25
   migrate:
     <<: *engine
     command: ["migrate"]
@@ -46,5 +76,21 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+  worker:
+    <<: *engine
+    command: ["worker"]
+    stop_grace_period: 12s
+    environment:
+      <<: *engine-env
+      APP_ID: demo
+      LISTEN_ADDR: 0.0.0.0:8091
+      REDIS_URL: redis://worker:${REDIS_PASSWORD:?run make prepare}@redis:6379/0
+    ports:
+      - "127.0.0.1:${MESSAGING_WORKER_PORT:-18095}:8091"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 volumes:
   data:

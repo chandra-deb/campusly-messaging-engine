@@ -31,6 +31,26 @@ def host_port():
 BASE = "http://127.0.0.1:" + host_port()
 
 
+def worker_host_port():
+    if "MESSAGING_WORKER_PORT" in os.environ:
+        return os.environ["MESSAGING_WORKER_PORT"]
+    try:
+        mapping = subprocess.check_output(
+            ["docker", "compose", "--env-file", ".local/dev.env", "port", "worker", "8091"],
+            cwd=ROOT, text=True, stderr=subprocess.DEVNULL, timeout=3,
+        ).strip()
+        host, _, port = mapping.rpartition(":")
+        if (host and port.isascii() and port.isdigit()
+                and len(port) <= 5 and 0 < int(port) <= 65535):
+            return port
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return "18095"
+
+
+WORKER_BASE = "http://127.0.0.1:" + worker_host_port()
+
+
 def token(kind, subject, scope):
     return subprocess.check_output([ROOT / ".local/devissuer", "token", ROOT / ".local/issuer",
                                     kind, subject, scope], text=True).strip()
@@ -54,6 +74,34 @@ def ready(base=BASE):
     raise RuntimeError("messaging API did not become ready")
 
 
+def metric(body, name):
+    prefix = name + " "
+    for line in body.splitlines():
+        if line.startswith(prefix):
+            try:
+                return float(line[len(prefix):].split()[0])
+            except (IndexError, ValueError):
+                return None
+    return None
+
+
+def wait_for_outbox():
+    deadline = monotonic() + 10
+    while monotonic() < deadline:
+        try:
+            with urlopen(WORKER_BASE + "/metrics", timeout=2) as response:
+                body = response.read().decode("utf-8")
+        except OSError:
+            pass
+        else:
+            published = metric(body, "messaging_outbox_published_total")
+            backlog = metric(body, "messaging_outbox_backlog")
+            if published is not None and published >= 1 and backlog == 0:
+                return
+        sleep(.25)
+    raise RuntimeError("outbox worker did not publish the smoke event")
+
+
 if __name__ == "__main__":
     ready()
     service = client("service", "adapter", "provision")
@@ -64,3 +112,6 @@ if __name__ == "__main__":
     assert sent["sender"] == "agent:echo" and sent["seq"] == 1
     assert reader.history(room) == [sent]
     print("PASS agent send and human history")
+    ready(WORKER_BASE)
+    wait_for_outbox()
+    print("PASS outbox worker publish")
