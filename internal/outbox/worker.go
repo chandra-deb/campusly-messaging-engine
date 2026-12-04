@@ -342,7 +342,10 @@ func (w *Worker) stats(ctx context.Context) (Stats, error) {
 	if err := ctx.Err(); err != nil {
 		return Stats{}, err
 	}
-	waitCtx, waitCancel := context.WithTimeout(ctx, w.cfg.StatsTimeout)
+	// Give the shared query context a small scheduling margin over waitCtx so
+	// normal query timeouts finish recording storageFailure before returning,
+	// while a driver that ignores cancellation still yields 503 promptly.
+	waitCtx, waitCancel := context.WithTimeout(ctx, w.cfg.StatsTimeout+50*time.Millisecond)
 	defer waitCancel()
 	w.statsMu.Lock()
 	call := w.inflight
