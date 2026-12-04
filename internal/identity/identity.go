@@ -17,6 +17,9 @@ import (
 const Audience = "campusly-messaging-v1"
 const MaxLifetime = 10 * time.Minute
 
+// ClockLeeway tolerates small clock differences between an issuer and a verifier.
+const ClockLeeway = 5 * time.Second
+
 var name = regexp.MustCompile("^[A-Za-z0-9._-]{1,128}$")
 
 type Principal struct {
@@ -38,7 +41,10 @@ type Claims struct {
 
 func (c Claims) Principal() Principal { return Principal{c.Kind, c.Subject} }
 func (c Claims) Allows(scope string) bool {
-	for _, s := range strings.Fields(c.Scope) {
+	if scope == "" {
+		return false
+	}
+	for _, s := range strings.Split(c.Scope, " ") {
 		if s == scope {
 			return true
 		}
@@ -82,7 +88,7 @@ func (v *Verifier) Verify(raw string) (*Claims, error) {
 			return nil, errors.New("untrusted credential")
 		}
 		return key, nil
-	}, jwt.WithValidMethods([]string{"EdDSA"}), jwt.WithExpirationRequired(), jwt.WithIssuer(v.issuer), jwt.WithAudience(Audience), jwt.WithIssuedAt())
+	}, jwt.WithValidMethods([]string{"EdDSA"}), jwt.WithLeeway(ClockLeeway), jwt.WithExpirationRequired(), jwt.WithIssuer(v.issuer), jwt.WithAudience(Audience), jwt.WithIssuedAt())
 	if err != nil || c.App != v.app || !c.Principal().Valid() || c.IssuedAt == nil || c.ExpiresAt == nil ||
 		!c.ExpiresAt.After(c.IssuedAt.Time) || c.ExpiresAt.Sub(c.IssuedAt.Time) > MaxLifetime {
 		return nil, errors.New("invalid messaging credential")

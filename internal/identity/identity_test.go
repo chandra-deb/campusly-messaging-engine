@@ -3,7 +3,11 @@ package identity
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
 	"github.com/golang-jwt/jwt/v5"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -65,4 +69,194 @@ func TestTrustBoundary(t *testing.T) {
 			}
 		})
 	}
+}
+
+func signCredential(t *testing.T, key ed25519.PrivateKey, kid string, c Claims) string {
+	t.Helper()
+	tok := jwt.NewWithClaims(jwt.SigningMethodEdDSA, c)
+	tok.Header["kid"] = kid
+	tok.Header["typ"] = "messaging+jwt"
+	raw, err := tok.SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func TestClockLeeway(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	v := Verifier{"issuer", "demo", map[string]ed25519.PublicKey{"key": pub}}
+	now := time.Now().Truncate(time.Second)
+	sign := func(iat, exp time.Time) string {
+		return signCredential(t, priv, "key", Claims{
+			RegisteredClaims: jwt.RegisteredClaims{
+				Issuer:    "issuer",
+				Audience:  jwt.ClaimStrings{Audience},
+				Subject:   "123",
+				IssuedAt:  jwt.NewNumericDate(iat),
+				ExpiresAt: jwt.NewNumericDate(exp),
+			},
+			App:   "demo",
+			Kind:  "human",
+			Scope: "send",
+		})
+	}
+	cases := []struct {
+		name string
+		iat  time.Time
+		exp  time.Time
+		want bool
+	}{
+		{"issued within leeway", now.Add(4 * time.Second), now.Add(64 * time.Second), true},
+		{"issued beyond leeway", now.Add(6 * time.Second), now.Add(66 * time.Second), false},
+		{"expired within leeway", now.Add(-60 * time.Second), now.Add(-4 * time.Second), true},
+		{"expired beyond leeway", now.Add(-60 * time.Second), now.Add(-6 * time.Second), false},
+		{"maximum lifetime", now, now.Add(MaxLifetime), true},
+		{"lifetime beyond maximum", now, now.Add(MaxLifetime + time.Second), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := v.Verify(sign(tc.iat, tc.exp))
+			if (err == nil) != tc.want {
+				t.Fatalf("Verify() error = %v, want accepted %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestClaimsAllows(t *testing.T) {
+	cases := []struct {
+		name   string
+		scope  string
+		target string
+		want   bool
+	}{
+		{"single", "send", "send", true},
+		{"multiple", "provision join send history", "join", true},
+		{"extra spaces", "  send   join ", "send", true},
+		{"extra spaces other", "  send   join ", "join", true},
+		{"empty target", "send join", "", false},
+		{"empty target empty scope", "", "", false},
+		{"tab separator", "send\tjoin", "join", false},
+		{"newline separator", "send\njoin", "join", false},
+		{"carriage return separator", "send\rjoin", "join", false},
+		{"nbsp separator", "send\u00a0join", "join", false},
+		{"substring longer", "send", "sender", false},
+		{"substring shorter", "sender", "send", false},
+		{"underscore suffix", "send_all", "send", false},
+		{"absent", "send join", "provision", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := Claims{Scope: tc.scope}
+			if got := c.Allows(tc.target); got != tc.want {
+				t.Fatalf("Allows(%q) with scope %q = %v, want %v", tc.target, tc.scope, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestLoad(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	otherPub, otherPriv, _ := ed25519.GenerateKey(rand.Reader)
+	encode := func(key ed25519.PublicKey) string {
+		return base64.StdEncoding.EncodeToString(key)
+	}
+	write := func(t *testing.T, content string) string {
+		t.Helper()
+		file := filepath.Join(t.TempDir(), "public.json")
+		if err := os.WriteFile(file, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	now := time.Now().Truncate(time.Second)
+	claims := func() Claims {
+		return Claims{
+			RegisteredClaims: jwt.RegisteredClaims{
+				Issuer:    "local-dev",
+				Audience:  jwt.ClaimStrings{Audience},
+				Subject:   "123",
+				IssuedAt:  jwt.NewNumericDate(now),
+				ExpiresAt: jwt.NewNumericDate(now.Add(time.Minute)),
+			},
+			App:   "demo",
+			Kind:  "human",
+			Scope: "send",
+		}
+	}
+
+	t.Run("missing file", func(t *testing.T) {
+		if _, err := Load("local-dev", "demo", filepath.Join(t.TempDir(), "missing.json")); err == nil {
+			t.Fatal("expected an error for a missing keyring file")
+		}
+	})
+	t.Run("invalid json", func(t *testing.T) {
+		if _, err := Load("local-dev", "demo", write(t, "{")); err == nil {
+			t.Fatal("expected an error for invalid JSON")
+		}
+	})
+	t.Run("empty keyring", func(t *testing.T) {
+		if _, err := Load("local-dev", "demo", write(t, "{}")); err == nil {
+			t.Fatal("expected an error for an empty keyring")
+		}
+	})
+	t.Run("invalid base64", func(t *testing.T) {
+		if _, err := Load("local-dev", "demo", write(t, `{"dev-1":"!!!not-base64!!!"}`)); err == nil {
+			t.Fatal("expected an error for an invalid base64 key")
+		}
+	})
+	t.Run("wrong key length", func(t *testing.T) {
+		short := base64.StdEncoding.EncodeToString(make([]byte, 16))
+		if _, err := Load("local-dev", "demo", write(t, `{"dev-1":"`+short+`"}`)); err == nil {
+			t.Fatal("expected an error for a key with the wrong length")
+		}
+	})
+	t.Run("invalid kid space", func(t *testing.T) {
+		if _, err := Load("local-dev", "demo", write(t, `{"bad kid":"`+encode(pub)+`"}`)); err == nil {
+			t.Fatal("expected an error for a kid containing a space")
+		}
+	})
+	t.Run("invalid kid slash", func(t *testing.T) {
+		if _, err := Load("local-dev", "demo", write(t, `{"bad/kid":"`+encode(pub)+`"}`)); err == nil {
+			t.Fatal("expected an error for a kid containing a slash")
+		}
+	})
+	t.Run("empty issuer", func(t *testing.T) {
+		if _, err := Load("", "demo", write(t, `{"dev-1":"`+encode(pub)+`"}`)); err == nil {
+			t.Fatal("expected an error for an empty issuer")
+		}
+	})
+	t.Run("invalid app", func(t *testing.T) {
+		if _, err := Load("local-dev", "bad app", write(t, `{"dev-1":"`+encode(pub)+`"}`)); err == nil {
+			t.Fatal("expected an error for an invalid app")
+		}
+	})
+	t.Run("single key", func(t *testing.T) {
+		v, err := Load("local-dev", "demo", write(t, `{"dev-1":"`+encode(pub)+`"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.Verify(signCredential(t, priv, "dev-1", claims())); err != nil {
+			t.Fatalf("Verify() error = %v", err)
+		}
+	})
+	t.Run("multiple keys", func(t *testing.T) {
+		keys, err := json.Marshal(map[string]string{"dev-1": encode(pub), "dev-2": encode(otherPub)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := Load("local-dev", "demo", write(t, string(keys)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			kid string
+			key ed25519.PrivateKey
+		}{{"dev-1", priv}, {"dev-2", otherPriv}} {
+			if _, err := v.Verify(signCredential(t, tc.key, tc.kid, claims())); err != nil {
+				t.Fatalf("Verify() with kid %q error = %v", tc.kid, err)
+			}
+		}
+	})
 }
