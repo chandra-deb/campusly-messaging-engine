@@ -1,0 +1,45 @@
+name: campusly-messaging-dev
+x-engine: &engine
+  build:
+    context: .local/image
+    dockerfile: ../../deployments/Dockerfile
+  environment: &engine-env
+    DATABASE_URL: postgres://messaging:${MESSAGING_PASSWORD:?run make prepare}@db:5432/messaging?sslmode=disable
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: messaging
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?run make prepare}
+      MESSAGING_PASSWORD: ${MESSAGING_PASSWORD:?run make prepare}
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./deployments/init-db.sh:/docker-entrypoint-initdb.d/01-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d messaging -h 127.0.0.1"]
+      interval: 2s
+      timeout: 2s
+      retries: 25
+  migrate:
+    <<: *engine
+    command: ["migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    <<: *engine
+    environment:
+      <<: *engine-env
+      TOKEN_ISSUER: local-dev
+      APP_ID: demo
+      PUBLIC_KEYS_FILE: /public.json
+      LISTEN_ADDR: 0.0.0.0:8090
+    volumes:
+      - ./.local/issuer/public.json:/public.json:ro
+    ports:
+      - "127.0.0.1:${MESSAGING_PORT:-18094}:8090"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+volumes:
+  data:
