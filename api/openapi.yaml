@@ -91,7 +91,7 @@ components:
     ConversationID: { in: path, name: id, required: true, schema: {type: string, format: uuid} }
   responses:
     Error:
-      description: 400 invalid_request, 401 invalid_credential, 403 scope_denied, 404 unavailable, 409 key_conflict or 503 storage_unavailable.
+      description: 400 invalid_request, 401 invalid_credential, 403 scope_denied, 404 unavailable, 405 method_not_allowed, 409 key_conflict or 503 storage_unavailable.
       content:
         application/json:
           schema:

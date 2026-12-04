@@ -19,11 +19,13 @@ The API binds to 127.0.0.1:18094 on the host. Set MESSAGING_PORT to choose a dif
 ## Reproduce the focused checks
 
 ```bash
-go test -count=1 -v ./internal/identity -run TestTrustBoundary
+make check
 make verify
 ```
 
-Verification allocates a separate Compose project, database volume and loopback port. It injects faults in that disposable database and removes the project afterward. Do not point tests/integration.py at a shared instance. See [actual outcomes](docs/engineering/evidence/F0.md).
+`make check` runs `gofmt`, `go vet ./...` and `go test -race -count=1 ./...`. `make verify` depends on `check`, then builds the lab and runs smoke plus the disposable integration suite. Verification allocates a separate Compose project, database volume and loopback port, guarded by a per-run sentinel token; on failure it archives the Compose logs under `.local/` before teardown. `make reset` removes the development containers and database volume cleanly. Do not point tests/integration.py at a shared instance. See [actual outcomes](docs/engineering/evidence/F0.md).
+
+Optional tuning, none of which is required for the quickstart: the database pool accepts `DB_MAX_OPEN_CONNS`, `DB_MAX_IDLE_CONNS`, `DB_CONN_MAX_LIFETIME` and `DB_CONN_MAX_IDLE_TIME`, and `devissuer token` accepts `-issuer`, `-app`, `-kid` and `-ttl` flags.
 
 ## Find a responsibility
 
