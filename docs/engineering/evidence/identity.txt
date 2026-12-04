@@ -1,0 +1,34 @@
+=== RUN   TestTrustBoundary
+=== RUN   TestTrustBoundary/valid
+=== RUN   TestTrustBoundary/issuer
+=== RUN   TestTrustBoundary/audience
+=== RUN   TestTrustBoundary/app
+=== RUN   TestTrustBoundary/expired
+=== RUN   TestTrustBoundary/lifetime
+=== RUN   TestTrustBoundary/missing_expiry
+=== RUN   TestTrustBoundary/missing_issued
+=== RUN   TestTrustBoundary/future
+=== RUN   TestTrustBoundary/kind
+=== RUN   TestTrustBoundary/subject
+=== RUN   TestTrustBoundary/kid
+=== RUN   TestTrustBoundary/type
+=== RUN   TestTrustBoundary/signature
+=== RUN   TestTrustBoundary/algorithm
+--- PASS: TestTrustBoundary (0.01s)
+    --- PASS: TestTrustBoundary/valid (0.00s)
+    --- PASS: TestTrustBoundary/issuer (0.00s)
+    --- PASS: TestTrustBoundary/audience (0.00s)
+    --- PASS: TestTrustBoundary/app (0.00s)
+    --- PASS: TestTrustBoundary/expired (0.00s)
+    --- PASS: TestTrustBoundary/lifetime (0.00s)
+    --- PASS: TestTrustBoundary/missing_expiry (0.00s)
+    --- PASS: TestTrustBoundary/missing_issued (0.00s)
+    --- PASS: TestTrustBoundary/future (0.00s)
+    --- PASS: TestTrustBoundary/kind (0.00s)
+    --- PASS: TestTrustBoundary/subject (0.00s)
+    --- PASS: TestTrustBoundary/kid (0.00s)
+    --- PASS: TestTrustBoundary/type (0.00s)
+    --- PASS: TestTrustBoundary/signature (0.00s)
+    --- PASS: TestTrustBoundary/algorithm (0.00s)
+PASS
+ok  	campusly.dev/messaging/internal/identity	0.010s
