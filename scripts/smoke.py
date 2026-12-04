@@ -10,7 +10,25 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sdk/python"))
 from messaging import Client
 
-BASE = "http://127.0.0.1:" + os.environ.get("MESSAGING_PORT", "18094")
+
+def host_port():
+    if "MESSAGING_PORT" in os.environ:
+        return os.environ["MESSAGING_PORT"]
+    try:
+        mapping = subprocess.check_output(
+            ["docker", "compose", "--env-file", ".local/dev.env", "port", "api", "8090"],
+            cwd=ROOT, text=True, stderr=subprocess.DEVNULL, timeout=3,
+        ).strip()
+        host, _, port = mapping.rpartition(":")
+        if (host and port.isascii() and port.isdigit()
+                and len(port) <= 5 and 0 < int(port) <= 65535):
+            return port
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return "18094"
+
+
+BASE = "http://127.0.0.1:" + host_port()
 
 
 def token(kind, subject, scope):

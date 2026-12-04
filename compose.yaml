@@ -3,11 +3,16 @@ x-engine: &engine
   build:
     context: .local/image
     dockerfile: ../../deployments/Dockerfile
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
   environment: &engine-env
     DATABASE_URL: postgres://messaging:${MESSAGING_PASSWORD:?run make prepare}@db:5432/messaging?sslmode=disable
 services:
   db:
-    image: postgres:15-alpine
+    image: postgres:15-alpine@sha256:5fe8ca7fc662071188c30271cb870d1ce9a6ec4578c934b064697ae77a9241e1
     environment:
       POSTGRES_DB: messaging
       POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?run make prepare}
