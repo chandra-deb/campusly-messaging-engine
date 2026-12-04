@@ -9,7 +9,9 @@ import unittest
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from smoke import client, ready
+from smoke import BASE, client, ready
+from urllib.request import urlopen, Request
+from urllib.error import HTTPError
 from messaging import MessagingError
 
 PROJECT = os.environ["COMPOSE_PROJECT_NAME"]
@@ -86,6 +88,25 @@ class Foundation(unittest.TestCase):
         self.assertEqual([m["seq"] for m in self.agent.history(self.room, 4, 3)], [5,6,7])
         self.assertEqual(self.agent.history(self.room, 18), [])
         self.assertEqual(sql(f"SELECT count(*) FROM outbox WHERE conversation='{uuid.UUID(self.room)}'"), "18")
+
+    def test_app_partition_and_http_boundary(self):
+        # A different application's member with the same subject and room ID
+        # must not authorize a read or write in the current application.
+        room = uuid.UUID(self.room)
+        sql(f"""INSERT INTO conversations(app,id,kind,visibility,admission)
+             VALUES ('other','{room}','group','private','managed');
+             INSERT INTO members(app,conversation,principal)
+             VALUES ('other','{room}','human:other');""")
+        self.denied(404, self.outsider.history, self.room)
+        self.denied(404, self.outsider.send, self.room, "app", "no")
+        for path in ("/healthz", "/readyz", "/metrics"):
+            with urlopen(BASE + path, timeout=2) as response:
+                self.assertEqual(response.status, 200)
+                if path == "/metrics":
+                    self.assertIn(b"messaging_requests_total", response.read())
+        with self.assertRaises(HTTPError) as rejected:
+            urlopen(Request(BASE + "/v1/conversations", data=b"{}"), timeout=2)
+        self.assertEqual(rejected.exception.code, 401)
 
     def test_outbox_rollback_restart_and_schema(self):
         room = uuid.UUID(self.room)
