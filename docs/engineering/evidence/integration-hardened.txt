@@ -1,0 +1,24 @@
+PASS agent send and human history
+test_app_partition_and_http_boundary (__main__.Foundation.test_app_partition_and_http_boundary) ... ok
+test_atomic_send_and_cursor (__main__.Foundation.test_atomic_send_and_cursor) ... ok
+test_concurrent_direct_provision (__main__.Foundation.test_concurrent_direct_provision) ... ok
+test_concurrent_migrators (__main__.Foundation.test_concurrent_migrators) ...  Container msg-f0-b0c439f27b2633ec-migrate-run-15635a4aa409 Creating 
+ Container msg-f0-b0c439f27b2633ec-migrate-run-dcced23eca2d Creating 
+ Container msg-f0-b0c439f27b2633ec-migrate-run-15635a4aa409 Created 
+ Container msg-f0-b0c439f27b2633ec-migrate-run-dcced23eca2d Created 
+ok
+test_direct_pairs (__main__.Foundation.test_direct_pairs) ... ok
+test_identity_and_membership (__main__.Foundation.test_identity_and_membership) ... ok
+test_open_admission (__main__.Foundation.test_open_admission) ... ok
+test_outbox_rollback_and_restart (__main__.Foundation.test_outbox_rollback_and_restart) ...  Container msg-f0-b0c439f27b2633ec-api-1 Restarting 
+ Container msg-f0-b0c439f27b2633ec-api-1 Started 
+ok
+test_payload_bounds (__main__.Foundation.test_payload_bounds) ... ok
+test_readiness_and_liveness_with_incompatible_schema (__main__.Foundation.test_readiness_and_liveness_with_incompatible_schema) ... ok
+test_send_blocked_by_concurrent_member_removal (__main__.Foundation.test_send_blocked_by_concurrent_member_removal) ... ok
+test_service_member_and_public_managed_admission (__main__.Foundation.test_service_member_and_public_managed_admission) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 17.361s
+
+OK

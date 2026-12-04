@@ -1,0 +1,41 @@
+--- PASS: TestInit (0.00s)
+--- PASS: TestTokenDefault (0.00s)
+--- PASS: TestTokenFlags (0.01s)
+--- PASS: TestRunErrors (0.00s)
+PASS
+ok  	campusly.dev/messaging/cmd/devissuer	1.040s
+--- PASS: TestValidateDSN (0.00s)
+--- PASS: TestParsePoolConfig (0.00s)
+--- PASS: TestValidateListenAddr (0.00s)
+--- PASS: TestErrorCategoryAndSanitization (0.00s)
+PASS
+ok  	campusly.dev/messaging/cmd/messaging	1.027s
+--- PASS: TestAuthAndPathValidation (0.01s)
+--- PASS: TestBodyValidation (0.01s)
+--- PASS: TestHistoryQueryValidation (0.02s)
+--- PASS: TestErrorMappingAndSanitizedLogging (0.01s)
+--- PASS: TestJSON404And405Responses (0.00s)
+--- PASS: TestOperationalEndpointsAndMetrics (0.00s)
+PASS
+ok  	campusly.dev/messaging/internal/httpapi	1.081s
+--- PASS: TestTrustBoundary (0.05s)
+--- PASS: TestClockLeeway (0.01s)
+--- PASS: TestClaimsAllows (0.00s)
+--- PASS: TestLoad (0.01s)
+PASS
+ok  	campusly.dev/messaging/internal/identity	1.091s
+--- PASS: TestCreateValidation (0.00s)
+--- PASS: TestSendValidation (0.00s)
+--- PASS: TestSendMembershipAndReplay (0.00s)
+--- PASS: TestCreateDirect (0.00s)
+--- PASS: TestCreateGroupBatchesMembers (0.00s)
+PASS
+ok  	campusly.dev/messaging/internal/storage	1.027s
+--- PASS: TestRegistryOrderAndChecksums (0.00s)
+--- PASS: TestApplyFreshAndIdempotent (0.00s)
+--- PASS: TestApplyLegacyBackfill (0.00s)
+--- PASS: TestApplyChecksumMismatch (0.00s)
+--- PASS: TestApplyUnsupportedSchema (0.00s)
+--- PASS: TestCheckCompatibility (0.00s)
+PASS
+ok  	campusly.dev/messaging/migrations	1.020s
