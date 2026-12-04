@@ -4,10 +4,10 @@ test_atomic_send_and_cursor (__main__.Foundation.test_atomic_send_and_cursor) ..
 test_direct_pairs (__main__.Foundation.test_direct_pairs) ... ok
 test_identity_and_membership (__main__.Foundation.test_identity_and_membership) ... ok
 test_open_admission (__main__.Foundation.test_open_admission) ... ok
-test_outbox_rollback_restart_and_schema (__main__.Foundation.test_outbox_rollback_restart_and_schema) ...  Container msg-f0-e98e9c74b122c912-migrate-run-08eef8c604d6 Creating 
- Container msg-f0-e98e9c74b122c912-migrate-run-08eef8c604d6 Created 
- Container msg-f0-e98e9c74b122c912-api-1 Restarting 
- Container msg-f0-e98e9c74b122c912-api-1 Started 
+test_outbox_rollback_restart_and_schema (__main__.Foundation.test_outbox_rollback_restart_and_schema) ...  Container msg-f0-e98e9c74b122c912-migrate-run-08eef8c604d6 Creating
+ Container msg-f0-e98e9c74b122c912-migrate-run-08eef8c604d6 Created
+ Container msg-f0-e98e9c74b122c912-api-1 Restarting
+ Container msg-f0-e98e9c74b122c912-api-1 Started
 ok
 
 ----------------------------------------------------------------------
