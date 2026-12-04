@@ -1303,6 +1303,8 @@ func TestStrictJSONKeysContentTypeAndRolePresence(t *testing.T) {
 		{"group_explicit_empty_role", "/v1/conversations", "application/json", `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"a","role":""}]}`},
 		{"group_explicit_null_role", "/v1/conversations", "application/json", `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"a","role":null}]}`},
 		{"group_uppercase_member_key", "/v1/conversations", "application/json", `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","SUB":"a"}]}`},
+		{"group_nested_duplicate_member_key", "/v1/conversations", "application/json", `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"a","sub":"b"}]}`},
+		{"remove_trailing_json_token", "/v1/conversations/" + testRoomID + "/members/remove", "application/json", `{"kind":"human","sub":"a"}{"extra":true}`},
 	}
 	for _, tc := range badCases {
 		t.Run(tc.name, func(t *testing.T) {

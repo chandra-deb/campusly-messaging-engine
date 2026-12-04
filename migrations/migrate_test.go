@@ -91,7 +91,10 @@ func (c *stubConn) Begin() (driver.Tx, error) {
 	return c.BeginTx(context.Background(), driver.TxOptions{})
 }
 
-func (c *stubConn) BeginTx(_ context.Context, _ driver.TxOptions) (driver.Tx, error) {
+func (c *stubConn) BeginTx(_ context.Context, opts driver.TxOptions) (driver.Tx, error) {
+	if opts.ReadOnly || opts.Isolation != driver.IsolationLevel(sql.LevelReadCommitted) {
+		return nil, fmt.Errorf("unexpected migration tx options: %+v", opts)
+	}
 	c.state.mu.Lock()
 	defer c.state.mu.Unlock()
 	staged := make(map[int]*string, len(c.state.versions))

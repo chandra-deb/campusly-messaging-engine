@@ -437,8 +437,8 @@ func validateStrictValue(dec *json.Decoder, t reflect.Type) error {
 
 // requireEmptyBody rejects any non-empty request body (including "{}", whitespace,
 // or a JSON object) with storage.ErrInvalid, which the caller maps to 400.
-// Using MaxBytesReader with limit 0 also marks oversized bodies so net/http closes
-// the connection without draining arbitrary payload bytes.
+// Positive Content-Length fails immediately; unknown/chunked lengths are bounded
+// by a zero-byte MaxBytesReader so net/http closes the connection on payload bytes.
 func requireEmptyBody(w http.ResponseWriter, r *http.Request) error {
 	if r.ContentLength > 0 {
 		return storage.ErrInvalid

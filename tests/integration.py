@@ -556,7 +556,7 @@ class GroupLifecycle(MessagingTests):
                 self.assertEqual(controller.returncode, 0)
 
     def waiting_backend(self, blocker, request, wait_predicate, description):
-        deadline = monotonic() + 2
+        deadline = monotonic() + 4
         while True:
             pids = sql(f"""
                 SELECT pid FROM pg_stat_activity
@@ -611,7 +611,7 @@ class GroupLifecycle(MessagingTests):
                     self.assertFalse(first_request.done())
                 return first_request.result(timeout=5), second_request.result(timeout=5)
         finally:
-            sql(f"DROP TRIGGER test_gate_write ON {table}; DROP FUNCTION test_gate_write();")
+            sql(f"DROP TRIGGER IF EXISTS test_gate_write ON {table}; DROP FUNCTION IF EXISTS test_gate_write();")
 
     def revoke(self, room, operation):
         if operation == "leave":
@@ -677,6 +677,7 @@ class GroupLifecycle(MessagingTests):
             ("leave", "leave", "DELETE"),
             ("remove", "remove", "DELETE"),
             ("demote", "leave", "UPDATE"),
+            ("leave", "demote", "DELETE"),
         ):
             with self.subTest(first=first, second=second):
                 room = self.group(self.alice_manager, self.bob_manager, dict(kind="human", sub="c"))
@@ -690,6 +691,9 @@ class GroupLifecycle(MessagingTests):
                 def second_request():
                     if second == "leave":
                         return self.response(self.bob, room, "leave")
+                    if second == "demote":
+                        return self.response(self.manager, room, "members/role",
+                                             dict(self.bob_ref, role="member"))
                     return self.response(self.manager, room, "members/remove", self.bob_ref)
 
                 self.assertEqual(
@@ -761,13 +765,11 @@ class GroupLifecycle(MessagingTests):
             self.assertEqual(self.bob.history(room), [before, after])
         finally:
             sql("""
-                BEGIN;
                 ALTER TABLE members NO FORCE ROW LEVEL SECURITY;
                 ALTER TABLE members DISABLE ROW LEVEL SECURITY;
-                DROP POLICY test_history_snapshot ON members;
-                DROP POLICY test_history_default ON members;
-                DROP FUNCTION test_gate_history();
-                COMMIT;
+                DROP POLICY IF EXISTS test_history_snapshot ON members;
+                DROP POLICY IF EXISTS test_history_default ON members;
+                DROP FUNCTION IF EXISTS test_gate_history();
             """)
 
     def test_legacy_zero_manager_lifecycle_and_bootstrap(self):

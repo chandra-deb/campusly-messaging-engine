@@ -80,7 +80,7 @@ func Apply(ctx context.Context, db *sql.DB) error {
 	if db == nil {
 		return errors.New("nil database")
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return err
 	}

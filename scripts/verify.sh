@@ -33,5 +33,5 @@ mapping=$("${compose[@]}" port api 8090)
 MESSAGING_PORT=${mapping##*:}
 [[ "$MESSAGING_PORT" =~ ^[1-9][0-9]{0,4}$ ]]
 python3 scripts/smoke.py
-python3 -m unittest tests/test_sdk.py
+python3 -B -m unittest tests/test_sdk.py
 python3 tests/integration.py
