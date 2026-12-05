@@ -1,9 +1,12 @@
 # F3.1 record schema
 
-Status: **PROPOSED for the F3.1 manifest, before any timing.** Every raw record is
-one JSON object per line (JSONL, optionally gzipped). The analysis joins on
+Status: **FROZEN for the F3.1 manifest; implemented and measured; see the
+[F3.1 evidence](../../engineering/evidence/F3.1.md).** Every raw record is one
+JSON object per line (JSONL, optionally gzipped). The analysis joins on
 `(run_id, rep, room_id, seq, recipient)` and never substitutes one clock domain
-for another.
+for another. The F4+ harness uses one fetch record per HTTP request and sets
+`hint_ns` only on the message whose own hint triggered the fetch; F3.1 raw
+predates that correction.
 
 ## Common rules
 

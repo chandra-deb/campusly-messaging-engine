@@ -1,9 +1,14 @@
 # F3.1 measurement workspace
 
-Status: **MEASUREMENT COMPLETE; EVIDENCE BEING FROZEN; OWNER ACCEPTANCE PENDING.**
-The parity table, record schema, hand-computable fixture, independent analysis,
-Go generator/readers, Python parity subset, and two five-repetition cells exist.
-The host gate passed on the Codespace at `2026-12-05T11:48:50Z`.
+Status: **MEASUREMENT COMPLETE; EVIDENCE FROZEN; MERGED AND PUSHED; MILESTONE
+ACCEPTANCE, TEACH-BACK AND ACADEMIC REVIEW PENDING.** The parity table, record
+schema, hand-computable fixture, independent analysis, Go generator/readers,
+Python parity subset, and two five-repetition cells exist. The host gate passed
+on the measurement host at `2026-12-05T11:48:50Z`. An independent Neon (xhigh)
+audit and Sol cross-check corrected Cell B prose figures, the per-message
+bootstrap CI and the batch-trigger sub-interval claims; the complete-body
+headline stands. See the [F3.1 evidence](../../engineering/evidence/F3.1.md)
+and `analysis/ERRATA.md`.
 
 ## Accepted cells
 
@@ -32,7 +37,7 @@ are frozen with the manifests.
 | 4 | Client/generator split | Go generator + Go readers (primary) + 5 Python `RoomSyncer` parity clients. Generator and readers are separate processes on different pinned cores. |
 | 5 | Instrumentation | Per-write/per-recipient records, generator lag, PostgreSQL waits and transaction counters, Redis `INFO`/`PUBSUB NUMSUB`, edge/worker/API metrics, container CPU/RSS/PIDs, client `getrusage`, reader backlog and slow-consumer closes. All latency on `CLOCK_MONOTONIC` ns. |
 | 6 | Sample size / stopping | Five independent seeded repetitions. Per-recipient p99 requires >= 10,000 completions per repetition; per-message p99 is exploratory at 2,400 messages/repetition and uses a message-level cluster bootstrap. Nearest-rank percentiles, 95% bootstrap CI, underpowered flag. A resource-floor or correctness failure invalidates the run and is preserved. |
-| 7 | Resources / isolation | Codespace 4 vCPU / 16 GiB. Pin PostgreSQL to core 0; API+edge to core 1; Redis+worker+generator to core 2; readers to core 3. No artificial CPU quotas. Stop unrelated services; record load/steal/fsync per run. |
+| 7 | Resources / isolation | Codespace with four logical CPUs (two physical cores × two SMT threads) / 15.6 GiB usable (nominal 16 GB; memory check `warn`). Pin PostgreSQL to cores 0,1; API+edge+worker+Redis+generator to core 2; readers to core 3. No artificial CPU quotas. The collector and Python parity clients were not pinned in F3.1; F4+ must pin them. Stop unrelated services; record load/steal/fsync per run. |
 | 8 | Manifest / evidence / regeneration | Immutable `runs/<run_id>/`; `manifest.json` frozen before traffic; gzipped JSONL raw; pure-stdlib analysis plus fixture and negative tests; commit raw if <= 50 MB gzipped, otherwise keep the raw archive and commit manifest, checksums, and analysis. Every figure cites run ID, Git SHA, manifest hash, raw file and script. |
 | 9 | Exclusions | No F4 aggregation, F5 faults/replicas/issuer/broker partition, F7/F8, TLS/mobile/load balancer, schema/wire changes, many-room or direct-room fanout, Redis durability, or PostgreSQL failover. |
 
@@ -157,11 +162,14 @@ regenerating a run:
 mkdir -p .local/f3.1/restore
 tar xzf docs/experiments/f3.1/runs/f3.1-evidence-20261206.tar.gz \
   -C .local/f3.1/restore
-cd .local/f3.1/restore/f3.1-b2c-601
-sha256sum -c checksums.sha256
-python3 /path/to/repo/docs/experiments/f3.1/analysis/analyze.py \
-  --run-dir . --out /tmp/f3.1-regenerate-601
+( cd .local/f3.1/restore/f3.1-b2c-601 && sha256sum -c checksums.sha256 )
+python3 docs/experiments/f3.1/analysis/analyze.py \
+  --run-dir .local/f3.1/restore/f3.1-b2c-601 --out /tmp/f3.1-regenerate-601
 ```
+
+Run the commands from the repository root; the parenthesised `cd` keeps the
+checksum step inside the restored run while the analyzer and cell aggregator
+remain repo-root-relative.
 
 The committed cell tables and figures are under `cells/`. They can be
 regenerated from the restored runs:
@@ -185,9 +193,15 @@ observed and not explained by a recorded design choice:
 
 - generator lag p99 above 10 ms, or any skipped offer in the measured window
   (warmup-only skips are recorded separately);
-- a pinned CPU's per-core mean above 80% for the measured window;
-- PostgreSQL wait events above 10% of sampled client backends;
-- swap activity, or fsync median above 2 ms;
+- a pinned CPU's per-core mean above 80% for the measured window. F3.1's
+  `analyze.py` averaged container CPU over the whole run, not the measure
+  window; the accepted cells' measure-window medians are 63.9% (Cell A) and
+  50.4% (Cell B), so acceptance does not change. F4+ must filter to
+  `[warmup_end_ns, measure_end_ns]` and enforce the window;
+- PostgreSQL wait events above 10% of sampled client backends. F3.1 checked
+  this from the raw metrics but did not enforce it in `headroom.invalid`;
+- swap activity, or fsync median above 2 ms. F3.1 checked these from the raw
+  metrics but did not enforce them in `headroom.invalid`;
 - any correctness failure: missing body, duplicate canonical message,
   wrong-room receipt, or a reader socket loss during the baseline.
 

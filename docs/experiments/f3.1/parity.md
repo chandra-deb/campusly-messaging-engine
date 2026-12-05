@@ -1,7 +1,8 @@
 # F3.1 parity table: what is actually compared
 
-Status: **PROPOSED for the F3.1 manifest, before any timing.** This table is
-required by the [F3.1 brief](../../handoff/F2.2.md#next-milestone-brief-f31--open-loop-load-generator-parity-instrumentation-and-baseline-performance-study)
+Status: **FROZEN for the F3.1 manifest; implemented and measured; see the
+[F3.1 evidence](../../engineering/evidence/F3.1.md).** This table is required by
+the [F3.1 brief](../../handoff/F2.2.md#next-milestone-brief-f31--open-loop-load-generator-parity-instrumentation-and-baseline-performance-study)
 and the [experimental protocol](../protocol.md). It identifies every extra
 fetch, retry, authorization check and history page between the HTTP reference
 path and the A2 live-hint path. The hint frame and the sender ACK are not
