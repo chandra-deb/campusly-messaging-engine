@@ -598,18 +598,30 @@ func runEdge(ctx context.Context, db *sql.DB, getenv func(string) string) error 
 	case opsErr = <-opsDone:
 	}
 
-	wsShutCtx, wsShutCancel := context.WithTimeout(context.Background(), 2*time.Second)
-	_ = wsSrv.Shutdown(wsShutCtx)
-	wsShutCancel()
+	// Stop accepting new WS upgrades concurrently with Drain so /readyz flips
+	// to 503 immediately on signal even if a non-upgraded HTTP request stalls.
+	wsShutDone := make(chan struct{})
+	go func() {
+		defer close(wsShutDone)
+		wsShutCtx, wsShutCancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer wsShutCancel()
+		if err := wsSrv.Shutdown(wsShutCtx); err != nil {
+			_ = wsSrv.Close()
+		}
+	}()
 
 	drainCtx, drainCancel := context.WithTimeout(context.Background(), ecfg.edge.DrainTimeout+time.Second)
 	drainErr := srvEngine.Drain(drainCtx)
 	drainCancel()
+	<-wsShutDone
 
 	// Close operations last so /readyz and /metrics stay observable through
 	// the drain, including the recorded messaging_ws_drain_seconds gauge.
 	opsShutCtx, opsShutCancel := context.WithTimeout(context.Background(), 2*time.Second)
 	opsShutdownErr := opsSrv.Shutdown(opsShutCtx)
+	if opsShutdownErr != nil {
+		_ = opsSrv.Close()
+	}
 	opsShutCancel()
 
 	switch {
