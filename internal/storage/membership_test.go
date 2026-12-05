@@ -34,5 +34,9 @@ func TestIsMember(t *testing.T) {
 		if member || err != nil {
 			t.Fatalf("invalid UUID produced %v, %v", member, err)
 		}
+		member, err = (Store{}).IsMember(t.Context(), "demo", id, "human:123")
+		if member || !errors.Is(err, ErrInvalid) {
+			t.Fatalf("nil DB with invalid UUID produced %v, %v", member, err)
+		}
 	}
 }

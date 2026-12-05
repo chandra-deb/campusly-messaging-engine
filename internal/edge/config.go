@@ -143,7 +143,7 @@ func canonicalOrigin(raw string) (string, error) {
 	}
 	if port != "" {
 		digits := port[1:]
-		if strings.IndexFunc(digits, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
+		if len(digits) == 0 || digits[0] == '0' || strings.IndexFunc(digits, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
 			return "", invalid
 		}
 		if _, err := strconv.ParseUint(digits, 10, 16); err != nil {

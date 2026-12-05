@@ -26,21 +26,28 @@ type Subscriber interface {
 var _ Subscriber = (*RedisClient)(nil)
 
 type redisSubscription struct {
-	sock         *socket
-	channel      string
-	pingInterval time.Duration
-	pongTimeout  time.Duration
-	nonce        string
-	pongBy       time.Time
-	writeMu      sync.Mutex
-	closeOnce    sync.Once
-	closed       chan struct{}
+	sock          *socket
+	channel       string
+	pingInterval  time.Duration
+	pongTimeout   time.Duration
+	nonce         string
+	pongBy        time.Time
+	writeMu       sync.Mutex
+	closeOnce     sync.Once
+	sockCloseOnce sync.Once
+	closed        chan struct{}
+}
+
+func (s *redisSubscription) closeSocket() {
+	s.sockCloseOnce.Do(func() {
+		_ = s.sock.Close()
+	})
 }
 
 func (s *redisSubscription) Close() error {
 	s.closeOnce.Do(func() {
 		close(s.closed)
-		_ = s.sock.Close()
+		s.closeSocket()
 	})
 	return nil
 }
@@ -48,17 +55,29 @@ func (s *redisSubscription) Close() error {
 // A canceled operation may leave a partial RESP frame. Discard its socket,
 // including when cancellation interrupts a keepalive write.
 func (s *redisSubscription) withContext(ctx context.Context, operation func() error) error {
-	stop := context.AfterFunc(ctx, func() { s.Close() })
-	err := ctx.Err()
-	if err == nil {
-		err = operation()
+	if err := ctx.Err(); err != nil {
+		s.closeSocket()
+		return err
 	}
+	select {
+	case <-s.closed:
+		return ErrClosed
+	default:
+	}
+	stop := context.AfterFunc(ctx, func() { s.closeSocket() })
+	err := operation()
 	stop()
 	if ctx.Err() != nil {
-		err = ctx.Err()
+		s.closeSocket()
+		return ctx.Err()
 	}
 	if err != nil {
-		s.Close()
+		select {
+		case <-s.closed:
+			return ErrClosed
+		default:
+		}
+		s.closeSocket()
 		return sanitized(ctx, err)
 	}
 	select {
@@ -215,7 +234,7 @@ func (s *redisSubscription) nextFrame() (pubsubFrame, error) {
 	timer := time.AfterFunc(s.pingInterval, func() {
 		err := s.sendPing()
 		if err != nil {
-			s.Close()
+			s.closeSocket()
 		}
 		pingDone <- err
 	})
@@ -236,12 +255,12 @@ func (s *redisSubscription) Receive(ctx context.Context) ([]byte, error) {
 			if err != nil {
 				return err
 			}
-			// Even a continuous stream of buffered messages cannot postpone
-			// the outstanding pong across calls to Receive.
-			if s.nonce != "" && !time.Now().Before(s.pongBy) {
-				return context.DeadlineExceeded
-			}
 			if frame.message(s.channel) {
+				// Even a continuous stream of buffered messages cannot postpone
+				// the outstanding pong across calls to Receive.
+				if s.nonce != "" && !time.Now().Before(s.pongBy) {
+					return context.DeadlineExceeded
+				}
 				payload = []byte(frame[2].text)
 				return nil
 			}

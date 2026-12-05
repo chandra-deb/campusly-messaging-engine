@@ -29,18 +29,15 @@ type MembershipStore interface {
 	IsMember(ctx context.Context, app, conversationID, principal string) (bool, error)
 }
 
-type Subscription interface {
-	// Receive observes cancellation. Close releases the connection and may race
-	// with an outstanding Receive.
-	Receive(ctx context.Context) ([]byte, error)
-	Close() error
-}
+type Subscription = broker.Subscription
 
 type Subscriber interface {
 	// The context bounds subscription establishment through the broker ACK.
 	Subscribe(ctx context.Context, channel string) (Subscription, error)
 	CheckSubscribe(ctx context.Context, app string) error
 }
+
+var _ Subscriber = (*broker.RedisClient)(nil)
 
 const overCapacityLimit = 32
 
@@ -94,7 +91,7 @@ func New(cfg Config, verifier Verifier, store MembershipStore, subscriber Subscr
 	}
 	readyCtx, cancelReady := context.WithCancel(context.Background())
 	return &Server{
-		DecodeHint: decodeHint,
+		DecodeHint: broker.DecodeHint,
 		cfg:        cfg, origins: origins, verifier: verifier, store: store, broker: subscriber,
 		readyDB: readyDB, now: time.Now, logger: slog.Default(),
 		sessions: make(map[*session]struct{}), drainDone: make(chan struct{}),
@@ -212,27 +209,15 @@ func (s *Server) reserve() *session {
 	return x
 }
 
-func (s *Server) activate(x *session, expiry time.Time) closeStatus {
+// activate transitions a session from pending to active immediately after
+// {"type":"ready"} has been written to the WebSocket.
+func (s *Server) activate(x *session) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	x.mu.Lock()
-	defer x.mu.Unlock()
-
-	if s.draining.Load() {
-		return serviceRestart
-	}
-	if !s.now().Before(expiry) {
-		return authFailed
-	}
-	if x.terminal != (closeStatus{}) {
-		return x.terminal
-	}
-
 	x.active = true
 	s.pending--
 	s.admissions.Add(1)
 	s.connectionsActive.Add(1)
-	return closeStatus{}
+	s.mu.Unlock()
 }
 
 func (s *Server) release(x *session) {

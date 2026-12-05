@@ -138,18 +138,26 @@ func (x *session) serve(conn *websocket.Conn) {
 	conn.SetPingHandler(x.receivePing)
 	conn.SetPongHandler(x.receivePong)
 
+	var reason closeStatus
+	var writeCloseFrame bool
+	defer func() {
+		x.cancel()
+		x.closeSubscription()
+		if writeCloseFrame {
+			x.writeClose(conn, reason)
+		}
+		_ = conn.Close()
+		x.workers.Wait()
+	}()
+
 	decision := x.admit(conn)
-	reason := decision.reason
+	reason = decision.reason
 	if reason != (closeStatus{}) {
 		s.admissionFailures.Add(1)
 	} else {
 		reason = x.run(conn, decision)
 	}
-	x.cancel()
-	x.closeSubscription()
-	x.writeClose(conn, reason)
-	_ = conn.Close()
-	x.workers.Wait()
+	writeCloseFrame = true
 }
 
 type admission struct {
@@ -177,7 +185,7 @@ func (x *session) admit(conn *websocket.Conn) admission {
 		return deny(authFailed)
 	}
 	claims, err := s.verifier.VerifyAt(request.credential, s.now())
-	if err != nil || claims == nil || claims.ExpiresAt == nil {
+	if err != nil || claims == nil || claims.ExpiresAt == nil || claims.App != s.cfg.App || !claims.Principal().Valid() {
 		return deny(authFailed)
 	}
 	expiry := claims.ExpiresAt.Time.Add(identity.ClockLeeway)
@@ -222,9 +230,10 @@ func (x *session) admit(conn *websocket.Conn) admission {
 	if !member {
 		return deny(notAuthorized)
 	}
-	if reason = s.activate(x, expiry); reason != (closeStatus{}) {
-		return admission{reason: reason}
+	if reason = x.writeText(conn, []byte(`{"type":"ready"}`), expiry, false); reason != (closeStatus{}) {
+		return deny(reason)
 	}
+	s.activate(x)
 	return admission{conversation: request.conversation, principal: principal, expiry: expiry, lastCheckStarted: lastCheckStarted}
 }
 
@@ -284,11 +293,18 @@ func (x *session) readAuth(conn *websocket.Conn) (authRequest, closeStatus) {
 }
 
 func admissionReadError(err error) closeStatus {
+	if errors.Is(err, websocket.ErrReadLimit) {
+		return invalidFrame
+	}
 	var timeout net.Error
 	if errors.As(err, &timeout) && timeout.Timeout() {
 		return admissionTimeout
 	}
-	return normalClose
+	var closeErr *websocket.CloseError
+	if errors.As(err, &closeErr) && closeErr.Code != websocket.CloseAbnormalClosure {
+		return normalClose
+	}
+	return transportEnded
 }
 
 // strictObject accepts exactly the supplied keys, once each, with scalar
@@ -329,39 +345,14 @@ func strictObject(raw []byte, keys ...string) (map[string]json.Token, bool) {
 	return fields, true
 }
 
-func decodeHint(raw []byte) (broker.Hint, error) {
-	fields, ok := strictObject(raw, "schema_version", "event_id", "event_type", "app", "conversation_id", "seq", "created_at")
-	if !ok {
-		return broker.Hint{}, broker.ErrInvalidHint
-	}
-	version, _ := fields["schema_version"].(json.Number)
-	sequence, _ := fields["seq"].(json.Number)
-	seq, err := sequence.Int64()
-	event, _ := fields["event_id"].(string)
-	kind, _ := fields["event_type"].(string)
-	app, _ := fields["app"].(string)
-	conversation, _ := fields["conversation_id"].(string)
-	created, _ := fields["created_at"].(string)
-	at, timeErr := time.Parse(broker.TimestampLayout, created)
-	if version != "1" || err != nil || seq <= 0 || kind != broker.EventTypeMessageCreated ||
-		!uuid.MatchString(event) || event != strings.ToLower(event) || !appName.MatchString(app) ||
-		!uuid.MatchString(conversation) || conversation != strings.ToLower(conversation) ||
-		timeErr != nil || at.Format(broker.TimestampLayout) != created {
-		return broker.Hint{}, broker.ErrInvalidHint
-	}
-	return broker.Hint{
-		SchemaVersion: broker.HintSchemaVersion, EventID: event, EventType: kind,
-		App: app, ConversationID: conversation, Sequence: seq, CreatedAt: created,
-	}, nil
-}
-
 type outboundQueue struct {
-	frames              [][]byte
-	head, length, bytes int
+	frames                       [][]byte
+	head, length, bytes          int
+	inFlightHints, inFlightBytes int
 }
 
 func (q *outboundQueue) push(frame []byte, maxHints, maxBytes int) bool {
-	if q.length >= maxHints || q.bytes+len(frame) > maxBytes {
+	if q.length+q.inFlightHints >= maxHints || q.bytes+q.inFlightBytes+len(frame) > maxBytes {
 		return false
 	}
 	if q.frames == nil {
@@ -382,7 +373,19 @@ func (q *outboundQueue) pop() []byte {
 	q.head = (q.head + 1) % len(q.frames)
 	q.length--
 	q.bytes -= len(frame)
+	q.inFlightHints++
+	q.inFlightBytes += len(frame)
 	return frame
+}
+
+func (q *outboundQueue) completeInFlight(size int) {
+	if q.inFlightHints > 0 {
+		q.inFlightHints--
+	}
+	q.inFlightBytes -= size
+	if q.inFlightBytes < 0 {
+		q.inFlightBytes = 0
+	}
 }
 
 func (x *session) closeSubscription() {
@@ -395,7 +398,7 @@ func (x *session) receiveHints(conversation string) {
 	s := x.server
 	decode := s.DecodeHint
 	if decode == nil {
-		decode = decodeHint
+		decode = broker.DecodeHint
 	}
 	var recent [dedupSize]string
 	seen := make(map[string]struct{}, dedupSize)
@@ -406,13 +409,18 @@ func (x *session) receiveHints(conversation string) {
 			return
 		}
 		if err != nil {
+			if errors.Is(err, broker.ErrClosed) {
+				return
+			}
 			s.subscribeErrors.Add(1)
+			x.closeSubscription()
 			x.stop(unavailable)
 			return
 		}
 		hint, err := decode(raw)
 		if err != nil || hint.App != s.cfg.App || hint.ConversationID != conversation {
 			s.subscribeErrors.Add(1)
+			x.closeSubscription()
 			x.stop(unavailable)
 			return
 		}
@@ -425,6 +433,7 @@ func (x *session) receiveHints(conversation string) {
 		}{"hint", hint})
 		if err != nil {
 			s.subscribeErrors.Add(1)
+			x.closeSubscription()
 			x.stop(unavailable)
 			return
 		}
@@ -481,11 +490,16 @@ func (x *session) receivePong(payload string) error {
 
 func (x *session) readClient(conn *websocket.Conn) {
 	_, _, err := conn.NextReader()
-	if err == nil {
+	if err == nil || errors.Is(err, websocket.ErrReadLimit) {
 		x.stop(invalidFrame)
-	} else {
-		x.stop(normalClose)
+		return
 	}
+	var closeErr *websocket.CloseError
+	if errors.As(err, &closeErr) && closeErr.Code != websocket.CloseAbnormalClosure {
+		x.stop(normalClose)
+		return
+	}
+	x.stop(transportEnded)
 }
 
 type membershipResult struct {
@@ -504,9 +518,6 @@ func (x *session) revalidate(decision admission, result chan<- membershipResult)
 
 func (x *session) run(conn *websocket.Conn, decision admission) closeStatus {
 	s := x.server
-	if reason := x.writeText(conn, []byte(`{"type":"ready"}`), decision.expiry, false); reason != (closeStatus{}) {
-		return reason
-	}
 
 	x.mu.Lock()
 	if s.draining.Load() {
@@ -576,11 +587,16 @@ func (x *session) run(conn *websocket.Conn, decision admission) closeStatus {
 				return notAuthorized
 			}
 			if dispatch != nil {
-				if reason := x.writeText(conn, dispatch, decision.expiry, true); reason != (closeStatus{}) {
+				reason := x.writeText(conn, dispatch, decision.expiry, true)
+				frameBytes := len(dispatch)
+				dispatch = nil
+				x.mu.Lock()
+				x.queue.completeInFlight(frameBytes)
+				x.mu.Unlock()
+				if reason != (closeStatus{}) {
 					return reason
 				}
 				s.hintsSent.Add(1)
-				dispatch = nil
 			}
 			continue
 		default:
@@ -645,10 +661,17 @@ func (x *session) writeText(conn *websocket.Conn, frame []byte, expiry time.Time
 	if !now.Before(expiry) {
 		return authFailed
 	}
-	_ = conn.SetWriteDeadline(x.wallDeadline(now.Add(x.server.cfg.WriteTimeout), expiry))
+	writeLimit := now.Add(x.server.cfg.WriteTimeout)
+	effectiveLimit := earlier(writeLimit, expiry)
+	if x.server.draining.Load() {
+		effectiveLimit = earlier(effectiveLimit, x.server.drainDeadline)
+	}
+	clamped := effectiveLimit.Before(writeLimit)
+	_ = conn.SetWriteDeadline(time.Now().Add(effectiveLimit.Sub(now)))
 	if err := conn.WriteMessage(websocket.TextMessage, frame); err != nil {
 		var timeout net.Error
-		if hint && errors.As(err, &timeout) && timeout.Timeout() {
+		if hint && !clamped && errors.As(err, &timeout) && timeout.Timeout() &&
+			!x.server.draining.Load() && x.server.now().Before(expiry) {
 			x.recordSlowClose()
 		}
 		return transportEnded

@@ -326,8 +326,8 @@ func TestSubscriptionInterrupted(t *testing.T) {
 			select {
 			case err := <-done:
 				if at == "close" {
-					if err != errNetwork && err != ErrClosed {
-						t.Fatalf("close error %v", err)
+					if err != ErrClosed {
+						t.Fatalf("close error = %v, want %v", err, ErrClosed)
 					}
 				} else if err != context.Canceled {
 					t.Fatalf("cancel error %v", err)
@@ -336,7 +336,12 @@ func TestSubscriptionInterrupted(t *testing.T) {
 				t.Fatal("blocked after interruption")
 			}
 			if sub != nil {
-				if _, err := sub.Receive(t.Context()); err == nil {
+				_, err := sub.Receive(t.Context())
+				if at == "close" {
+					if err != ErrClosed {
+						t.Fatalf("post-close Receive = %v, want %v", err, ErrClosed)
+					}
+				} else if err == nil {
 					t.Fatal("subscription survived interruption")
 				}
 			}

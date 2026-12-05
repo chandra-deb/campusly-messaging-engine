@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"github.com/golang-jwt/jwt/v5"
 	"os"
 	"path/filepath"
@@ -334,4 +335,27 @@ func TestVerifyAtBoundaries(t *testing.T) {
 			}
 		})
 	}
+	t.Run("concurrent", func(t *testing.T) {
+		errs := make(chan error, 16)
+		for i := range 16 {
+			wantValid := i%2 == 0
+			now := exp.Add(ClockLeeway - time.Millisecond)
+			if !wantValid {
+				now = exp.Add(ClockLeeway)
+			}
+			go func(check time.Time, valid bool) {
+				claims, err := v.VerifyAt(raw, check)
+				if (err == nil) != valid || (claims != nil) != valid {
+					errs <- errors.New("unexpected VerifyAt concurrency result")
+					return
+				}
+				errs <- nil
+			}(now, wantValid)
+		}
+		for range 16 {
+			if err := <-errs; err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
 }

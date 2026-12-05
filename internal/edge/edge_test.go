@@ -839,7 +839,7 @@ func TestHintValidation(t *testing.T) {
 		strings.TrimSuffix(valid, "}") + `,"body":"forbidden"}`,
 		strings.Replace(valid, `"event_id":"12345678-1234-1234-1234-000000000001",`, "", 1),
 	} {
-		if _, err := decodeHint([]byte(raw)); !errors.Is(err, broker.ErrInvalidHint) {
+		if _, err := broker.DecodeHint([]byte(raw)); !errors.Is(err, broker.ErrInvalidHint) {
 			t.Errorf("invalid hint accepted %q (%v)", raw, err)
 		}
 	}
@@ -850,7 +850,7 @@ func TestHintValidation(t *testing.T) {
 			var decoded atomic.Int32
 			f.server.DecodeHint = func(raw []byte) (broker.Hint, error) {
 				decoded.Add(1)
-				return decodeHint(raw)
+				return broker.DecodeHint(raw)
 			}
 			f.start(t, nil)
 			c := f.dial(t, nil)
@@ -1310,5 +1310,124 @@ func TestReadinessTimeoutBoundsWaiters(t *testing.T) {
 		if code != 503 || time.Since(start) > testDeadline || calls.Load() != 1 || f.broker.checks.Load() != 0 {
 			t.Fatal("readiness wait was unbounded or restarted the blocked check")
 		}
+	}
+}
+
+func TestReadyWriteFailureIsAdmissionFailure(t *testing.T) {
+	cfg := DefaultConfig(testApp)
+	cfg.WriteTimeout = 100 * time.Millisecond
+	cfg.MaxConnections, cfg.MaxPendingAdmissions = 2, 1
+	f := fixture(t, cfg)
+	blocked := make(chan struct{}, 1)
+	f.start(t, func(c net.Conn) net.Conn {
+		return &blockWriteConn{Conn: c, blocked: blocked, closed: make(chan struct{}), block: func(p []byte) bool {
+			return len(p) > 0 && p[0] == 0x80|websocket.TextMessage && strings.Contains(string(p), `"type":"ready"`)
+		}}
+	})
+	c := f.dial(t, nil)
+	authenticate(t, c)
+	waitSignal(t, blocked)
+	// While ready write is stalled, the pending slot must still be held so a second
+	// connection hits the pending cap with 4429 rather than admitting prematurely.
+	wantClose(t, f.dial(t, nil), connectionLimit)
+	wantClose(t, c, closeStatus{websocket.CloseAbnormalClosure, "unexpected EOF"})
+	deadline := time.Now().Add(testDeadline)
+	for time.Now().Before(deadline) {
+		if f.server.admissionFailures.Load() >= 2 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if f.server.admissions.Load() != 0 || f.server.connectionsActive.Load() != 0 || f.server.admissionFailures.Load() != 2 {
+		t.Fatalf("ready write failure metrics: admissions=%d active=%d failures=%d",
+			f.server.admissions.Load(), f.server.connectionsActive.Load(), f.server.admissionFailures.Load())
+	}
+}
+
+func TestInFlightHintCountsAgainstQueueBounds(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		queueHints int
+		queueBytes int
+	}{
+		{"single hint in flight", 1, 65536},
+		{"tight byte budget with in flight", 256, 512},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := DefaultConfig(testApp)
+			cfg.MaxQueueHints, cfg.MaxQueueBytes = tc.queueHints, tc.queueBytes
+			f := fixture(t, cfg)
+			entered := make(chan struct{})
+			cancelled := make(chan struct{})
+			var calls atomic.Int32
+			f.server.store = memberFunc(func(ctx context.Context, app, room, principal string) (bool, error) {
+				if calls.Add(1) == 3 {
+					close(entered)
+					<-ctx.Done()
+					close(cancelled)
+					return false, ctx.Err()
+				}
+				return true, nil
+			})
+			f.start(t, nil)
+			c := f.dial(t, nil)
+			authenticate(t, c)
+			wantReady(t, c)
+			f.sub.hints <- hint(t, 1)
+			waitSignal(t, entered)
+			// With MaxQueueHints=1 and hint 1 in flight, a single additional hint overflows.
+			// With MaxQueueBytes=512 (~220B/frame), hint 1 in flight + hints 2 & 3 exceed 512B.
+			f.sub.hints <- hint(t, 2)
+			if tc.queueHints > 1 {
+				f.sub.hints <- hint(t, 3)
+			}
+			waitSignal(t, cancelled)
+			wantClose(t, c, slowConsumer)
+			if f.server.slowConsumerCloses.Load() != 1 || f.server.hintsSent.Load() != 0 {
+				t.Fatalf("unexpected metrics: slow=%d sent=%d", f.server.slowConsumerCloses.Load(), f.server.hintsSent.Load())
+			}
+		})
+	}
+}
+
+func TestExpiryClampedWriteDoesNotCountSlowConsumer(t *testing.T) {
+	cfg := DefaultConfig(testApp)
+	cfg.WriteTimeout = 5 * time.Second
+	f := fixture(t, cfg)
+	f.server.verifier = verifyFunc(func(raw string, now time.Time) (*identity.Claims, error) {
+		return claims("history", now.Add(-identity.ClockLeeway+150*time.Millisecond)), nil
+	})
+	blocked := make(chan struct{}, 1)
+	f.start(t, stallWrites(websocket.TextMessage, blocked, nil))
+	c := f.dial(t, nil)
+	authenticate(t, c)
+	wantReady(t, c)
+	f.sub.hints <- hint(t, 1)
+	waitSignal(t, blocked)
+	wantClose(t, c, closeStatus{websocket.CloseAbnormalClosure, "unexpected EOF"})
+	if f.server.slowConsumerCloses.Load() != 0 || f.server.hintsSent.Load() != 0 {
+		t.Fatalf("expiry-clamped write miscounted slow consumer: slow=%d sent=%d",
+			f.server.slowConsumerCloses.Load(), f.server.hintsSent.Load())
+	}
+}
+
+func TestCanonicalOriginPortStrictnessAndClaimDefenseInDepth(t *testing.T) {
+	for _, bad := range []string{"https://example.com:0", "https://example.com:0080", "http://[::1]:0", "http://[::1]:080"} {
+		if _, err := ParseAllowedOrigins(bad); err == nil {
+			t.Errorf("ParseAllowedOrigins accepted invalid port %q", bad)
+		}
+	}
+	f := fixture(t, DefaultConfig(testApp))
+	f.server.verifier = verifyFunc(func(raw string, now time.Time) (*identity.Claims, error) {
+		c := claims("history", now.Add(time.Hour))
+		c.App = "other-app"
+		return c, nil
+	})
+	f.start(t, nil)
+	c := f.dial(t, nil)
+	authenticate(t, c)
+	wantClose(t, c, authFailed)
+	if f.broker.calls.Load() != 0 || f.server.admissionFailures.Load() != 1 {
+		t.Fatal("wrong-app verifier claim was not rejected before subscribe")
 	}
 }
