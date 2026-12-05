@@ -1,0 +1,86 @@
+PASS agent send and human history
+PASS outbox worker publish
+PASS edge live hint and history sync
+...............................................................
+----------------------------------------------------------------------
+Ran 63 tests in 7.599s
+
+OK
+test_app_partition_and_http_boundary (__main__.Foundation.test_app_partition_and_http_boundary) ... ok
+test_atomic_send_and_cursor (__main__.Foundation.test_atomic_send_and_cursor) ... ok
+test_concurrent_direct_provision (__main__.Foundation.test_concurrent_direct_provision) ... ok
+test_concurrent_migrators (__main__.Foundation.test_concurrent_migrators) ...  Container msg-f0-6200178b124cace9-migrate-run-d4a7ac458189 Creating 
+ Container msg-f0-6200178b124cace9-migrate-run-54f7ea2dcca6 Creating 
+ Container msg-f0-6200178b124cace9-migrate-run-54f7ea2dcca6 Created 
+ Container msg-f0-6200178b124cace9-migrate-run-d4a7ac458189 Created 
+ok
+test_direct_pairs (__main__.Foundation.test_direct_pairs) ... ok
+test_fresh_concurrent_migrators (__main__.Foundation.test_fresh_concurrent_migrators) ... ok
+test_identity_and_membership (__main__.Foundation.test_identity_and_membership) ... ok
+test_legacy_schema_backfill (__main__.Foundation.test_legacy_schema_backfill) ... ok
+test_open_admission (__main__.Foundation.test_open_admission) ... ok
+test_outbox_rollback_and_restart (__main__.Foundation.test_outbox_rollback_and_restart) ...  Container msg-f0-6200178b124cace9-api-1 Restarting 
+ Container msg-f0-6200178b124cace9-api-1 Started 
+ok
+test_payload_bounds (__main__.Foundation.test_payload_bounds) ... ok
+test_readiness_and_liveness_with_incompatible_schema (__main__.Foundation.test_readiness_and_liveness_with_incompatible_schema) ... ok
+test_send_blocked_by_concurrent_member_removal (__main__.Foundation.test_send_blocked_by_concurrent_member_removal) ... ok
+test_service_member_and_public_managed_admission (__main__.Foundation.test_service_member_and_public_managed_admission) ... ok
+test_startup_compatibility_gate (__main__.Foundation.test_startup_compatibility_gate) ... ok
+test_v2_to_v3_upgrade (__main__.Foundation.test_v2_to_v3_upgrade) ... ok
+test_v3_to_v4_upgrade (__main__.Foundation.test_v3_to_v4_upgrade) ... ok
+test_concurrent_last_manager (__main__.GroupLifecycle.test_concurrent_last_manager) ... ok
+test_cross_app_colliding_uuid (__main__.GroupLifecycle.test_cross_app_colliding_uuid) ... ok
+test_hidden_resources_and_idempotent_management (__main__.GroupLifecycle.test_hidden_resources_and_idempotent_management) ... ok
+test_in_flight_history_keeps_its_snapshot (__main__.GroupLifecycle.test_in_flight_history_keeps_its_snapshot) ... ok
+test_invalid_lifecycle_requests_and_direct_immutability (__main__.GroupLifecycle.test_invalid_lifecycle_requests_and_direct_immutability) ... ok
+test_last_manager_with_other_members (__main__.GroupLifecycle.test_last_manager_with_other_members) ... ok
+test_legacy_zero_manager_lifecycle_and_bootstrap (__main__.GroupLifecycle.test_legacy_zero_manager_lifecycle_and_bootstrap) ... ok
+test_open_join_and_remove_orderings (__main__.GroupLifecycle.test_open_join_and_remove_orderings) ... ok
+test_removed_sender_replay_and_open_rejoin (__main__.GroupLifecycle.test_removed_sender_replay_and_open_rejoin) ... ok
+test_revocation_first_blocks_send (__main__.GroupLifecycle.test_revocation_first_blocks_send) ... ok
+test_scope_and_kind_requirements (__main__.GroupLifecycle.test_scope_and_kind_requirements) ... ok
+test_send_first_commits_before_revocation (__main__.GroupLifecycle.test_send_first_commits_before_revocation) ... ok
+test_sole_occupant_can_leave_or_be_removed (__main__.GroupLifecycle.test_sole_occupant_can_leave_or_be_removed) ... ok
+test_typed_principals_and_dot_subjects (__main__.GroupLifecycle.test_typed_principals_and_dot_subjects) ... ok
+test_accept_and_remove_invitee_orderings (__main__.Invitations.test_accept_and_remove_invitee_orderings) ... ok
+test_accept_and_revoke_orderings (__main__.Invitations.test_accept_and_revoke_orderings) ... ok
+test_accept_waits_past_expiry_and_strict_microsecond_boundary (__main__.Invitations.test_accept_waits_past_expiry_and_strict_microsecond_boundary) ... ok
+test_accepted_invitation_replay_after_role_change_leave_and_rejoin (__main__.Invitations.test_accepted_invitation_replay_after_role_change_leave_and_rejoin) ... ok
+test_concurrent_accept_replays_same_invitation (__main__.Invitations.test_concurrent_accept_replays_same_invitation) ... ok
+test_invitation_authority_loss_orderings (__main__.Invitations.test_invitation_authority_loss_orderings) ... ok
+test_invitation_cross_app_colliding_ids (__main__.Invitations.test_invitation_cross_app_colliding_ids) ... ok
+test_invitation_decline_revoke_and_reinvite (__main__.Invitations.test_invitation_decline_revoke_and_reinvite) ... ok
+test_invitation_expiry_and_lazy_resolution (__main__.Invitations.test_invitation_expiry_and_lazy_resolution) ... ok
+test_invitation_scope_and_authority_denials (__main__.Invitations.test_invitation_scope_and_authority_denials) ... ok
+test_invitation_strict_json_and_empty_bodies (__main__.Invitations.test_invitation_strict_json_and_empty_bodies) ... ok
+test_invitation_typed_and_dot_subjects (__main__.Invitations.test_invitation_typed_and_dot_subjects) ... ok
+test_manager_and_service_invitation_lifecycle (__main__.Invitations.test_manager_and_service_invitation_lifecycle) ... ok
+test_open_join_closes_live_and_overdue_invitations (__main__.Invitations.test_open_join_closes_live_and_overdue_invitations) ... ok
+test_edge_admission_framing_origin_and_uniform_4403_oracle (__main__.LiveEdgeIntegrationTest.test_edge_admission_framing_origin_and_uniform_4403_oracle) ... ok
+test_edge_broker_and_client_keepalive (__main__.LiveEdgeIntegrationTest.test_edge_broker_and_client_keepalive) ... ok
+test_edge_duplicate_out_of_order_and_hint_before_ack (__main__.LiveEdgeIntegrationTest.test_edge_duplicate_out_of_order_and_hint_before_ack) ... ok
+test_edge_live_delivery_two_identities_direct_group_role_change_and_privacy (__main__.LiveEdgeIntegrationTest.test_edge_live_delivery_two_identities_direct_group_role_change_and_privacy) ... ok
+test_edge_live_revocation_dispatch_idle_sweep_and_open_rejoin (__main__.LiveEdgeIntegrationTest.test_edge_live_revocation_dispatch_idle_sweep_and_open_rejoin) ... ok
+test_edge_redis_acl_broker_outage_api_independence_and_graceful_drain (__main__.LiveEdgeIntegrationTest.test_edge_redis_acl_broker_outage_api_independence_and_graceful_drain) ... ok
+test_edge_slow_consumer_4409_connection_cap_4429_and_resync (__main__.LiveEdgeIntegrationTest.test_edge_slow_consumer_4409_connection_cap_4429_and_resync) ... ok
+test_edge_token_expiry_renewal_and_missed_hint_catchup (__main__.LiveEdgeIntegrationTest.test_edge_token_expiry_renewal_and_missed_hint_catchup) ... ok
+test_broker_offline_during_commit_and_recovery (__main__.OutboxWorker.test_broker_offline_during_commit_and_recovery) ... ok
+test_concurrent_workers_exclusivity_fencing_and_no_lock_across_io (__main__.OutboxWorker.test_concurrent_workers_exclusivity_fencing_and_no_lock_across_io) ... ok
+test_crash_after_publish_before_mark_duplicate_event_id_and_lease_expiry (__main__.OutboxWorker.test_crash_after_publish_before_mark_duplicate_event_id_and_lease_expiry) ... ok
+test_outbox_check_constraints_and_future_timestamp_stats (__main__.OutboxWorker.test_outbox_check_constraints_and_future_timestamp_stats) ... ok
+test_outbox_hint_payload_zero_subscribers_and_metrics (__main__.OutboxWorker.test_outbox_hint_payload_zero_subscribers_and_metrics) ... ok
+test_redis_acl_tenant_isolation_log_hygiene_and_graceful_shutdown (__main__.OutboxWorker.test_redis_acl_tenant_isolation_log_hygiene_and_graceful_shutdown) ... ok
+test_concurrent_keyed_provision_identical_and_conflicting (__main__.ProvisioningAndDiscovery.test_concurrent_keyed_provision_identical_and_conflicting) ... ok
+test_concurrent_keyed_provision_rolls_back_seed_failure (__main__.ProvisioningAndDiscovery.test_concurrent_keyed_provision_rolls_back_seed_failure) ... ok
+test_discovery_keyset_ties_and_microseconds (__main__.ProvisioningAndDiscovery.test_discovery_keyset_ties_and_microseconds) ... ok
+test_discovery_visibility_filters_and_access (__main__.ProvisioningAndDiscovery.test_discovery_visibility_filters_and_access) ... ok
+test_invalid_discovery_queries_do_not_reach_storage (__main__.ProvisioningAndDiscovery.test_invalid_discovery_queries_do_not_reach_storage) ... ok
+test_keyed_provision_replay_and_conflicts (__main__.ProvisioningAndDiscovery.test_keyed_provision_replay_and_conflicts) ... ok
+test_provision_key_namespaces_and_input_validation (__main__.ProvisioningAndDiscovery.test_provision_key_namespaces_and_input_validation) ... ok
+test_uncertain_keyed_provision_retry (__main__.ProvisioningAndDiscovery.test_uncertain_keyed_provision_retry) ... ok
+
+----------------------------------------------------------------------
+Ran 67 tests in 246.152s
+
+OK
