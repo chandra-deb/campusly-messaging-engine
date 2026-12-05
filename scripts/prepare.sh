@@ -14,12 +14,13 @@ if [[ ! -e .local/dev.env ]]; then
   redis_pw=$(openssl rand -hex 24)
   redis_test_pw=$(openssl rand -hex 24)
   redis_edge_pw=$(openssl rand -hex 24)
+  redis_monitor_pw=$(openssl rand -hex 24)
   ( set -o noclobber
-    printf 'DB_ADMIN_PASSWORD=%s\nMESSAGING_PASSWORD=%s\nREDIS_PASSWORD=%s\nREDIS_TEST_PASSWORD=%s\nREDIS_EDGE_PASSWORD=%s\n' \
-      "$db_admin_pw" "$messaging_pw" "$redis_pw" "$redis_test_pw" "$redis_edge_pw" > .local/dev.env )
+    printf 'DB_ADMIN_PASSWORD=%s\nMESSAGING_PASSWORD=%s\nREDIS_PASSWORD=%s\nREDIS_TEST_PASSWORD=%s\nREDIS_EDGE_PASSWORD=%s\nREDIS_MONITOR_PASSWORD=%s\n' \
+      "$db_admin_pw" "$messaging_pw" "$redis_pw" "$redis_test_pw" "$redis_edge_pw" "$redis_monitor_pw" > .local/dev.env )
 fi
 chmod 600 .local/dev.env
-for key in REDIS_PASSWORD REDIS_TEST_PASSWORD REDIS_EDGE_PASSWORD; do
+for key in REDIS_PASSWORD REDIS_TEST_PASSWORD REDIS_EDGE_PASSWORD REDIS_MONITOR_PASSWORD; do
   if ! grep -q "^${key}=" .local/dev.env; then
     val=$(openssl rand -hex 24)
     if [[ -s .local/dev.env ]] && [[ "$(tail -c 1 .local/dev.env | wc -l)" -eq 0 ]]; then
