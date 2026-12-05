@@ -38,9 +38,19 @@ _MAX_MESSAGE_BYTES = 64 * 1024 * 1024
 _MAX_HANDSHAKE_BYTES = 64 * 1024
 _HINT_FIELDS = {"schema_version", "event_id", "event_type", "app",
                 "conversation_id", "seq", "created_at"}
-_LOWER_UUID_RE = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
-_APP_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
-_CREATED_AT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$")
+_LOWER_UUID_RE = re.compile(r"\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z")
+_APP_RE = re.compile(r"\A[A-Za-z0-9._-]{1,128}\Z")
+_CREATED_AT_RE = re.compile(r"\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z\Z")
+_MAX_INT64 = (1 << 63) - 1
+
+
+def _strict_json_object(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise ValueError(f"duplicate JSON key: {key}")
+        out[key] = value
+    return out
 
 Frame = collections.namedtuple("Frame", ("fin", "opcode", "payload"))
 
@@ -370,10 +380,11 @@ class WebSocketConnection:
             payload = payload.encode("utf-8")
         frame = self._encode_frame(opcode, payload, fin)
         with self._write_lock:
-            if self._closed or self._sock is None:
+            sock = self._sock
+            if self._closed or sock is None:
                 raise WebSocketError("websocket is closed")
             try:
-                self._sock.sendall(frame)
+                sock.sendall(frame)
             except OSError as error:
                 raise WebSocketError(f"websocket send failed: {error}") from error
 
@@ -403,7 +414,8 @@ class WebSocketConnection:
                 raise ValueError("close reason requires a close code")
             payload = b""
         # Bounded acquisition avoids hanging forever if another thread is stuck
-        # in sendall() on a stalled TCP socket; tearing down _raw_sock wakes both.
+        # in sendall() on a stalled TCP socket; tearing down _raw_sock wakes both
+        # without clearing _sock out from under an active _write_lock holder.
         acquired = self._write_lock.acquire(timeout=0.2)
         if acquired:
             try:
@@ -415,8 +427,14 @@ class WebSocketConnection:
                 if not was_closed and sock is not None:
                     self._close_sent = True
                     try:
-                        _, writable, _ = select.select([], [sock], [], 0.2)
-                        if writable:
+                        # Best-effort Close frame without mutating shared
+                        # settimeout() on SSL sockets or blocking on a full buffer.
+                        if not isinstance(sock, ssl.SSLSocket):
+                            _, writable, _ = select.select([], [sock], [], 0.1)
+                            if writable:
+                                sock.send(self._encode_frame(_OPCODE_CLOSE, payload),
+                                          getattr(socket, "MSG_DONTWAIT", 0))
+                        else:
                             sock.settimeout(0.2)
                             sock.sendall(self._encode_frame(_OPCODE_CLOSE, payload))
                     except (OSError, ValueError):
@@ -426,7 +444,6 @@ class WebSocketConnection:
         else:
             self._closed = True
             sock = self._raw_sock
-            self._sock = None
             self._raw_sock = None
         if sock is not None:
             try:
@@ -644,9 +661,12 @@ class LiveSubscription:
                                separators=(",", ":"))
             ws.send_text(frame)
             while True:
-                raw = ws.recv_text(timeout=timeout)
                 try:
-                    data = json.loads(raw)
+                    raw = ws.recv_text(timeout=timeout)
+                except TimeoutError as error:
+                    raise WebSocketError("websocket ready timed out") from error
+                try:
+                    data = json.loads(raw, object_pairs_hook=_strict_json_object)
                 except ValueError as error:
                     raise WebSocketError("server sent invalid JSON before ready") from error
                 if not isinstance(data, dict):
@@ -673,7 +693,7 @@ class LiveSubscription:
     def recv_hint(self, timeout=None):
         raw = self.ws.recv_text(timeout)
         try:
-            data = json.loads(raw)
+            data = json.loads(raw, object_pairs_hook=_strict_json_object)
         except ValueError as error:
             raise WebSocketError("server sent invalid hint JSON") from error
         if not isinstance(data, dict) or set(data) != {"type", "hint"} or data.get("type") != "hint":
@@ -706,7 +726,7 @@ class LiveSubscription:
         except ValueError as error:
             raise WebSocketError("invalid hint created_at") from error
         if (not isinstance(hint["seq"], int) or isinstance(hint["seq"], bool)
-                or hint["seq"] < 1):
+                or hint["seq"] < 1 or hint["seq"] > _MAX_INT64):
             raise WebSocketError("malformed hint seq")
         return hint
 
@@ -752,6 +772,7 @@ class RoomSyncer:
         self._expired_token = None
         self._terminal = None
         self._conn_gen = 0
+        self._delivering = False
         self._stopping = False
         self._started = False
 
@@ -788,7 +809,7 @@ class RoomSyncer:
 
     # -- WebSocket reader ------------------------------------------------
 
-    def _open_connection(self, *, renew):
+    def _open_connection(self, *, renew, timeout=None):
         token = self.token_provider()
         with self._cond:
             expired = self._expired_token
@@ -797,10 +818,11 @@ class RoomSyncer:
             error.stale_token = True
             raise error
         self._stop_reader()
+        connect_timeout = self.timeout if timeout is None else min(self.timeout, timeout)
         try:
             ws = LiveSubscription.open(
                 self.ws_url, token, self.conversation_id, origin=self.origin,
-                timeout=self.timeout)
+                timeout=connect_timeout)
         except WebSocketClosed as error:
             if error.code == WS_CLOSE_AUTH_FAILED:
                 with self._cond:
@@ -897,6 +919,8 @@ class RoomSyncer:
 
     def catch_up(self):
         with self._sync_lock:
+            if self._delivering:
+                raise RuntimeError("reentrant RoomSyncer call from on_message")
             retries = 0
             while True:
                 before = self.cursor
@@ -987,30 +1011,31 @@ class RoomSyncer:
         message_id = message.get("id")
         with self._cond:
             if seq <= self.cursor:
-                if pop_pending:
-                    self.pending_sender_acks.pop(seq, None)
+                self.pending_sender_acks.pop(seq, None)
                 return False
             if seq != self.cursor + 1:
                 return False
             if isinstance(message_id, str) and message_id in self.seen_message_ids:
-                if pop_pending:
-                    self.pending_sender_acks.pop(seq, None)
+                self.pending_sender_acks.pop(seq, None)
                 return False
         if self.on_message is not None:
-            self.on_message(message)
+            self._delivering = True
+            try:
+                self.on_message(message)
+            finally:
+                self._delivering = False
         with self._cond:
             if seq != self.cursor + 1:
                 return False
             if isinstance(message_id, str):
                 if message_id in self.seen_message_ids:
-                    if pop_pending:
-                        self.pending_sender_acks.pop(seq, None)
+                    self.pending_sender_acks.pop(seq, None)
                     return False
                 self.seen_message_ids.add(message_id)
             self.messages.append(message)
             self.cursor = seq
-            if pop_pending:
-                self.pending_sender_acks.pop(seq, None)
+            # Always discard any buffered sender ACK for a sequence that just committed.
+            self.pending_sender_acks.pop(seq, None)
             self._cond.notify_all()
         return True
 
@@ -1019,8 +1044,11 @@ class RoomSyncer:
     def record_sent_message(self, message):
         seq = self._message_seq(message)
         with self._sync_lock:
+            if self._delivering:
+                raise RuntimeError("reentrant RoomSyncer call from on_message")
             with self._cond:
                 if seq <= self.cursor:
+                    self.pending_sender_acks.pop(seq, None)
                     return False
                 immediate = seq == self.cursor + 1
                 if not immediate:
@@ -1116,7 +1144,11 @@ class RoomSyncer:
                                 return
                             if self._conn_gen != conn_gen or self._terminal is not terminal:
                                 break
-                        self._open_connection(renew=True)
+                        open_budget = deadline - time.monotonic()
+                        if open_budget <= 0:
+                            raise TimeoutError(
+                                f"timed out reconnecting for seq {target}")
+                        self._open_connection(renew=True, timeout=open_budget)
                         reconnected = True
                     break
                 except WebSocketClosed as error:
@@ -1126,9 +1158,12 @@ class RoomSyncer:
                         raise
                     if getattr(error, "stale_token", False):
                         raise
-                except WebSocketError:
+                except (WebSocketError, TimeoutError):
                     if self._stopping:
                         raise WebSocketError("room syncer is closed")
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(
+                            f"timed out reconnecting for seq {target}")
             attempt = 0
             if reconnected:
                 with self._sync_lock:

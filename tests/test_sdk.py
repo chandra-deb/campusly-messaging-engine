@@ -1524,8 +1524,102 @@ class RoomSyncerTest(unittest.TestCase):
                 started = time.monotonic()
                 conn.close()
                 self.assertLess(time.monotonic() - started, 1.0)
+                # Closing while a writer holds _write_lock must NOT clear _sock
+                # underneath it (avoiding AttributeError on concurrent send).
+                self.assertIsNotNone(conn._sock)
             finally:
                 conn._write_lock.release()
+            with self.assertRaises(WebSocketError):
+                conn.send_text("after-close")
+
+    def test_reentrant_callback_and_pending_ack_cleared_on_history_commit(self):
+        first, second = make_message(1), make_message(2)
+        history = FakeHistory([[first, second], [first, second]])
+        reentrant_error = []
+        syncer_ref = []
+
+        def on_msg(msg):
+            if msg["seq"] == 1:
+                try:
+                    syncer_ref[0].catch_up()
+                except RuntimeError as err:
+                    reentrant_error.append(err)
+
+        with MockWebSocketServer(auth_handler()) as server:
+            syncer = RoomSyncer(history, server.url + "/v1/ws", CONVERSATION,
+                                on_message=on_msg)
+            syncer_ref.append(syncer)
+            try:
+                syncer.pending_sender_acks[2] = second
+                syncer.start()
+                self.assertEqual(len(reentrant_error), 1)
+                self.assertEqual([m["seq"] for m in syncer.messages], [1, 2])
+                self.assertEqual(syncer.cursor, 2)
+                self.assertEqual(syncer.pending_sender_acks, {})
+            finally:
+                syncer.close()
+
+    def test_ready_timeout_retries_within_reconnect_budget(self):
+        attempts = []
+        message = make_message(1)
+
+        def flaky_ready(peer, index):
+            attempts.append(index)
+            peer.recv_text()
+            if index == 0:
+                peer.send_text('{"type":"ready"}')
+                peer.close(WS_CLOSE_UNAVAILABLE, "unavailable")
+                return
+            if index == 1:
+                # Stall past ready timeout once; reconnect must retry!
+                time.sleep(0.5)
+                return
+            peer.send_text('{"type":"ready"}')
+            peer.send_text(hint_frame(1))
+            hold_until_closed(peer)
+
+        history = FakeHistory([[], [message]])
+        with MockWebSocketServer(flaky_ready) as server:
+            syncer = RoomSyncer(
+                history, server.url + "/v1/ws", CONVERSATION,
+                backoff_base=0.05, backoff_max=0.1, timeout=0.25,
+            )
+            try:
+                syncer.start()
+                syncer.wait_for_seq(1, timeout=4.0, reconnect=True)
+                self.assertEqual(syncer.cursor, 1)
+                self.assertGreaterEqual(len(attempts), 3)
+            finally:
+                syncer.close()
+
+    def test_duplicate_json_keys_and_int64_overflow_rejected(self):
+        def dup_hint(peer, index):
+            peer.recv_text()
+            peer.send_text('{"type":"ready"}')
+            peer.send_text(
+                '{"type":"hint","hint":{"schema_version":1,"schema_version":1,'
+                '"event_id":"00000000-0000-4000-8000-000000000001",'
+                '"event_type":"message.created.v1","app":"demo",'
+                f'"conversation_id":"{CONVERSATION}","seq":1,'
+                '"created_at":"2026-12-04T12:00:00.123456Z"}}'
+            )
+            hold_until_closed(peer)
+
+        with MockWebSocketServer(dup_hint) as server:
+            sub = LiveSubscription.open(server.url, "credential", CONVERSATION, timeout=2.0)
+            try:
+                with self.assertRaises(WebSocketError):
+                    sub.recv_hint(timeout=2.0)
+            finally:
+                sub.close()
+
+        with MockWebSocketServer(auth_handler(hints=[hint_frame(1 << 63)])) as server:
+            sub = LiveSubscription.open(server.url, "credential", CONVERSATION, timeout=2.0)
+            try:
+                with self.assertRaises(WebSocketError):
+                    sub.recv_hint(timeout=2.0)
+            finally:
+                sub.close()
 
 
 class HistoryHTTPServer:

@@ -1189,6 +1189,36 @@ func TestDrainForceClosesInFlightWrite(t *testing.T) {
 	}
 }
 
+func TestDrainBoundedWhenStoreIgnoresCancel(t *testing.T) {
+	cfg := DefaultConfig(testApp)
+	cfg.DrainTimeout = 500 * time.Millisecond
+	f := fixture(t, cfg)
+	entered, release := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	f.server.store = memberFunc(func(ctx context.Context, app, room, principal string) (bool, error) {
+		if calls.Add(1) == 3 {
+			close(entered)
+			<-release
+			return false, context.Canceled
+		}
+		return true, nil
+	})
+	defer close(release)
+	f.start(t, nil)
+	c := f.dial(t, nil)
+	authenticate(t, c)
+	wantReady(t, c)
+	f.sub.hints <- hint(t, 1)
+	waitSignal(t, entered)
+	started := time.Now()
+	if err := f.server.Drain(context.Background()); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("stalled-store drain returned %v, want DeadlineExceeded", err)
+	}
+	if elapsed := time.Since(started); elapsed > 2500*time.Millisecond {
+		t.Fatalf("stalled-store drain hung for %v", elapsed)
+	}
+}
+
 func ops(s *Server, path string) (int, http.Header, string) {
 	rec := httptest.NewRecorder()
 	s.OpsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

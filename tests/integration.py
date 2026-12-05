@@ -11,6 +11,7 @@ import re
 from select import select
 import subprocess
 import sys
+import threading
 from time import monotonic, sleep
 import unittest
 import uuid
@@ -3212,18 +3213,26 @@ class LiveEdgeIntegrationTest(PostgresMessagingTests):
                     ["docker", "logs", edge_name], stderr=subprocess.STDOUT, text=True, timeout=10,
                 )
                 forbidden = (
-                    app, group, direct, group.lower(), direct.lower(),
-                    group_message["id"], group_second["id"], direct_message["id"],
-                    group_row["id"], second_row["id"], direct_row["id"],
-                    group_body, group_second_body, direct_body, group_key, direct_key,
-                    alice.token(), bot.token(), "human:alice", "agent:bot",
-                    messaging_password(), redis_password(), redis_test_password(),
-                    edge_redis_password(), self.message_channel(app, group),
-                    self.message_channel(app, direct),
+                    ("app", app), ("group", group), ("direct", direct),
+                    ("group_lower", group.lower()), ("direct_lower", direct.lower()),
+                    ("group_msg_id", group_message["id"]), ("group_second_id", group_second["id"]),
+                    ("direct_msg_id", direct_message["id"]),
+                    ("group_outbox_id", group_row["id"]), ("second_outbox_id", second_row["id"]),
+                    ("direct_outbox_id", direct_row["id"]),
+                    ("group_body", group_body), ("group_second_body", group_second_body),
+                    ("direct_body", direct_body), ("group_key", group_key), ("direct_key", direct_key),
+                    ("alice_token", alice.token()), ("bot_token", bot.token()),
+                    ("alice_principal", "human:alice"), ("bot_principal", "agent:bot"),
+                    ("alice_sub", "alice"), ("bot_sub", "bot"),
+                    ("messaging_password", messaging_password()), ("redis_password", redis_password()),
+                    ("redis_test_password", redis_test_password()),
+                    ("edge_redis_password", edge_redis_password()),
+                    ("group_channel", self.message_channel(app, group)),
+                    ("direct_channel", self.message_channel(app, direct)),
                 )
-                for value in forbidden:
-                    self.assertNotIn(value, metric_body)
-                    self.assertNotIn(value, logs)
+                for label, value in forbidden:
+                    self.assertFalse(value in metric_body, f"edge /metrics leaked {label}")
+                    self.assertFalse(value in logs, f"edge logs leaked {label}")
         finally:
             self.cleanup_app(app)
 
@@ -3254,19 +3263,27 @@ class LiveEdgeIntegrationTest(PostgresMessagingTests):
                 headers = self.assert_rejected_http(
                     http_base, "POST", "/v1/ws", 405, error="method_not_allowed")
                 self.assertEqual(headers.get("allow"), "GET")
-                self.assert_rejected_http(
-                    http_base, "GET", "/v1/ws?token=secret", 400, error="invalid_request")
-                self.assert_rejected_http(
-                    http_base, "GET", "/v1/ws?", 400, error="invalid_request")
-                self.assert_rejected_http(
-                    http_base, "GET", "/v1/ws", 400,
-                    headers=(("Authorization", "Bearer foo"),), error="invalid_request")
-                self.assert_rejected_http(
-                    http_base, "GET", "/v1/ws", 400,
-                    headers=(("Sec-WebSocket-Protocol", "messaging"),), error="invalid_request")
-                self.assert_rejected_http(
-                    http_base, "GET", "/v1/ws", 403,
-                    headers=(("Origin", "https://app.example.test"),), error="forbidden")
+                # Use full WebSocket Upgrade requests so the query/header guards
+                # themselves reject with 400 (not the generic non-upgrade check).
+                for target, hdrs in (
+                    (ws_url + "?token=secret", None),
+                    (ws_url + "?", None),
+                    (ws_url, {"Authorization": "Bearer foo"}),
+                    (ws_url, {"Sec-WebSocket-Protocol": "messaging"}),
+                ):
+                    with self.assertRaises(WebSocketError) as raised:
+                        WebSocketConnection.connect(target, headers=hdrs, timeout=5)
+                    self.assertEqual(raised.exception.status, 400)
+                    self.assertEqual(raised.exception.headers.get("cache-control"), "no-store")
+                    self.assertEqual(json.loads(raised.exception.body.decode("utf-8")),
+                                     {"error": "invalid_request"})
+                with self.assertRaises(WebSocketError) as raised:
+                    WebSocketConnection.connect(
+                        ws_url, origin="https://app.example.test", timeout=5)
+                self.assertEqual(raised.exception.status, 403)
+                self.assertEqual(raised.exception.headers.get("cache-control"), "no-store")
+                self.assertEqual(json.loads(raised.exception.body.decode("utf-8")),
+                                 {"error": "forbidden"})
 
                 # An absent Origin and a Cookie are both accepted; auth still succeeds.
                 self.open_authed(ws_url, alice.token(), group).close()
@@ -3372,9 +3389,7 @@ class LiveEdgeIntegrationTest(PostgresMessagingTests):
         try:
             with self.disposable_api(app=app) as base, self.disposable_worker(
                 app=app, extra_env={"OUTBOX_POLL_INTERVAL": "50ms"},
-            ) as (_, _worker), self.disposable_edge(
-                app=app, extra_env={"WS_REVALIDATION_INTERVAL": "400ms"},
-            ) as (_, ws_url, ops_base):
+            ) as (_, _worker):
                 provisioner = self.app_client(base, app, "service", "adapter", "provision")
                 management = self.app_client(base, app, "service", "management", "members:write")
                 keeper = self.app_client(base, app, "human", "keeper", "join send history")
@@ -3386,60 +3401,89 @@ class LiveEdgeIntegrationTest(PostgresMessagingTests):
                     dict(kind="human", sub="leaver"), dict(kind="human", sub="idle-victim"),
                 ])
 
-                with ExitStack() as stack:
+                # Subcase A: long sweep interval (60s) proves per-dispatch revalidation
+                # (not idle sweep) closes removed/leaver sockets on the next published hint.
+                with self.disposable_edge(
+                    app=app, extra_env={"WS_REVALIDATION_INTERVAL": "60s"},
+                ) as (_, dispatch_ws, dispatch_ops), ExitStack() as stack:
                     keeper_sub = stack.enter_context(
-                        LiveSubscription.open(ws_url, keeper.token(), group))
+                        LiveSubscription.open(dispatch_ws, keeper.token(), group))
                     removed_sub = stack.enter_context(
-                        LiveSubscription.open(ws_url, removed.token(), group))
+                        LiveSubscription.open(dispatch_ws, removed.token(), group))
                     leaver_sub = stack.enter_context(
-                        LiveSubscription.open(ws_url, leaver.token(), group))
-                    idle_sub = stack.enter_context(
-                        LiveSubscription.open(ws_url, idle.token(), group))
+                        LiveSubscription.open(dispatch_ws, leaver.token(), group))
+                    self.wait_metrics(
+                        dispatch_ops,
+                        lambda values: values.get("messaging_ws_connections_active") == 3,
+                        timeout=10, description="three active sockets before revocation",
+                    )
 
                     management.remove_member(group, kind="human", sub="removed")
                     leaver.leave(group)
+                    sleep(0.25)
+                    # With a 60s sweep and no published hints yet, all 3 stay subscribed.
+                    _, _, before_send = parse_metrics(dispatch_ops)
+                    self.assertEqual(before_send.get("messaging_ws_connections_active"), 3)
+                    self.assertEqual(before_send.get("messaging_ws_revocation_closes_total"), 0)
+
                     message = keeper.send(group, "revoked-1", "after revocation")
                     self.assert_edge_hint(keeper_sub, app=app, room=group, seq=1)
-                    self.assert_edge_hint(idle_sub, app=app, room=group, seq=1)
                     self.assert_ws_close(removed_sub.ws, 4403, "not authorized", timeout=10)
                     self.assert_ws_close(leaver_sub.ws, 4403, "not authorized", timeout=10)
                     self.assertEqual(keeper.history(group), [message])
-
-                    management.remove_member(group, kind="human", sub="idle-victim")
-                    self.assert_ws_close(idle_sub.ws, 4403, "not authorized", timeout=10)
-                    metrics = self.wait_metrics(
-                        ops_base,
+                    self.wait_metrics(
+                        dispatch_ops,
                         lambda values: (
-                            values.get("messaging_ws_revocation_closes_total", 0) >= 3
+                            values.get("messaging_ws_revocation_closes_total", 0) == 2
                             and values.get("messaging_ws_revalidations_total", 0) >= 3
+                            and values.get("messaging_ws_connections_active") == 1
                         ),
-                        timeout=10, description="revocation and revalidation counters",
+                        timeout=10, description="per-dispatch revocation counters",
                     )
-                    self.assertGreaterEqual(metrics["messaging_ws_revalidations_total"], 3)
 
-                rejoiner = self.app_client(base, app, "human", "rejoiner", "join leave send history")
-                keeper_two = self.app_client(base, app, "human", "keeper-two", "join send history")
-                open_room = provisioner.provision(
-                    "group", [dict(kind="human", sub="rejoiner"),
-                              dict(kind="human", sub="keeper-two")],
-                    visibility="public", admission="open",
-                )
-                rejoining = LiveSubscription.open(ws_url, rejoiner.token(), open_room)
-                try:
-                    rejoiner.leave(open_room)
-                    self.assert_ws_close(rejoining.ws, 4403, "not authorized", timeout=10)
-                finally:
-                    rejoining.close()
-                missed = keeper_two.send(open_room, "rejoin-1", "while away")
-                rejoiner.join(open_room)
-                syncer = RoomSyncer(rejoiner, ws_url, open_room, cursor=0, timeout=10)
-                with syncer:
-                    syncer.wait_for_seq(1, timeout=10)
-                    self.assertEqual([value["seq"] for value in syncer.messages], [1])
-                    live = keeper_two.send(open_room, "rejoin-2", "after rejoin")
-                    syncer.wait_for_seq(2, timeout=10)
-                    self.assertEqual([value["seq"] for value in syncer.messages], [1, 2])
-                    self.assertEqual(syncer.messages, [missed, live])
+                # Subcase B & C: short sweep interval (400ms) proves idle sweep revocation
+                # with zero new messages and open-group immediate rejoin catch-up.
+                with self.disposable_edge(
+                    app=app, extra_env={"WS_REVALIDATION_INTERVAL": "400ms"},
+                ) as (_, ws_url, ops_base):
+                    idle_sub = LiveSubscription.open(ws_url, idle.token(), group)
+                    try:
+                        management.remove_member(group, kind="human", sub="idle-victim")
+                        self.assert_ws_close(idle_sub.ws, 4403, "not authorized", timeout=10)
+                        self.wait_metrics(
+                            ops_base,
+                            lambda values: (
+                                values.get("messaging_ws_revocation_closes_total", 0) >= 1
+                                and values.get("messaging_ws_revalidations_total", 0) >= 1
+                            ),
+                            timeout=10, description="idle sweep revocation counters",
+                        )
+                    finally:
+                        idle_sub.close()
+
+                    rejoiner = self.app_client(base, app, "human", "rejoiner", "join leave send history")
+                    keeper_two = self.app_client(base, app, "human", "keeper-two", "join send history")
+                    open_room = provisioner.provision(
+                        "group", [dict(kind="human", sub="rejoiner"),
+                                  dict(kind="human", sub="keeper-two")],
+                        visibility="public", admission="open",
+                    )
+                    rejoining = LiveSubscription.open(ws_url, rejoiner.token(), open_room)
+                    try:
+                        rejoiner.leave(open_room)
+                        self.assert_ws_close(rejoining.ws, 4403, "not authorized", timeout=10)
+                    finally:
+                        rejoining.close()
+                    missed = keeper_two.send(open_room, "rejoin-1", "while away")
+                    rejoiner.join(open_room)
+                    syncer = RoomSyncer(rejoiner, ws_url, open_room, cursor=0, timeout=10)
+                    with syncer:
+                        syncer.wait_for_seq(1, timeout=10)
+                        self.assertEqual([value["seq"] for value in syncer.messages], [1])
+                        live = keeper_two.send(open_room, "rejoin-2", "after rejoin")
+                        syncer.wait_for_seq(2, timeout=10)
+                        self.assertEqual([value["seq"] for value in syncer.messages], [1, 2])
+                        self.assertEqual(syncer.messages, [missed, live])
         finally:
             self.cleanup_app(app)
 
@@ -3457,30 +3501,54 @@ class LiveEdgeIntegrationTest(PostgresMessagingTests):
                     dict(kind="human", sub="reader"), dict(kind="human", sub="sender"),
                 ])
                 short_token = self.token_for(app, "human", "reader", "history", ttl="2s")
-                subscription = LiveSubscription.open(ws_url, short_token, room, timeout=10)
-                try:
+                state = {"token": short_token, "renewed": False}
+
+                def renewable_token():
+                    return state["token"]
+
+                reader = Client(base, renewable_token)
+                syncer = RoomSyncer(
+                    reader, ws_url, room, token_provider=renewable_token,
+                    cursor=0, backoff_base=0.1, backoff_max=0.25, timeout=10,
+                )
+                with syncer:
                     first = sender.send(room, "expiry-1", "before expiry")
-                    self.assert_edge_hint(subscription, app=app, room=room, seq=1)
+                    syncer.wait_for_seq(1, timeout=10, reconnect=False)
+                    self.assertEqual(syncer.messages, [first])
                     started = monotonic()
-                    self.assert_ws_close(
-                        subscription.ws, 4401, "authentication failed", timeout=15)
+                    self.wait_until(
+                        "short token socket 4401 expiry",
+                        lambda: (
+                            isinstance(syncer._terminal, WebSocketClosed)
+                            and syncer._terminal.code == 4401
+                            and syncer._terminal.reason == "authentication failed"
+                        ),
+                        timeout=15,
+                    )
                     self.assertLess(monotonic() - started, 12)
+                    self.wait_metrics(
+                        ops_base,
+                        lambda values: values.get("messaging_ws_connections_active") == 0,
+                        timeout=10, description="expired connection closed",
+                    )
                     _, _, metrics = parse_metrics(ops_base)
                     self.assertEqual(metrics.get("messaging_ws_revocation_closes_total"), 0)
+
+                    # Commit & publish message 2 while the expired socket is down so
+                    # its live hint is genuinely missed and must come from HTTP history.
                     missed = sender.send(room, "expiry-2", "while disconnected")
-                    fresh = self.token_for(app, "human", "reader", "history", ttl="5m")
-                    reader = Client(base, lambda: fresh)
-                    syncer = RoomSyncer(reader, ws_url, room, cursor=1, timeout=10)
-                    with syncer:
-                        syncer.wait_for_seq(2, timeout=10)
-                        self.assertEqual([value["seq"] for value in syncer.messages], [2])
-                        live = sender.send(room, "expiry-3", "after renewal")
-                        syncer.wait_for_seq(3, timeout=10)
-                        self.assertEqual([value["seq"] for value in syncer.messages], [2, 3])
-                        self.assertEqual(syncer.messages, [missed, live])
-                    self.assertEqual(first["seq"], 1)
-                finally:
-                    subscription.close()
+                    self.wait_outbox(
+                        app, room, lambda value: value["published"], seq=2, timeout=15,
+                        description="message 2 outbox published while reader disconnected",
+                    )
+                    state["token"] = self.token_for(app, "human", "reader", "history", ttl="5m")
+                    state["renewed"] = True
+                    syncer.wait_for_seq(2, timeout=15, reconnect=True)
+                    self.assertEqual(syncer.messages, [first, missed])
+                    live = sender.send(room, "expiry-3", "after renewal")
+                    syncer.wait_for_seq(3, timeout=10, reconnect=False)
+                    self.assertGreaterEqual(syncer.max_hint_seq, 3)
+                    self.assertEqual(syncer.messages, [first, missed, live])
         finally:
             self.cleanup_app(app)
 
@@ -3501,7 +3569,6 @@ class LiveEdgeIntegrationTest(PostgresMessagingTests):
                 channel = self.message_channel(app, room)
                 first = writer.send(room, "dedup-1", "one")
                 second = writer.send(room, "dedup-2", "two")
-                third = writer.send(room, "dedup-3", "three")
 
                 hint_one = self.hint_payload(app, room, 1)
                 hint_two = self.hint_payload(app, room, 2)
@@ -3525,31 +3592,68 @@ class LiveEdgeIntegrationTest(PostgresMessagingTests):
                 finally:
                     subscription.close()
 
-                hint_three = self.hint_payload(app, room, 3)
-                hint_two_again = self.hint_payload(app, room, 2)
-                syncer = RoomSyncer(reader, ws_url, room, cursor=0, timeout=10)
+                # Out-of-order hints on a fresh room: start syncer BEFORE committing
+                # messages 1..3 so initial history is empty and hint seq=3 alone triggers
+                # contiguous catch-up of [1, 2, 3], followed by stale out-of-order seq=2.
+                ooo_room = provisioner.provision("group", [
+                    dict(kind="human", sub="writer"), dict(kind="human", sub="reader"),
+                    dict(kind="human", sub="other"),
+                ])
+                ooo_channel = self.message_channel(app, ooo_room)
+                syncer = RoomSyncer(reader, ws_url, ooo_room, cursor=0, timeout=10)
                 with syncer:
-                    self.redis_publish_as_testsub(channel, hint_three)
-                    self.redis_publish_as_testsub(channel, hint_two_again)
-                    syncer.wait_for_seq(3, timeout=10)
+                    self.assertEqual(syncer.cursor, 0)
+                    m1 = writer.send(ooo_room, "ooo-1", "one")
+                    m2 = writer.send(ooo_room, "ooo-2", "two")
+                    m3 = writer.send(ooo_room, "ooo-3", "three")
+                    self.redis_publish_as_testsub(ooo_channel, self.hint_payload(app, ooo_room, 3))
+                    self.redis_publish_as_testsub(ooo_channel, self.hint_payload(app, ooo_room, 2))
+                    syncer.wait_for_seq(3, timeout=10, reconnect=False)
+                    self.assertGreaterEqual(syncer.max_hint_seq, 3)
                     self.assertEqual([value["seq"] for value in syncer.messages], [1, 2, 3])
                     self.assertEqual(
                         [value["id"] for value in syncer.messages],
-                        [first["id"], second["id"], third["id"]],
+                        [m1["id"], m2["id"], m3["id"]],
                     )
                     self.assertEqual(syncer.cursor, 3)
-                    self.assertFalse(syncer.record_sent_message(third))
 
-                    fourth = other.send(room, "ack-4", "four")
-                    fifth = reader.send(room, "ack-5", "five")
-                    self.assertTrue(syncer.record_sent_message(fifth))
+                    # Real hint-before-ACK ordering: send m4 on a background thread
+                    # while holding its return until the live hint already advances syncer
+                    # to seq=4; delivering the delayed HTTP ACK afterwards must not duplicate.
+                    ack_gate = threading.Event()
+                    ack_holder = {}
+
+                    def delayed_send():
+                        ack_holder["msg"] = reader.send(ooo_room, "ack-4", "four")
+                        ack_gate.wait(timeout=10)
+
+                    sender_thread = threading.Thread(target=delayed_send, daemon=True)
+                    sender_thread.start()
+                    self.wait_until(
+                        "seq 4 committed before HTTP ACK delivery",
+                        lambda: "msg" in ack_holder,
+                        timeout=10,
+                    )
+                    self.redis_publish_as_testsub(ooo_channel, self.hint_payload(app, ooo_room, 4))
+                    syncer.wait_for_seq(4, timeout=10, reconnect=False)
+                    self.assertEqual(syncer.cursor, 4)
+                    ack_gate.set()
+                    sender_thread.join(timeout=5)
+                    m4 = ack_holder["msg"]
+                    self.assertFalse(syncer.record_sent_message(m4))
+
+                    # Concurrent sender takes seq=5 before self's seq=6 ACK arrives:
+                    # record_sent_message(m6) must fill seq=5 via HTTP before advancing to 6.
+                    m5 = other.send(ooo_room, "ack-5", "five")
+                    m6 = reader.send(ooo_room, "ack-6", "six")
+                    self.assertTrue(syncer.record_sent_message(m6))
                     self.assertEqual(
-                        [value["seq"] for value in syncer.messages], [1, 2, 3, 4, 5])
+                        [value["seq"] for value in syncer.messages], [1, 2, 3, 4, 5, 6])
                     self.assertEqual(
                         [value["id"] for value in syncer.messages],
-                        [first["id"], second["id"], third["id"], fourth["id"], fifth["id"]],
+                        [m1["id"], m2["id"], m3["id"], m4["id"], m5["id"], m6["id"]],
                     )
-                    self.assertEqual(len({value["id"] for value in syncer.messages}), 5)
+                    self.assertEqual(len({value["id"] for value in syncer.messages}), 6)
         finally:
             self.cleanup_app(app)
 
@@ -3578,9 +3682,10 @@ class LiveEdgeIntegrationTest(PostgresMessagingTests):
                     for index in range(1, 6)
                 ]
 
-                first = LiveSubscription.open(ws_url, reader.token(), quiet_room)
-                second = LiveSubscription.open(ws_url, reader.token(), quiet_room)
-                try:
+                with ExitStack() as stack:
+                    stack.enter_context(LiveSubscription.open(ws_url, reader.token(), quiet_room))
+                    second = stack.enter_context(
+                        LiveSubscription.open(ws_url, reader.token(), quiet_room))
                     over_capacity = WebSocketConnection.connect(ws_url, timeout=5)
                     try:
                         try:
@@ -3634,9 +3739,6 @@ class LiveEdgeIntegrationTest(PostgresMessagingTests):
                         self.assertEqual(
                             [value["seq"] for value in syncer.messages], [1, 2, 3, 4, 5])
                         self.assertEqual(syncer.messages, messages)
-                finally:
-                    second.close()
-                    first.close()
         finally:
             self.cleanup_app(app)
 
@@ -3711,11 +3813,16 @@ class LiveEdgeIntegrationTest(PostgresMessagingTests):
                         self.assertEqual(sent["seq"], 1)
                         self.assertEqual(reader.history(room), [sent])
                     finally:
-                        subprocess.run(
-                            COMPOSE + ["start", "redis"], check=True,
-                            capture_output=True, text=True, timeout=30,
-                        )
-                        self.wait_redis_healthy()
+                        active_exc = sys.exc_info()[1]
+                        try:
+                            subprocess.run(
+                                COMPOSE + ["start", "redis"], check=True,
+                                capture_output=True, text=True, timeout=30,
+                            )
+                            self.wait_redis_healthy()
+                        except Exception:
+                            if active_exc is None:
+                                raise
 
                     wait_http(ops_base, "/readyz", 200, timeout=30)
                     self.wait_outbox(
@@ -3754,13 +3861,17 @@ class LiveEdgeIntegrationTest(PostgresMessagingTests):
                     self.assertIn("edge_drain", logs)
                     first_row = self.outbox_row(app, room, seq=1)
                     second_row = self.outbox_row(app, room, seq=2)
-                    for forbidden in (
-                        app, room, room.lower(), sent["id"], live["id"],
-                        first_row["id"], second_row["id"], sent["text"], live["text"],
-                        sender.token(), reader.token(), password, redis_password(),
-                        redis_test_password(), messaging_password(),
+                    for label, forbidden in (
+                        ("app", app), ("room", room), ("room_lower", room.lower()),
+                        ("sent_id", sent["id"]), ("live_id", live["id"]),
+                        ("first_outbox_id", first_row["id"]), ("second_outbox_id", second_row["id"]),
+                        ("sent_text", sent["text"]), ("live_text", live["text"]),
+                        ("sender_token", sender.token()), ("reader_token", reader.token()),
+                        ("edge_redis_password", password), ("redis_password", redis_password()),
+                        ("redis_test_password", redis_test_password()),
+                        ("messaging_password", messaging_password()),
                     ):
-                        self.assertNotIn(forbidden, logs)
+                        self.assertFalse(forbidden in logs, f"edge drain logs leaked {label}")
                 finally:
                     subscription.close()
         finally:

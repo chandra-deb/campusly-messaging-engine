@@ -269,7 +269,11 @@ func (s *Server) Drain(ctx context.Context) error {
 		s.sessionWG.Wait()
 		close(allDone)
 	}()
-	timer := time.NewTimer(s.drainDeadline.Sub(s.now()))
+	remaining := s.drainDeadline.Sub(s.now())
+	if remaining < 0 {
+		remaining = 0
+	}
+	timer := time.NewTimer(remaining)
 	defer timer.Stop()
 	var err error
 	select {
@@ -286,7 +290,15 @@ func (s *Server) Drain(ctx context.Context) error {
 		for _, x := range sessions {
 			x.forceClose()
 		}
-		<-allDone
+		// Bound the post-force join so an uninterruptible driver call (e.g. a
+		// stalled lib/pq connect without connect_timeout) cannot hold process
+		// shutdown past its grace period while normal forced closes still join.
+		joinGrace := time.NewTimer(time.Second)
+		select {
+		case <-allDone:
+		case <-joinGrace.C:
+		}
+		joinGrace.Stop()
 	}
 	elapsed := s.now().Sub(start)
 	s.drainSeconds.Store(math.Float64bits(elapsed.Seconds()))
