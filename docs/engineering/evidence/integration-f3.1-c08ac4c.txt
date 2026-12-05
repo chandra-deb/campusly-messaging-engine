@@ -1,0 +1,292 @@
+go vet ./...
+go test -race -count=1 ./...
+ok  	campusly.dev/messaging/cmd/devissuer	1.034s
+?   	campusly.dev/messaging/cmd/f3load	[no test files]
+ok  	campusly.dev/messaging/cmd/messaging	1.069s
+ok  	campusly.dev/messaging/internal/broker	2.027s
+ok  	campusly.dev/messaging/internal/edge	5.783s
+ok  	campusly.dev/messaging/internal/f3	4.957s
+ok  	campusly.dev/messaging/internal/httpapi	1.521s
+ok  	campusly.dev/messaging/internal/identity	1.099s
+ok  	campusly.dev/messaging/internal/outbox	1.596s
+ok  	campusly.dev/messaging/internal/storage	1.091s
+ok  	campusly.dev/messaging/migrations	1.030s
+python3 -B -m unittest tests/test_sdk.py
+...............................................................
+----------------------------------------------------------------------
+Ran 63 tests in 7.729s
+
+OK
+python3 -B docs/experiments/f3.1/analysis/test_analysis.py
+test_hint_before_ack_and_missing_fetch_rows (__main__.HandComputableFixtureTest.test_hint_before_ack_and_missing_fetch_rows) ... ok
+test_outputs_are_written (__main__.HandComputableFixtureTest.test_outputs_are_written) ... ok
+test_per_core_cpu_accounting (__main__.HandComputableFixtureTest.test_per_core_cpu_accounting) ... ok
+test_skipped_offer_invalidates_headroom (__main__.HandComputableFixtureTest.test_skipped_offer_invalidates_headroom) ... ok
+test_summary_is_hand_computable (__main__.HandComputableFixtureTest.test_summary_is_hand_computable) ... ok
+test_warmup_is_excluded_from_the_headline (__main__.HandComputableFixtureTest.test_warmup_is_excluded_from_the_headline) ... ok
+test_warmup_skip_is_separate_from_measure (__main__.HandComputableFixtureTest.test_warmup_skip_is_separate_from_measure) ... ok
+test_deleted_fetch_is_a_mismatch (__main__.NegativeRecordTest.test_deleted_fetch_is_a_mismatch) ... ok
+test_deleted_recipient_is_flagged (__main__.NegativeRecordTest.test_deleted_recipient_is_flagged) ... ok
+test_duplicated_recipient_is_flagged (__main__.NegativeRecordTest.test_duplicated_recipient_is_flagged) ... ok
+test_extra_recipient_is_flagged (__main__.NegativeRecordTest.test_extra_recipient_is_flagged) ... ok
+test_malformed_record_is_an_analysis_error (__main__.NegativeRecordTest.test_malformed_record_is_an_analysis_error) ... ok
+test_non_200_fetch_is_flagged (__main__.NegativeRecordTest.test_non_200_fetch_is_flagged) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.062s
+
+OK
+bash scripts/prepare.sh
+bash scripts/verify.sh
+ Image msg-f0-35ef8ad7ef39414e-edge Building 
+ Image msg-f0-35ef8ad7ef39414e-migrate Building 
+ Image msg-f0-35ef8ad7ef39414e-api Building 
+ Image msg-f0-35ef8ad7ef39414e-worker Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 2.09kB done
+#1 DONE 0.0s
+
+#2 [worker internal] load build definition from Dockerfile
+#2 transferring dockerfile: 216B done
+#2 DONE 0.0s
+
+#3 [api internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [api internal] load build context
+#4 transferring context: 11.07MB 0.5s done
+#4 DONE 0.5s
+
+#5 [worker 1/1] COPY messaging /messaging
+#5 DONE 0.1s
+
+#6 [edge] exporting to image
+#6 exporting layers
+#6 exporting layers 0.9s done
+#6 exporting manifest sha256:8f48a65acc31ab29dc7bcea7e90d97f7c8aaebe27d1d19be5e800fa00e5281e5
+#6 exporting manifest sha256:8f48a65acc31ab29dc7bcea7e90d97f7c8aaebe27d1d19be5e800fa00e5281e5 0.2s done
+#6 exporting config sha256:a84a8571937b53b70e643f9b0526f2324e6ebf620a97bec8e9a7ebd1b65aad8d
+#6 exporting config sha256:a84a8571937b53b70e643f9b0526f2324e6ebf620a97bec8e9a7ebd1b65aad8d 0.2s done
+#6 exporting attestation manifest sha256:caa14a943dd4074b0f9b1354078557548c092455aa7ea976cd5bdc3e1ec38a23
+#6 exporting attestation manifest sha256:caa14a943dd4074b0f9b1354078557548c092455aa7ea976cd5bdc3e1ec38a23 0.3s done
+#6 exporting manifest list sha256:1d495e2e3fcc48f77db395ade89773dab2977c0f83c2e61e941697aca55763d9
+#6 exporting manifest list sha256:1d495e2e3fcc48f77db395ade89773dab2977c0f83c2e61e941697aca55763d9 0.2s done
+#6 naming to docker.io/library/msg-f0-35ef8ad7ef39414e-edge:latest 0.0s done
+#6 unpacking to docker.io/library/msg-f0-35ef8ad7ef39414e-edge:latest
+#6 ...
+
+#7 [migrate] exporting to image
+#7 exporting layers 0.9s done
+#7 exporting manifest sha256:c24f5d294d54a31cb13f6ed7049b72fba2f4b757e92185cbc820781a8a197673 0.2s done
+#7 exporting config sha256:d92bcc3edff7a00f239e144422523ac0303ea88017793883ad9335399ef7be95 0.2s done
+#7 exporting attestation manifest sha256:895f6fe28747e1f8d3ce6fd2206dc8063091c2a93e9eeb0129fd67e70075e5f2 0.3s done
+#7 exporting manifest list sha256:8f7850bd9ca595b950cff5da440e8ee39020a37384efab20caa9cf35f24f91b5 0.2s done
+#7 naming to docker.io/library/msg-f0-35ef8ad7ef39414e-migrate:latest done
+#7 unpacking to docker.io/library/msg-f0-35ef8ad7ef39414e-migrate:latest 0.2s done
+#7 DONE 2.3s
+
+#8 [worker] exporting to image
+#8 exporting layers 0.9s done
+#8 exporting manifest sha256:c0d14274b771c200d4a9f2955d2424afebaa3ae258649042d623a959b33f6b36 0.2s done
+#8 exporting config sha256:a3c9eff9f7944d2b92947baf1c8afb97cb48089beff20e3af5e69f34ae2175f6 0.2s done
+#8 exporting attestation manifest sha256:a38331b2d659eac8cf18319b3ae5af74b0bce97e2e2f4a2f011611c68430a9d2 0.3s done
+#8 exporting manifest list sha256:aea50533e0f9e4ff146e37ea20e48354958cff349203737082463e017ef794e2 0.2s done
+#8 naming to docker.io/library/msg-f0-35ef8ad7ef39414e-worker:latest 0.1s done
+#8 unpacking to docker.io/library/msg-f0-35ef8ad7ef39414e-worker:latest 0.2s done
+#8 DONE 2.3s
+
+#9 [api] exporting to image
+#9 exporting layers 1.0s done
+#9 exporting manifest sha256:cf65148224b83b74dbc4d6201a892f43ef14016961c31e07c1024dc3a138cf87 0.2s done
+#9 exporting config sha256:b336fe9e9fb5b745796891e864d0528108c55d8aad197abf086e19f7a1970922 0.2s done
+#9 exporting attestation manifest sha256:4cc83c7968556199e1d93dbd0a1c9b6c5c34aaf9ef1263d8e7f2894941a773ae 0.3s done
+#9 exporting manifest list sha256:4e01cbdba43649b05cedeaafa316b9c3e713e9db5d81a34a323ab8a21bed32f2 0.2s done
+#9 naming to docker.io/library/msg-f0-35ef8ad7ef39414e-api:latest 0.0s done
+#9 unpacking to docker.io/library/msg-f0-35ef8ad7ef39414e-api:latest 0.3s done
+#9 DONE 2.5s
+
+#6 [edge] exporting to image
+#6 unpacking to docker.io/library/msg-f0-35ef8ad7ef39414e-edge:latest 0.3s done
+#6 DONE 2.4s
+
+#10 [migrate] resolving provenance for metadata file
+#10 ...
+
+#11 [worker] resolving provenance for metadata file
+#11 DONE 0.4s
+
+#12 [api] resolving provenance for metadata file
+#12 DONE 0.2s
+
+#10 [migrate] resolving provenance for metadata file
+#10 DONE 0.4s
+
+#13 [edge] resolving provenance for metadata file
+#13 DONE 0.0s
+ Image msg-f0-35ef8ad7ef39414e-migrate Built 
+ Image msg-f0-35ef8ad7ef39414e-worker Built 
+ Image msg-f0-35ef8ad7ef39414e-api Built 
+ Image msg-f0-35ef8ad7ef39414e-edge Built 
+ Network msg-f0-35ef8ad7ef39414e_default Creating 
+ Network msg-f0-35ef8ad7ef39414e_default Created 
+ Volume msg-f0-35ef8ad7ef39414e_data Creating 
+ Volume msg-f0-35ef8ad7ef39414e_data Created 
+ Container msg-f0-35ef8ad7ef39414e-db-1 Creating 
+ Container msg-f0-35ef8ad7ef39414e-redis-1 Creating 
+ Container msg-f0-35ef8ad7ef39414e-redis-1 Created 
+ Container msg-f0-35ef8ad7ef39414e-db-1 Created 
+ Container msg-f0-35ef8ad7ef39414e-migrate-1 Creating 
+ Container msg-f0-35ef8ad7ef39414e-migrate-1 Created 
+ Container msg-f0-35ef8ad7ef39414e-worker-1 Creating 
+ Container msg-f0-35ef8ad7ef39414e-edge-1 Creating 
+ Container msg-f0-35ef8ad7ef39414e-api-1 Creating 
+ Container msg-f0-35ef8ad7ef39414e-worker-1 Created 
+ Container msg-f0-35ef8ad7ef39414e-api-1 Created 
+ Container msg-f0-35ef8ad7ef39414e-edge-1 Created 
+ Container msg-f0-35ef8ad7ef39414e-db-1 Starting 
+ Container msg-f0-35ef8ad7ef39414e-redis-1 Starting 
+ Container msg-f0-35ef8ad7ef39414e-db-1 Started 
+ Container msg-f0-35ef8ad7ef39414e-db-1 Waiting 
+ Container msg-f0-35ef8ad7ef39414e-redis-1 Started 
+ Container msg-f0-35ef8ad7ef39414e-db-1 Healthy 
+ Container msg-f0-35ef8ad7ef39414e-migrate-1 Starting 
+ Container msg-f0-35ef8ad7ef39414e-migrate-1 Started 
+ Container msg-f0-35ef8ad7ef39414e-migrate-1 Waiting 
+ Container msg-f0-35ef8ad7ef39414e-redis-1 Waiting 
+ Container msg-f0-35ef8ad7ef39414e-migrate-1 Waiting 
+ Container msg-f0-35ef8ad7ef39414e-migrate-1 Waiting 
+ Container msg-f0-35ef8ad7ef39414e-redis-1 Waiting 
+ Container msg-f0-35ef8ad7ef39414e-migrate-1 Exited 
+ Container msg-f0-35ef8ad7ef39414e-api-1 Starting 
+ Container msg-f0-35ef8ad7ef39414e-migrate-1 Exited 
+ Container msg-f0-35ef8ad7ef39414e-redis-1 Healthy 
+ Container msg-f0-35ef8ad7ef39414e-worker-1 Starting 
+ Container msg-f0-35ef8ad7ef39414e-redis-1 Healthy 
+ Container msg-f0-35ef8ad7ef39414e-migrate-1 Exited 
+ Container msg-f0-35ef8ad7ef39414e-edge-1 Starting 
+ Container msg-f0-35ef8ad7ef39414e-api-1 Started 
+ Container msg-f0-35ef8ad7ef39414e-worker-1 Started 
+ Container msg-f0-35ef8ad7ef39414e-edge-1 Started 
+PASS agent send and human history
+PASS outbox worker publish
+PASS edge live hint and history sync
+...............................................................
+----------------------------------------------------------------------
+Ran 63 tests in 7.828s
+
+OK
+test_app_partition_and_http_boundary (__main__.Foundation.test_app_partition_and_http_boundary) ... ok
+test_atomic_send_and_cursor (__main__.Foundation.test_atomic_send_and_cursor) ... ok
+test_concurrent_direct_provision (__main__.Foundation.test_concurrent_direct_provision) ... ok
+test_concurrent_migrators (__main__.Foundation.test_concurrent_migrators) ...  Container msg-f0-35ef8ad7ef39414e-migrate-run-9839fef9d824 Creating 
+ Container msg-f0-35ef8ad7ef39414e-migrate-run-4e9ac7e2990b Creating 
+ Container msg-f0-35ef8ad7ef39414e-migrate-run-9839fef9d824 Created 
+ Container msg-f0-35ef8ad7ef39414e-migrate-run-4e9ac7e2990b Created 
+ok
+test_direct_pairs (__main__.Foundation.test_direct_pairs) ... ok
+test_fresh_concurrent_migrators (__main__.Foundation.test_fresh_concurrent_migrators) ... ok
+test_identity_and_membership (__main__.Foundation.test_identity_and_membership) ... ok
+test_legacy_schema_backfill (__main__.Foundation.test_legacy_schema_backfill) ... ok
+test_open_admission (__main__.Foundation.test_open_admission) ... ok
+test_outbox_rollback_and_restart (__main__.Foundation.test_outbox_rollback_and_restart) ...  Container msg-f0-35ef8ad7ef39414e-api-1 Restarting 
+ Container msg-f0-35ef8ad7ef39414e-api-1 Started 
+ok
+test_payload_bounds (__main__.Foundation.test_payload_bounds) ... ok
+test_readiness_and_liveness_with_incompatible_schema (__main__.Foundation.test_readiness_and_liveness_with_incompatible_schema) ... ok
+test_send_blocked_by_concurrent_member_removal (__main__.Foundation.test_send_blocked_by_concurrent_member_removal) ... ok
+test_service_member_and_public_managed_admission (__main__.Foundation.test_service_member_and_public_managed_admission) ... ok
+test_startup_compatibility_gate (__main__.Foundation.test_startup_compatibility_gate) ... ok
+test_v2_to_v3_upgrade (__main__.Foundation.test_v2_to_v3_upgrade) ... ok
+test_v3_to_v4_upgrade (__main__.Foundation.test_v3_to_v4_upgrade) ... ok
+test_concurrent_last_manager (__main__.GroupLifecycle.test_concurrent_last_manager) ... ok
+test_cross_app_colliding_uuid (__main__.GroupLifecycle.test_cross_app_colliding_uuid) ... ok
+test_hidden_resources_and_idempotent_management (__main__.GroupLifecycle.test_hidden_resources_and_idempotent_management) ... ok
+test_in_flight_history_keeps_its_snapshot (__main__.GroupLifecycle.test_in_flight_history_keeps_its_snapshot) ... ok
+test_invalid_lifecycle_requests_and_direct_immutability (__main__.GroupLifecycle.test_invalid_lifecycle_requests_and_direct_immutability) ... ok
+test_last_manager_with_other_members (__main__.GroupLifecycle.test_last_manager_with_other_members) ... ok
+test_legacy_zero_manager_lifecycle_and_bootstrap (__main__.GroupLifecycle.test_legacy_zero_manager_lifecycle_and_bootstrap) ... ok
+test_open_join_and_remove_orderings (__main__.GroupLifecycle.test_open_join_and_remove_orderings) ... ok
+test_removed_sender_replay_and_open_rejoin (__main__.GroupLifecycle.test_removed_sender_replay_and_open_rejoin) ... ok
+test_revocation_first_blocks_send (__main__.GroupLifecycle.test_revocation_first_blocks_send) ... ok
+test_scope_and_kind_requirements (__main__.GroupLifecycle.test_scope_and_kind_requirements) ... ok
+test_send_first_commits_before_revocation (__main__.GroupLifecycle.test_send_first_commits_before_revocation) ... ok
+test_sole_occupant_can_leave_or_be_removed (__main__.GroupLifecycle.test_sole_occupant_can_leave_or_be_removed) ... ok
+test_typed_principals_and_dot_subjects (__main__.GroupLifecycle.test_typed_principals_and_dot_subjects) ... ok
+test_accept_and_remove_invitee_orderings (__main__.Invitations.test_accept_and_remove_invitee_orderings) ... ok
+test_accept_and_revoke_orderings (__main__.Invitations.test_accept_and_revoke_orderings) ... ok
+test_accept_waits_past_expiry_and_strict_microsecond_boundary (__main__.Invitations.test_accept_waits_past_expiry_and_strict_microsecond_boundary) ... ok
+test_accepted_invitation_replay_after_role_change_leave_and_rejoin (__main__.Invitations.test_accepted_invitation_replay_after_role_change_leave_and_rejoin) ... ok
+test_concurrent_accept_replays_same_invitation (__main__.Invitations.test_concurrent_accept_replays_same_invitation) ... ok
+test_invitation_authority_loss_orderings (__main__.Invitations.test_invitation_authority_loss_orderings) ... ok
+test_invitation_cross_app_colliding_ids (__main__.Invitations.test_invitation_cross_app_colliding_ids) ... ok
+test_invitation_decline_revoke_and_reinvite (__main__.Invitations.test_invitation_decline_revoke_and_reinvite) ... ok
+test_invitation_expiry_and_lazy_resolution (__main__.Invitations.test_invitation_expiry_and_lazy_resolution) ... ok
+test_invitation_scope_and_authority_denials (__main__.Invitations.test_invitation_scope_and_authority_denials) ... ok
+test_invitation_strict_json_and_empty_bodies (__main__.Invitations.test_invitation_strict_json_and_empty_bodies) ... ok
+test_invitation_typed_and_dot_subjects (__main__.Invitations.test_invitation_typed_and_dot_subjects) ... ok
+test_manager_and_service_invitation_lifecycle (__main__.Invitations.test_manager_and_service_invitation_lifecycle) ... ok
+test_open_join_closes_live_and_overdue_invitations (__main__.Invitations.test_open_join_closes_live_and_overdue_invitations) ... ok
+test_edge_admission_framing_origin_and_uniform_4403_oracle (__main__.LiveEdgeIntegrationTest.test_edge_admission_framing_origin_and_uniform_4403_oracle) ... ok
+test_edge_broker_and_client_keepalive (__main__.LiveEdgeIntegrationTest.test_edge_broker_and_client_keepalive) ... ok
+test_edge_duplicate_out_of_order_and_hint_before_ack (__main__.LiveEdgeIntegrationTest.test_edge_duplicate_out_of_order_and_hint_before_ack) ... ok
+test_edge_live_delivery_two_identities_direct_group_role_change_and_privacy (__main__.LiveEdgeIntegrationTest.test_edge_live_delivery_two_identities_direct_group_role_change_and_privacy) ... ok
+test_edge_live_revocation_dispatch_idle_sweep_and_open_rejoin (__main__.LiveEdgeIntegrationTest.test_edge_live_revocation_dispatch_idle_sweep_and_open_rejoin) ... ok
+test_edge_redis_acl_broker_outage_api_independence_and_graceful_drain (__main__.LiveEdgeIntegrationTest.test_edge_redis_acl_broker_outage_api_independence_and_graceful_drain) ... ok
+test_edge_slow_consumer_4409_connection_cap_4429_and_resync (__main__.LiveEdgeIntegrationTest.test_edge_slow_consumer_4409_connection_cap_4429_and_resync) ... ok
+test_edge_token_expiry_renewal_and_missed_hint_catchup (__main__.LiveEdgeIntegrationTest.test_edge_token_expiry_renewal_and_missed_hint_catchup) ... ok
+test_broker_offline_during_commit_and_recovery (__main__.OutboxWorker.test_broker_offline_during_commit_and_recovery) ... ok
+test_concurrent_workers_exclusivity_fencing_and_no_lock_across_io (__main__.OutboxWorker.test_concurrent_workers_exclusivity_fencing_and_no_lock_across_io) ... ok
+test_crash_after_publish_before_mark_duplicate_event_id_and_lease_expiry (__main__.OutboxWorker.test_crash_after_publish_before_mark_duplicate_event_id_and_lease_expiry) ... ok
+test_outbox_check_constraints_and_future_timestamp_stats (__main__.OutboxWorker.test_outbox_check_constraints_and_future_timestamp_stats) ... ok
+test_outbox_hint_payload_zero_subscribers_and_metrics (__main__.OutboxWorker.test_outbox_hint_payload_zero_subscribers_and_metrics) ... ok
+test_redis_acl_tenant_isolation_log_hygiene_and_graceful_shutdown (__main__.OutboxWorker.test_redis_acl_tenant_isolation_log_hygiene_and_graceful_shutdown) ... ok
+test_concurrent_keyed_provision_identical_and_conflicting (__main__.ProvisioningAndDiscovery.test_concurrent_keyed_provision_identical_and_conflicting) ... ok
+test_concurrent_keyed_provision_rolls_back_seed_failure (__main__.ProvisioningAndDiscovery.test_concurrent_keyed_provision_rolls_back_seed_failure) ... ok
+test_discovery_keyset_ties_and_microseconds (__main__.ProvisioningAndDiscovery.test_discovery_keyset_ties_and_microseconds) ... ok
+test_discovery_visibility_filters_and_access (__main__.ProvisioningAndDiscovery.test_discovery_visibility_filters_and_access) ... ok
+test_invalid_discovery_queries_do_not_reach_storage (__main__.ProvisioningAndDiscovery.test_invalid_discovery_queries_do_not_reach_storage) ... ok
+test_keyed_provision_replay_and_conflicts (__main__.ProvisioningAndDiscovery.test_keyed_provision_replay_and_conflicts) ... ok
+test_provision_key_namespaces_and_input_validation (__main__.ProvisioningAndDiscovery.test_provision_key_namespaces_and_input_validation) ... ok
+test_uncertain_keyed_provision_retry (__main__.ProvisioningAndDiscovery.test_uncertain_keyed_provision_retry) ... ok
+
+----------------------------------------------------------------------
+Ran 67 tests in 242.129s
+
+OK
+ Container msg-f0-35ef8ad7ef39414e-api-1 Stopping 
+ Container msg-f0-35ef8ad7ef39414e-edge-1 Stopping 
+ Container msg-f0-35ef8ad7ef39414e-worker-1 Stopping 
+ Container msg-f0-35ef8ad7ef39414e-worker-1 Stopped 
+ Container msg-f0-35ef8ad7ef39414e-worker-1 Removing 
+ Container msg-f0-35ef8ad7ef39414e-worker-1 Removed 
+ Container msg-f0-35ef8ad7ef39414e-edge-1 Stopped 
+ Container msg-f0-35ef8ad7ef39414e-edge-1 Removing 
+ Container msg-f0-35ef8ad7ef39414e-api-1 Stopped 
+ Container msg-f0-35ef8ad7ef39414e-api-1 Removing 
+ Container msg-f0-35ef8ad7ef39414e-edge-1 Removed 
+ Container msg-f0-35ef8ad7ef39414e-redis-1 Stopping 
+ Container msg-f0-35ef8ad7ef39414e-api-1 Removed 
+ Container msg-f0-35ef8ad7ef39414e-migrate-1 Stopping 
+ Container msg-f0-35ef8ad7ef39414e-migrate-1 Stopped 
+ Container msg-f0-35ef8ad7ef39414e-migrate-1 Removing 
+ Container msg-f0-35ef8ad7ef39414e-migrate-1 Removed 
+ Container msg-f0-35ef8ad7ef39414e-db-1 Stopping 
+ Container msg-f0-35ef8ad7ef39414e-redis-1 Stopped 
+ Container msg-f0-35ef8ad7ef39414e-redis-1 Removing 
+ Container msg-f0-35ef8ad7ef39414e-redis-1 Removed 
+ Container msg-f0-35ef8ad7ef39414e-db-1 Stopped 
+ Container msg-f0-35ef8ad7ef39414e-db-1 Removing 
+ Container msg-f0-35ef8ad7ef39414e-db-1 Removed 
+ Image msg-f0-35ef8ad7ef39414e-edge:latest Removing 
+ Image msg-f0-35ef8ad7ef39414e-api:latest Removing 
+ Image msg-f0-35ef8ad7ef39414e-migrate:latest Removing 
+ Image msg-f0-35ef8ad7ef39414e-worker:latest Removing 
+ Volume msg-f0-35ef8ad7ef39414e_data Removing 
+ Network msg-f0-35ef8ad7ef39414e_default Removing 
+ Volume msg-f0-35ef8ad7ef39414e_data Removed 
+ Image msg-f0-35ef8ad7ef39414e-migrate:latest Removed 
+ Image msg-f0-35ef8ad7ef39414e-edge:latest Removed 
+ Image msg-f0-35ef8ad7ef39414e-worker:latest Removed 
+ Image msg-f0-35ef8ad7ef39414e-api:latest Removed 
+ Network msg-f0-35ef8ad7ef39414e_default Removed 

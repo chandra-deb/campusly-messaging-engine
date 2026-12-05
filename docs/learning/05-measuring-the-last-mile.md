@@ -2,11 +2,13 @@
 
 **Complete-body availability, generator headroom and the database limit**
 
-Status: **F3.1 MEASURED AND VERIFIED LOCALLY; OWNER ACCEPTANCE PENDING.**
-Measurement code `d5196c5` (one-core cells, pilots and smoke) and `a6cae93`
-(two-core resource cell and per-core CPU accounting); evidence and analysis
-freeze `ba58673`; full record in the [F3.1 evidence](../engineering/evidence/F3.1.md).
-No merge, tag or publication is authorized.
+Status: **F3.1 MEASURED, VERIFIED, OWNER-AUTHORIZED FOR MERGE/TAG, AND MERGED
+LOCALLY.** Measurement code `d5196c5` (one-core cells, pilots and smoke) and
+`a6cae93` (two-core resource cell and per-core CPU accounting); evidence and
+analysis freeze `ba58673`; full record in the [F3.1 evidence](../engineering/evidence/F3.1.md).
+The owner authorized merge/tag on 6 December 2026. The local merge is `c08ac4c`;
+the annotated tag `f3.1-verified` points at `283ceac`; main/tag push and
+teach-back remain separate and pending.
 
 Earlier chapters ended at a mechanism: a durable message, an outbox row, a
 metadata-only hint, an authenticated socket. This chapter asks the next
@@ -280,9 +282,10 @@ matrix. The 20/20 one-core pilot is an invalid saturation observation. The
 per-recipient p99 is powered per repetition; the per-message p99 is exploratory.
 Cell A has one warmup-only skip; every measured window has zero skips. No
 comparison against Core or historical B0 is made. The F3.1 engine code is
-unchanged; the task branch was pushed only for Codespace execution, and the
-final evidence commit is local. Owner acceptance, teach-back, merge, tag and
-publication remain separate and pending.
+unchanged; the task branch was pushed only for Codespace execution. The owner
+authorized merge/tag on 6 December 2026; the local merge is `c08ac4c`, the
+annotated tag `f3.1-verified` points at `283ceac`, and main/tag push plus
+teach-back remain separate and pending.
 
 **Read next:** the [F3.1 evidence](../engineering/evidence/F3.1.md), the
 [blog](../blogs/hint-is-not-the-body.md), the [living report](../reports/standalone-messaging.md),
