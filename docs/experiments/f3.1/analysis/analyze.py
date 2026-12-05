@@ -317,6 +317,10 @@ def write_cdf_svg(values: list[float], path: Path, title: str, p99_min: int) -> 
 
 def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
     manifest, manifest_sha = load_manifest(run_dir)
+    cpuset = {}
+    resources = manifest.get("resources")
+    if isinstance(resources, dict):
+        cpuset = resources.get("cpuset") or {}
     analysis = manifest.get("analysis") or {}
     p99_min = int(analysis.get("p99_min_completions", 10_000))
     bootstrap_resamples = int(analysis.get("bootstrap_resamples", 2_000))
@@ -701,6 +705,8 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
 
     writes_sent = 0
     writes_skipped = 0
+    writes_skipped_warmup = 0
+    writes_skipped_measure = 0
     writes_http_failed = 0
     negative_lag = 0
     lag_values: list[float] = []
@@ -709,6 +715,10 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
         error = str(write.get("error", ""))
         if error == "in_flight_limit":
             writes_skipped += 1
+            if str(write.get("phase") or "measure") == "measure":
+                writes_skipped_measure += 1
+            else:
+                writes_skipped_warmup += 1
         elif isinstance(status, int) and 200 <= status < 300:
             writes_sent += 1
         else:
@@ -758,17 +768,40 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
                 "mean": item["mean"],
                 "max": item["max"],
             }
+    container_cpu_per_core = {}
+    for role, block in container_cpu.items():
+        cores = len([part for part in str(cpuset.get(role, "")).split(",") if part.strip()]) or 1
+        container_cpu_per_core[role] = {
+            "cores": cores,
+            "mean": block["mean"] / cores,
+            "max": block["max"] / cores,
+        }
+    cpuset_groups: dict[str, dict[str, Any]] = {}
+    group_roles: dict[str, list[str]] = {}
+    for role in container_cpu:
+        key = str(cpuset.get(role, role))
+        group_roles.setdefault(key, []).append(role)
+    for key, roles in group_roles.items():
+        cores = len([part for part in key.split(",") if part.strip()]) or 1
+        total_mean = sum(container_cpu[role]["mean"] for role in roles)
+        total_max = sum(container_cpu[role]["max"] for role in roles)
+        cpuset_groups[key] = {
+            "roles": sorted(roles),
+            "cores": cores,
+            "mean": total_mean,
+            "per_core_mean": total_mean / cores,
+            "max": total_max,
+        }
+    cpu_saturated = bool(
+        any(item["per_core_mean"] > 80.0 for item in cpuset_groups.values())
+        or any(item["mean"] > 80.0 for item in container_cpu_per_core.values())
+    )
     core1_mean = container_cpu.get("api", {}).get("mean", 0.0) + container_cpu.get(
         "edge", {}
     ).get("mean", 0.0)
     core2_mean = container_cpu.get("worker", {}).get("mean", 0.0) + container_cpu.get(
         "redis", {}
     ).get("mean", 0.0)
-    cpu_saturated = bool(
-        any(item["mean"] > 80.0 for item in container_cpu.values())
-        or core1_mean > 80.0
-        or core2_mean > 80.0
-    )
     harness_rusage = {}
     for label, records in (("generator", generator_events), ("readers", reader_events)):
         for event in records:
@@ -779,10 +812,14 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
         "sent": writes_sent,
         "http_failed": writes_http_failed,
         "skipped": writes_skipped,
+        "skipped_warmup": writes_skipped_warmup,
+        "skipped_measure": writes_skipped_measure,
         "negative_lag": negative_lag,
         "generator_lag_ns": lag_block,
         "lag_limit_ns": lag_limit_ns,
         "container_cpu_percent": container_cpu,
+        "container_cpu_per_core": container_cpu_per_core,
+        "cpuset_groups": cpuset_groups,
         "core_utilization_percent": {
             "core1_api_edge_mean": core1_mean,
             "core2_redis_worker_mean": core2_mean,
@@ -795,6 +832,12 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
             or (lag_block["p99"] is not None and lag_block["p99"] > lag_limit_ns)
             or cpu_saturated
         ),
+        "measure_invalid": bool(
+            writes_skipped_measure
+            or negative_lag
+            or (lag_block["p99"] is not None and lag_block["p99"] > lag_limit_ns)
+            or cpu_saturated
+        ),
     }
     counts = {
         "writes": len(writes_by_client),
@@ -802,6 +845,8 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
         "writes_failed": failed_writes,
         "writes_http_failed": writes_http_failed,
         "writes_skipped": writes_skipped,
+        "writes_skipped_warmup": writes_skipped_warmup,
+        "writes_skipped_measure": writes_skipped_measure,
         "expected_recipients": len(expected),
         "expected_measure": len(expected_measure),
         "completed": len(completed_rows),
@@ -883,6 +928,7 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
                     "status": write.get("status"),
                     "body_bytes": write.get("body_bytes"),
                     "recipients": write.get("recipients"),
+                    "error": write.get("error", ""),
                 }
                 for write in sorted(
                     writes_by_client.values(),
@@ -902,6 +948,7 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
                 "status",
                 "body_bytes",
                 "recipients",
+                "error",
             ],
         )
         percentile_rows = []

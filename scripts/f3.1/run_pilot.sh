@@ -27,6 +27,14 @@ REP="${REP:-0}"
 RUN_DIR="${RUN_DIR:-docs/experiments/f3.1/runs/$RUN_ID}"
 PRIVATE_DIR="${PRIVATE_DIR:-.local/f3.1/$RUN_ID}"
 HOST_REPORT="${HOST_REPORT:-.local/host-qualify-codespace.json}"
+DB_CPUSET="${DB_CPUSET:-0}"
+API_CPUSET="${API_CPUSET:-1}"
+EDGE_CPUSET="${EDGE_CPUSET:-1}"
+WORKER_CPUSET="${WORKER_CPUSET:-2}"
+REDIS_CPUSET="${REDIS_CPUSET:-2}"
+GENERATOR_CPUSET="${GENERATOR_CPUSET:-2}"
+READER_CPUSET="${READER_CPUSET:-3}"
+MAX_IN_FLIGHT="${MAX_IN_FLIGHT:-8}"
 
 if [[ -e "$RUN_DIR" ]]; then
   echo "Run directory already exists: $RUN_DIR" >&2
@@ -66,6 +74,7 @@ printf '%s\n' "$0 $*" > "$RUN_DIR/run/command.txt"
   echo "compose_project=$COMPOSE_PROJECT_NAME"
   echo "run_id=$RUN_ID"
   echo "readers=$READERS rate=$RATE warmup=$WARMUP measure=$MEASURE drain=$DRAIN seed=$SEED rep=$REP"
+  echo "cpuset db=$DB_CPUSET api=$API_CPUSET edge=$EDGE_CPUSET worker=$WORKER_CPUSET redis=$REDIS_CPUSET generator=$GENERATOR_CPUSET readers=$READER_CPUSET max_in_flight=$MAX_IN_FLIGHT"
   echo "nproc=$(nproc)"
   free -h || true
   docker version --format '{{.Server.Version}}' || true
@@ -118,7 +127,7 @@ wait_http "http://127.0.0.1:$WORKER_PORT/readyz" "worker"
 wait_http "http://127.0.0.1:$EDGE_OPS_PORT/readyz" "edge"
 
 echo "== pin cores =="
-for spec in db:0 api:1 edge:1 worker:2 redis:2; do
+for spec in "db:$DB_CPUSET" "api:$API_CPUSET" "edge:$EDGE_CPUSET" "worker:$WORKER_CPUSET" "redis:$REDIS_CPUSET"; do
   service="${spec%%:*}"
   cpus="${spec##*:}"
   container="$("${compose[@]}" ps -q "$service")"
@@ -144,6 +153,14 @@ python3 scripts/f3.1/prepare_run.py \
   --drain "$DRAIN" \
   --seed "$SEED" \
   --rep "$REP" \
+  --max-in-flight "$MAX_IN_FLIGHT" \
+  --db-cpuset "$DB_CPUSET" \
+  --api-cpuset "$API_CPUSET" \
+  --edge-cpuset "$EDGE_CPUSET" \
+  --worker-cpuset "$WORKER_CPUSET" \
+  --redis-cpuset "$REDIS_CPUSET" \
+  --generator-cpuset "$GENERATOR_CPUSET" \
+  --reader-cpuset "$READER_CPUSET" \
   --host-report "$HOST_REPORT" \
   --compose-project "$COMPOSE_PROJECT_NAME"
 
@@ -159,8 +176,8 @@ python3 scripts/f3.1/collect_metrics.py \
   > "$RUN_DIR/logs/collector.log" 2>&1 &
 COLLECTOR_PID=$!
 
-echo "== start readers (core 3) =="
-taskset -c 3 .local/f3load read --config "$PRIVATE_DIR/run.json" --out "$RUN_DIR" \
+echo "== start readers (core $READER_CPUSET) =="
+taskset -c "$READER_CPUSET" .local/f3load read --config "$PRIVATE_DIR/run.json" --out "$RUN_DIR" \
   > "$RUN_DIR/logs/readers.log" 2>&1 &
 READERS_PID=$!
 for _ in $(seq 1 160); do
@@ -190,8 +207,8 @@ if [[ ! -f "$RUN_DIR/run/python.ready" ]]; then
   STATUS=1
 fi
 
-echo "== start generator (core 2) =="
-taskset -c 2 .local/f3load send --config "$PRIVATE_DIR/run.json" --out "$RUN_DIR" \
+echo "== start generator (core $GENERATOR_CPUSET) =="
+taskset -c "$GENERATOR_CPUSET" .local/f3load send --config "$PRIVATE_DIR/run.json" --out "$RUN_DIR" \
   > "$RUN_DIR/logs/generator.log" 2>&1 &
 GENERATOR_PID=$!
 deadline=$((SECONDS + WARMUP + MEASURE + 60))

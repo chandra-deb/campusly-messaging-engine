@@ -100,6 +100,24 @@ def parse_csv(text: str, cast):
     return [cast(item.strip()) for item in text.split(",") if item.strip()]
 
 
+def parse_cpuset(text: str, label: str) -> str:
+    values = []
+    for item in text.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        try:
+            value = int(item)
+        except ValueError as error:
+            raise SystemExit(f"{label} cpuset must be comma-separated integers") from error
+        if value < 0:
+            raise SystemExit(f"{label} cpuset must be non-negative")
+        values.append(value)
+    if not values:
+        raise SystemExit(f"{label} cpuset must not be empty")
+    return ",".join(str(value) for value in values)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-id", required=True)
@@ -123,6 +141,14 @@ def main() -> int:
     parser.add_argument("--host-report", default=".local/host-qualify-codespace.json")
     parser.add_argument("--compose-project", default="")
     parser.add_argument("--ttl", default="9m")
+    parser.add_argument("--max-in-flight", type=int, default=8)
+    parser.add_argument("--db-cpuset", default="0")
+    parser.add_argument("--api-cpuset", default="1")
+    parser.add_argument("--edge-cpuset", default="1")
+    parser.add_argument("--worker-cpuset", default="2")
+    parser.add_argument("--redis-cpuset", default="2")
+    parser.add_argument("--generator-cpuset", default="2")
+    parser.add_argument("--reader-cpuset", default="3")
     args = parser.parse_args()
 
     if not SAFE_RUN.match(args.run_id):
@@ -137,6 +163,17 @@ def main() -> int:
         raise SystemExit("rate must be positive")
     if args.measure <= 0:
         raise SystemExit("measure seconds must be positive")
+    if args.max_in_flight < 1 or args.max_in_flight > 1024:
+        raise SystemExit("max in flight must be in 1..1024")
+    cpuset = {
+        "db": parse_cpuset(args.db_cpuset, "db"),
+        "api": parse_cpuset(args.api_cpuset, "api"),
+        "edge": parse_cpuset(args.edge_cpuset, "edge"),
+        "worker": parse_cpuset(args.worker_cpuset, "worker"),
+        "redis": parse_cpuset(args.redis_cpuset, "redis"),
+        "generator": parse_cpuset(args.generator_cpuset, "generator"),
+        "readers": parse_cpuset(args.reader_cpuset, "readers"),
+    }
 
     payload_sizes = parse_csv(args.payload_sizes, int)
     payload_mix = parse_csv(args.payload_mix, float)
@@ -225,7 +262,7 @@ def main() -> int:
         "drain_seconds": args.drain,
         "payload_sizes": payload_sizes,
         "payload_mix": payload_mix,
-        "max_in_flight": 8,
+        "max_in_flight": args.max_in_flight,
         "history_page_limit": 100,
         "fetch_retry_millis": 5,
         "fetch_timeout_millis": 2000,
@@ -296,15 +333,7 @@ def main() -> int:
         "resources": {
             "cpus": 4,
             "memory_gib": 16,
-            "cpuset": {
-                "db": "0",
-                "api": "1",
-                "edge": "1",
-                "worker": "2",
-                "redis": "2",
-                "generator": "2",
-                "readers": "3",
-            },
+            "cpuset": cpuset,
             "unrelated_services": "stopped",
             "host_qualification": "host/host-qualify.json",
         },
@@ -331,6 +360,12 @@ def main() -> int:
     print(f"room: {room_id}")
     print(f"readers: {args.readers} primary, {args.parity_readers} Python parity")
     print(f"rate: {args.rate}/s; warmup {args.warmup}s; measure {args.measure}s; drain {args.drain}s")
+    print(
+        f"cpuset: db={cpuset['db']} api={cpuset['api']} edge={cpuset['edge']} "
+        f"worker={cpuset['worker']} redis={cpuset['redis']} "
+        f"generator={cpuset['generator']} readers={cpuset['readers']}; "
+        f"max_in_flight={args.max_in_flight}"
+    )
     print(f"run dir: {run_dir}")
     print(f"private config: {private_path}")
     return 0

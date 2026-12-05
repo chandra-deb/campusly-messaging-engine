@@ -49,6 +49,8 @@ class HandComputableFixtureTest(unittest.TestCase):
         self.assertEqual(counts["writes"], 2)
         self.assertEqual(counts["writes_sent"], 2)
         self.assertEqual(counts["writes_skipped"], 0)
+        self.assertEqual(counts["writes_skipped_warmup"], 0)
+        self.assertEqual(counts["writes_skipped_measure"], 0)
         self.assertEqual(counts["writes_http_failed"], 0)
         self.assertEqual(counts["writes_failed"], 0)
         self.assertEqual(counts["expected_recipients"], 4)
@@ -135,6 +137,7 @@ class HandComputableFixtureTest(unittest.TestCase):
 
         headroom = summary["headroom"]
         self.assertFalse(headroom["invalid"])
+        self.assertFalse(headroom["measure_invalid"])
         self.assertEqual(headroom["skipped"], 0)
         self.assertEqual(headroom["generator_lag_ns"]["p99"], 1)
 
@@ -209,7 +212,76 @@ class HandComputableFixtureTest(unittest.TestCase):
             write_jsonl(run / "writes.jsonl", writes)
             summary = analyze.analyze(run)
             self.assertEqual(summary["counts"]["writes_skipped"], 1)
+            self.assertEqual(summary["counts"]["writes_skipped_measure"], 1)
             self.assertTrue(summary["headroom"]["invalid"])
+            self.assertTrue(summary["headroom"]["measure_invalid"])
+
+    def test_warmup_skip_is_separate_from_measure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run = copy_fixture(tmp)
+            writes = read_jsonl(run / "writes.jsonl")
+            writes[1]["phase"] = "warmup"
+            writes[1]["status"] = 0
+            writes[1]["error"] = "in_flight_limit"
+            writes[1]["send_start_ns"] = 0
+            write_jsonl(run / "writes.jsonl", writes)
+            summary = analyze.analyze(run)
+            self.assertEqual(summary["counts"]["writes_skipped"], 1)
+            self.assertEqual(summary["counts"]["writes_skipped_warmup"], 1)
+            self.assertEqual(summary["counts"]["writes_skipped_measure"], 0)
+            self.assertTrue(summary["headroom"]["invalid"])
+            self.assertFalse(summary["headroom"]["measure_invalid"])
+
+    def test_per_core_cpu_accounting(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run = copy_fixture(tmp)
+            manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+            manifest["resources"] = {
+                "cpuset": {
+                    "db": "0,1",
+                    "api": "2",
+                    "edge": "2",
+                    "worker": "2",
+                    "redis": "2",
+                }
+            }
+            (run / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            (run / "raw").mkdir()
+            metrics = [
+                {
+                    "v": 1,
+                    "type": "metric",
+                    "run_id": "fixture-hand-computable",
+                    "rep": 0,
+                    "t_ns": 1,
+                    "source": "container",
+                    "name": "container_cpu_percent",
+                    "value": value,
+                    "container": role,
+                    "detail": "",
+                }
+                for role, value in (
+                    ("db", 160),
+                    ("api", 20),
+                    ("edge", 30),
+                    ("worker", 2),
+                    ("redis", 2),
+                )
+            ]
+            write_jsonl(run / "raw" / "metrics.jsonl", metrics)
+            summary = analyze.analyze(run)
+            db = summary["headroom"]["container_cpu_per_core"]["db"]
+            self.assertEqual(db["cores"], 2)
+            self.assertEqual(db["mean"], 80.0)
+            self.assertFalse(summary["headroom"]["cpu_saturated"])
+
+            manifest["resources"]["cpuset"]["db"] = "0"
+            (run / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            summary = analyze.analyze(run)
+            db = summary["headroom"]["container_cpu_per_core"]["db"]
+            self.assertEqual(db["cores"], 1)
+            self.assertEqual(db["mean"], 160.0)
+            self.assertTrue(summary["headroom"]["cpu_saturated"])
 
 
 class NegativeRecordTest(unittest.TestCase):
