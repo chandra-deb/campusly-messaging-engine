@@ -1,0 +1,145 @@
+{
+  "accepted": true,
+  "analysis_scripts_sha256": {
+    "aggregate_cell.py": "b66b3210788b836d307215d78676bc936b8fe06f65c9e97fbc26597333a2413d",
+    "analyze.py": "10a325e240a1f630516dc57f83f82f243898edf2d2afc9c505fa657fc6330d31",
+    "test_analysis.py": "ad6740e4ba574d4ef7ec4748b2daa95ad429877185d8e8e472f8330be17e2727"
+  },
+  "archive": {
+    "contents": "13 run directories with gzipped raw JSONL, per-run checksums, analysis and logs",
+    "path": "docs/experiments/f3.1/runs/f3.1-evidence-20261206.tar.gz",
+    "sha256": "89a8e044cb7995fbf7af58c7f49c52508881596d6ace00569a69ab11b6dc20d6",
+    "size_bytes": 36219296
+  },
+  "cell_id": "f3.1-baseline-cell",
+  "commands": {
+    "aggregate_cell": "python3 docs/experiments/f3.1/analysis/aggregate_cell.py --runs-dir .local/f3.1/restore --prefix f3.1-baseline- --out /tmp/f3.1-baseline-cell",
+    "analyze_one": "python3 docs/experiments/f3.1/analysis/analyze.py --run-dir .local/f3.1/restore/f3.1-baseline-501 --out /tmp/f3.1-baseline-501-analysis",
+    "extract": "mkdir -p .local/f3.1/restore && tar xzf docs/experiments/f3.1/runs/f3.1-evidence-20261206.tar.gz -C .local/f3.1/restore"
+  },
+  "description": "20 Go readers + 5 Python parity, 10 sends/s, Postgres on one core",
+  "kind": "constrained-baseline",
+  "notes": "One warmup-only skipped offer in rep 501; all five measure windows clean.",
+  "raw_retention": "Complete evidence archive at docs/experiments/f3.1/runs/f3.1-evidence-20261206.tar.gz; extract to .local/f3.1/restore; each run has checksums.sha256.",
+  "run_git_shas": [
+    "d5196c5dcc368852617322d4f6b0d91b00091334"
+  ],
+  "runs": [
+    {
+      "cpuset": {
+        "api": "1",
+        "db": "0",
+        "edge": "1",
+        "generator": "2",
+        "readers": "3",
+        "redis": "2",
+        "worker": "2"
+      },
+      "db_per_core_max": 87.79,
+      "db_per_core_mean": 63.333802816901404,
+      "manifest_sha256": "d281167f82156f6e75a55588ead208a367741f81688abdc3d4898991454ced69",
+      "measure_completions": 24180,
+      "measure_invalid": false,
+      "p99_ns": 643536420,
+      "parity_ok": true,
+      "rate": 10.0,
+      "readers": 20,
+      "rep": 0,
+      "run_id": "f3.1-baseline-501",
+      "seed": 501
+    },
+    {
+      "cpuset": {
+        "api": "1",
+        "db": "0",
+        "edge": "1",
+        "generator": "2",
+        "readers": "3",
+        "redis": "2",
+        "worker": "2"
+      },
+      "db_per_core_max": 91.75,
+      "db_per_core_mean": 61.74583333333333,
+      "manifest_sha256": "2656fefdb1cbbd2c7b7c32033602732e83f3edabee545f86ac0fbe8906c15dc6",
+      "measure_completions": 23200,
+      "measure_invalid": false,
+      "p99_ns": 608453848,
+      "parity_ok": true,
+      "rate": 10.0,
+      "readers": 20,
+      "rep": 1,
+      "run_id": "f3.1-baseline-502",
+      "seed": 502
+    },
+    {
+      "cpuset": {
+        "api": "1",
+        "db": "0",
+        "edge": "1",
+        "generator": "2",
+        "readers": "3",
+        "redis": "2",
+        "worker": "2"
+      },
+      "db_per_core_max": 90.72,
+      "db_per_core_mean": 62.862837837837844,
+      "manifest_sha256": "ff9ed9c7bcd96d693b2f0dfcb1ca52d13a6596369afa33739aba4a013ac5c499",
+      "measure_completions": 23780,
+      "measure_invalid": false,
+      "p99_ns": 592362518,
+      "parity_ok": true,
+      "rate": 10.0,
+      "readers": 20,
+      "rep": 2,
+      "run_id": "f3.1-baseline-503",
+      "seed": 503
+    },
+    {
+      "cpuset": {
+        "api": "1",
+        "db": "0",
+        "edge": "1",
+        "generator": "2",
+        "readers": "3",
+        "redis": "2",
+        "worker": "2"
+      },
+      "db_per_core_max": 93.03,
+      "db_per_core_mean": 63.74662162162162,
+      "manifest_sha256": "1640227d2105dfe011a00b2f6c3f9db3d102cd9293706c17e2d07a879be3195f",
+      "measure_completions": 23840,
+      "measure_invalid": false,
+      "p99_ns": 619345414,
+      "parity_ok": true,
+      "rate": 10.0,
+      "readers": 20,
+      "rep": 3,
+      "run_id": "f3.1-baseline-504",
+      "seed": 504
+    },
+    {
+      "cpuset": {
+        "api": "1",
+        "db": "0",
+        "edge": "1",
+        "generator": "2",
+        "readers": "3",
+        "redis": "2",
+        "worker": "2"
+      },
+      "db_per_core_max": 82.74,
+      "db_per_core_mean": 61.5777027027027,
+      "manifest_sha256": "b7250d15465e0a5e040a09924262bd2f70778365b9e31f7a6964613a72c72328",
+      "measure_completions": 23600,
+      "measure_invalid": false,
+      "p99_ns": 621756957,
+      "parity_ok": true,
+      "rate": 10.0,
+      "readers": 20,
+      "rep": 4,
+      "run_id": "f3.1-baseline-505",
+      "seed": 505
+    }
+  ],
+  "schema_version": 1
+}

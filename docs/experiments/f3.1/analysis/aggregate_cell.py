@@ -134,6 +134,7 @@ def main() -> int:
         headroom = summary["headroom"]
         counts = summary["counts"]
         db = headroom.get("container_cpu_percent", {}).get("db", {})
+        db_per_core = headroom.get("container_cpu_per_core", {}).get("db", {})
         rep = {
             "run_id": manifest["run_id"],
             "rep": manifest.get("rep"),
@@ -162,6 +163,9 @@ def main() -> int:
             "body_p99_ns": latency["hint_to_body_ns"]["p99"],
             "db_mean": db.get("mean"),
             "db_max": db.get("max"),
+            "db_cores": db_per_core.get("cores"),
+            "db_per_core_mean": db_per_core.get("mean"),
+            "db_per_core_max": db_per_core.get("max"),
             "lag_p99_ns": headroom["generator_lag_ns"]["p99"],
             "invalid": headroom["invalid"],
             "measure_invalid": headroom.get("measure_invalid", headroom["invalid"]),
@@ -190,6 +194,8 @@ def main() -> int:
         "p99_ns": summary_stats([rep["p99_ns"] for rep in reps]),
         "db_mean": summary_stats([rep["db_mean"] for rep in reps]),
         "db_max": summary_stats([rep["db_max"] for rep in reps]),
+        "db_per_core_mean": summary_stats([rep["db_per_core_mean"] for rep in reps]),
+        "db_per_core_max": summary_stats([rep["db_per_core_max"] for rep in reps]),
         "skipped_measure_total": sum(rep["skipped_measure"] for rep in reps),
         "skipped_warmup_total": sum(rep["skipped_warmup"] for rep in reps),
         "parity_all_ok": all(rep["parity_ok"] is True for rep in reps),
@@ -199,13 +205,13 @@ def main() -> int:
         json.dumps(cell, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     lines = [
-        "| rep | seed | sent | measure | p50 ms | p95 ms | p99 ms | DB mean | DB max | measure skips | parity | measure valid |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| rep | seed | sent | measure | p50 ms | p95 ms | p99 ms | DB cores | DB/core mean | DB/core max | measure skips | parity | measure valid |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for rep in reps:
         lines.append(
             "| {rep} | {seed} | {sent} | {measure} | {p50} | {p95} | {p99} | "
-            "{db_mean} | {db_max} | {skips} | {parity} | {valid} |".format(
+            "{db_cores} | {db_mean} | {db_max} | {skips} | {parity} | {valid} |".format(
                 rep=rep["rep"],
                 seed=rep["seed"],
                 sent=rep["sent"],
@@ -213,8 +219,9 @@ def main() -> int:
                 p50=ns_to_ms(rep["p50_ns"]),
                 p95=ns_to_ms(rep["p95_ns"]),
                 p99=ns_to_ms(rep["p99_ns"]),
-                db_mean=round(rep["db_mean"], 1) if rep["db_mean"] is not None else None,
-                db_max=round(rep["db_max"], 1) if rep["db_max"] is not None else None,
+                db_cores=rep["db_cores"],
+                db_mean=round(rep["db_per_core_mean"], 1) if rep["db_per_core_mean"] is not None else None,
+                db_max=round(rep["db_per_core_max"], 1) if rep["db_per_core_max"] is not None else None,
                 skips=rep["skipped_measure"],
                 parity=rep["parity_ok"],
                 valid=not rep["measure_invalid"],

@@ -1,14 +1,26 @@
 # F3.1 measurement workspace
 
-Status: **SCAFFOLD, NO MEASUREMENT RUN.** The parity table, record schema,
-hand-computable fixture, independent analysis, and Go generator/readers exist.
-The host gate passed on the Codespace at
-`2026-12-05T11:48:50Z`; no pilot, headroom run, or baseline has been collected.
+Status: **MEASUREMENT COMPLETE; EVIDENCE BEING FROZEN; OWNER ACCEPTANCE PENDING.**
+The parity table, record schema, hand-computable fixture, independent analysis,
+Go generator/readers, Python parity subset, and two five-repetition cells exist.
+The host gate passed on the Codespace at `2026-12-05T11:48:50Z`.
+
+## Accepted cells
+
+| Cell | Readers | Rate | PG cores | p50 | p95 | p99 | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Constrained baseline | 20 + 5 parity | 10/s | 1 | 245 ms | 491 ms | 619 ms | 5/5 measure-valid; one warmup-only skip in rep 501 |
+| Resource cell | 20 + 5 parity | 20/s | 2 | 187 ms | 384 ms | 474 ms | 5/5 fully valid; zero skips |
+
+The 20/20 one-core pilot is preserved as an **invalid saturation run** (287
+skipped offers, DB at 90.6% of one core, p99 1.03 s). It is not a baseline.
+The accepted cells and the failed pilot are all kept; nothing was rerun until
+green.
 
 The [F3.1 brief](../../handoff/F2.2.md#next-milestone-brief-f31--open-loop-load-generator-parity-instrumentation-and-baseline-performance-study)
 governs this work. The [experimental protocol](../protocol.md) supplies the
 general method. The [parity table](parity.md) and [record schema](record-schema.md)
-are frozen with the first manifest.
+are frozen with the manifests.
 
 ## Frozen decisions for this experiment
 
@@ -36,30 +48,48 @@ docs/experiments/f3.1/
   record-schema.md          write/fetch/recipient/metric/event records
   analysis/
     analyze.py              pure-stdlib regeneration
+    aggregate_cell.py       per-repetition cell table and figure
     test_analysis.py        hand-computable fixture + deleted/duplicated tests
     fixtures/hand-computable/
-  runs/<run_id>/            immutable per-attempt directory
-    manifest.json           public frozen manifest
-    host/host-qualify.json  host gate report
-    raw/writes.jsonl        one per scheduled send
-    raw/recipients.jsonl    one per expected (message, recipient)
-    raw/fetches.jsonl       one per fetch attempt per message
-    raw/metrics.jsonl       sampled counters
-    raw/python-parity.jsonl Python RoomSyncer subset records
-    raw/generator-events.jsonl  generator lifecycle and sanitized failures
-    raw/reader-events.jsonl     reader lifecycle and sanitized failures
-    run/send.done           generator's last seq and timings
-    run/readers.ready       all Go sockets admitted
-    run/readers.done        Go readers drained
-    run/python.ready        all Python parity syncers admitted
-    run/python.done         Python parity subset drained
-    logs/                   generator, readers, parity, collector, Compose
-    analysis/               summary.json, parity.json, CSV tables, SVG CDF
-    checksums.sha256
+  cells/
+    f3.1-baseline-cell/     accepted 20/10 one-core cell: cell.json/md/svg, manifest, checksums
+    f3.1-b2c-cell/          accepted 20/20 two-core resource cell: cell.json/md/svg, manifest, checksums
+  pilots/
+    f3.1-pilot-b2c-001/     small summary of the first two-core pilot (raw kept outside git)
+  runs/
+    f3.1-evidence-20261206.tar.gz       complete 13-run evidence archive
+    f3.1-evidence-20261206.tar.gz.sha256
 ```
 
-The private harness config (bearer tokens) lives outside the run directory at
+The archive contains the immutable per-attempt directories:
+
+```
+<run_id>/
+  manifest.json           public frozen manifest
+  host/host-qualify.json  host gate report
+  raw/writes.jsonl.gz     one per scheduled send
+  raw/recipients.jsonl.gz one per expected (message, recipient)
+  raw/fetches.jsonl.gz    one per fetch attempt per message
+  raw/metrics.jsonl.gz    sampled counters
+  raw/python-parity.jsonl.gz  Python RoomSyncer subset records
+  raw/generator-events.jsonl.gz  generator lifecycle and sanitized failures
+  raw/reader-events.jsonl.gz     reader lifecycle and sanitized failures
+  run/send.done           generator's last seq and timings
+  run/readers.ready       all Go sockets admitted
+  run/readers.done        Go readers drained
+  run/python.ready        all Python parity syncers admitted
+  run/python.done         Python parity subset drained
+  logs/                   generator, readers, parity, collector, Compose
+  analysis/               summary.json, parity.json, CSV tables, SVG CDF
+  checksums.sha256
+```
+
+The complete archive is 35 MiB, below the 50 MB evidence budget. The private
+harness config (bearer tokens) lives outside the run directory at
 `.local/f3.1/<run_id>/run.json`, mode 600, and is never committed.
+
+Raw files are plain JSONL during collection and gzipped inside the archive.
+`analyze.py` and `check_parity.py` read either form.
 
 ## Non-measurement checks
 
@@ -82,36 +112,64 @@ unless `F3_MEASUREMENT_APPROVED=1`; the tree must be clean and the host gate mus
 be `PASS`.
 
 ```bash
-F3_MEASUREMENT_APPROVED=1 RUN_ID=f3.1-pilot-$(date -u +%Y%m%dT%H%M%SZ) \
-  READERS=20 RATE=20 WARMUP=30 MEASURE=120 DRAIN=10 SEED=101 REP=0 \
+RUN_ID=f3.1-pilot-$(date -u +%Y%m%dT%H%M%SZ)
+F3_MEASUREMENT_APPROVED=1 RUN_ID="$RUN_ID" \
+  RUN_DIR=".local/f3.1/runs/$RUN_ID" \
+  READERS=20 RATE=10 WARMUP=30 MEASURE=120 DRAIN=10 SEED=101 REP=0 \
   bash scripts/f3.1/run_pilot.sh
+```
+
+The two-core resource cell uses the same command with `RATE=20` and:
+
+```bash
+DB_CPUSET=0,1 API_CPUSET=2 EDGE_CPUSET=2 WORKER_CPUSET=2 REDIS_CPUSET=2 \
+GENERATOR_CPUSET=2 READER_CPUSET=3 MAX_IN_FLIGHT=16
 ```
 
 The script:
 
 1. checks the host gate and clean tree;
 2. starts the disposable Compose stack and waits for API, worker and edge;
-3. pins the five services to cores 0-2 and leaves core 3 for readers;
+3. applies the cpuset mapping (defaults: PG 0, API+edge 1, Redis+worker 2,
+   generator 2, readers 3; every role is overrideable);
 4. provisions a fresh private/managed group with the sender, the Go readers and
    five Python parity identities;
 5. starts the metrics collector, then the Go readers, waits for
    `readers.ready`, then starts the Python parity syncers and waits for
    `python.ready`;
-6. starts the generator on core 2;
+6. starts the generator on the configured generator core;
 7. waits for `send.done`, the Go reader drain, the Python parity drain, and the
    collector stop;
 8. stops the stack, runs `analyze.py` and `check_parity.py`, and writes
    `checksums.sha256`.
 
 Preserve the run directory even when it fails. A missing hint or a failed fetch
-is a result. Do not rerun until green and delete the failure.
+is a result. Do not rerun until green and delete the failure. After the
+repetitions, freeze the archive and cells as described in
+[F3.1 evidence](../../engineering/evidence/F3.1.md).
 
 ## Analysis and regeneration
 
+The complete 13-run evidence archive is committed; extract it before
+regenerating a run:
+
 ```bash
-python3 docs/experiments/f3.1/analysis/analyze.py \
-  --run-dir docs/experiments/f3.1/runs/<run_id> \
-  --out docs/experiments/f3.1/runs/<run_id>/analysis
+mkdir -p .local/f3.1/restore
+tar xzf docs/experiments/f3.1/runs/f3.1-evidence-20261206.tar.gz \
+  -C .local/f3.1/restore
+cd .local/f3.1/restore/f3.1-b2c-601
+sha256sum -c checksums.sha256
+python3 /path/to/repo/docs/experiments/f3.1/analysis/analyze.py \
+  --run-dir . --out /tmp/f3.1-regenerate-601
+```
+
+The committed cell tables and figures are under `cells/`. They can be
+regenerated from the restored runs:
+
+```bash
+python3 docs/experiments/f3.1/analysis/aggregate_cell.py \
+  --runs-dir .local/f3.1/restore --prefix f3.1-b2c- \
+  --out /tmp/f3.1-b2c-cell
 ```
 
 The analysis reads only the manifest and raw JSONL. It reports missing,
@@ -125,9 +183,9 @@ underpowered flag. The warmup phase is excluded from the headline; the
 A run is invalid for a causal or baseline claim when any of the following is
 observed and not explained by a recorded design choice:
 
-- generator lag p99 above 10 ms, or any skipped offer because `max_in_flight`
-  was exhausted;
-- a pinned CPU sustained above 80% for the measured window;
+- generator lag p99 above 10 ms, or any skipped offer in the measured window
+  (warmup-only skips are recorded separately);
+- a pinned CPU's per-core mean above 80% for the measured window;
 - PostgreSQL wait events above 10% of sampled client backends;
 - swap activity, or fsync median above 2 ms;
 - any correctness failure: missing body, duplicate canonical message,

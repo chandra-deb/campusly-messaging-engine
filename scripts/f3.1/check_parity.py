@@ -4,19 +4,23 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import sys
 from pathlib import Path
 
 
 def load_jsonl(path: Path) -> list[dict]:
-    if not path.is_file():
+    target = path if path.is_file() else Path(str(path) + ".gz")
+    if not target.is_file():
         return []
+    opener = gzip.open if target.suffix == ".gz" else open
     records = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line:
-            records.append(json.loads(line))
+    with opener(target, "rt", encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if line:
+                records.append(json.loads(line))
     return records
 
 
