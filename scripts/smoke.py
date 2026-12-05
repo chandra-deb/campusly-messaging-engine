@@ -133,7 +133,8 @@ if __name__ == "__main__":
         syncer.start()
         sent2 = agent.send(room, "smoke-2", "Synthetic live hint")
         assert sent2["seq"] == 2
-        syncer.wait_for_seq(2, timeout=15.0)
+        syncer.wait_for_seq(2, timeout=15.0, reconnect=False)
+        assert syncer.max_hint_seq >= 2
         assert syncer.messages[-1] == sent2
         assert syncer.cursor == 2
     finally:

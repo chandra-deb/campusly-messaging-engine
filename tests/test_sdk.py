@@ -378,20 +378,20 @@ def make_message(seq, message_id=None, text=None):
     }
 
 
-def make_hint(seq, event_id=None):
+def make_hint(seq, event_id=None, conversation_id=CONVERSATION):
     return {
         "schema_version": 1,
-        "event_id": event_id or f"event-{seq}",
+        "event_id": event_id or f"00000000-0000-4000-8000-{seq:012x}",
         "event_type": "message.created.v1",
         "app": "demo",
-        "conversation_id": CONVERSATION,
+        "conversation_id": conversation_id,
         "seq": seq,
         "created_at": "2026-12-04T12:00:00.123456Z",
     }
 
 
-def hint_frame(seq, event_id=None):
-    return json.dumps({"type": "hint", "hint": make_hint(seq, event_id)})
+def hint_frame(seq, event_id=None, conversation_id=CONVERSATION):
+    return json.dumps({"type": "hint", "hint": make_hint(seq, event_id, conversation_id)})
 
 
 def hold_until_closed(peer):
@@ -1067,7 +1067,8 @@ class RoomSyncerTest(unittest.TestCase):
         message = make_message(2)
         history = FakeHistory([[message]])
         delivered = []
-        hints = [hint_frame(2, "duplicate-event"), hint_frame(2, "duplicate-event")]
+        dup_id = "11111111-1111-4111-8111-111111111111"
+        hints = [hint_frame(2, dup_id), hint_frame(2, dup_id)]
         with MockWebSocketServer(auth_handler(hints=hints)) as server:
             syncer = RoomSyncer(history, server.url + "/v1/ws", CONVERSATION,
                                 cursor=1, on_message=delivered.append)
@@ -1080,7 +1081,7 @@ class RoomSyncerTest(unittest.TestCase):
                 self.assertEqual(syncer.cursor, 2)
                 self.assertEqual(syncer.messages, [message])
                 self.assertEqual(len(delivered), 1)
-                self.assertEqual(syncer.seen_event_ids, {"duplicate-event"})
+                self.assertEqual(syncer.seen_event_ids, {dup_id})
                 self.assertEqual(len(history.calls), 1)
             finally:
                 syncer.close()
@@ -1445,6 +1446,86 @@ class RoomSyncerTest(unittest.TestCase):
             finally:
                 syncer.close()
         self.assertEqual(syncer.cursor, 1)
+
+    def test_callback_failure_preserves_cursor_and_buffered_sender_ack(self):
+        first, second = make_message(1), make_message(2)
+        history = FakeHistory([[], [first], [first, second]])
+        delivered = []
+        fail_once = {"flag": True}
+
+        def on_msg(msg):
+            if msg["seq"] == 1 and fail_once["flag"]:
+                fail_once["flag"] = False
+                raise RuntimeError("transient render error")
+            delivered.append(msg["seq"])
+
+        with MockWebSocketServer(auth_handler()) as server:
+            syncer = RoomSyncer(history, server.url + "/v1/ws", CONVERSATION,
+                                on_message=on_msg)
+            try:
+                syncer.start()
+                with self.assertRaises(RuntimeError):
+                    syncer.record_sent_message(second)
+                self.assertEqual(syncer.cursor, 0)
+                self.assertEqual(delivered, [])
+                self.assertIn(2, syncer.pending_sender_acks)
+                syncer.catch_up()
+                self.assertEqual(syncer.cursor, 2)
+                self.assertEqual(delivered, [1, 2])
+                self.assertEqual(syncer.pending_sender_acks, {})
+            finally:
+                syncer.close()
+
+    def test_strict_ready_and_wrong_room_hint_rejected(self):
+        def extra_ready(peer, index):
+            peer.recv_text()
+            peer.send_text('{"type":"ready","extra":1}')
+            hold_until_closed(peer)
+
+        with MockWebSocketServer(extra_ready) as server:
+            with self.assertRaises(WebSocketError):
+                LiveSubscription.open(server.url, "credential", CONVERSATION, timeout=2.0)
+
+        other_room = "99999999-9999-4999-8999-999999999999"
+        with MockWebSocketServer(auth_handler(hints=[hint_frame(1, conversation_id=other_room)])) as server:
+            sub = LiveSubscription.open(server.url, "credential", CONVERSATION, timeout=2.0)
+            try:
+                with self.assertRaises(WebSocketError):
+                    sub.recv_hint(timeout=2.0)
+            finally:
+                sub.close()
+
+    def test_reserved_close_codes_and_partial_frame_timeout_recovery(self):
+        def slow_frame(peer, index):
+            payload = b"hello"
+            raw = bytes((0x81, len(payload))) + payload
+            peer.sock.sendall(raw[:3])
+            time.sleep(0.15)
+            peer.sock.sendall(raw[3:])
+            hold_until_closed(peer)
+
+        with MockWebSocketServer(slow_frame) as server:
+            conn = WebSocketConnection.connect(server.url + "/v1/ws", timeout=2.0)
+            try:
+                for bad in (1005, 1006, 1015, 999, 5000):
+                    with self.assertRaises(ValueError):
+                        conn.close(bad)
+                with self.assertRaises(TimeoutError):
+                    conn.recv_text(timeout=0.05)
+                self.assertEqual(conn.recv_text(timeout=2.0), "hello")
+            finally:
+                conn.close()
+
+    def test_close_does_not_hang_when_write_lock_held(self):
+        with MockWebSocketServer(auth_handler()) as server:
+            conn = WebSocketConnection.connect(server.url + "/v1/ws", timeout=2.0)
+            conn._write_lock.acquire()
+            try:
+                started = time.monotonic()
+                conn.close()
+                self.assertLess(time.monotonic() - started, 1.0)
+            finally:
+                conn._write_lock.release()
 
 
 class HistoryHTTPServer:

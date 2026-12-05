@@ -600,20 +600,21 @@ func runEdge(ctx context.Context, db *sql.DB, getenv func(string) string) error 
 
 	// Stop accepting new WS upgrades concurrently with Drain so /readyz flips
 	// to 503 immediately on signal even if a non-upgraded HTTP request stalls.
-	wsShutDone := make(chan struct{})
+	wsShutDone := make(chan error, 1)
 	go func() {
-		defer close(wsShutDone)
 		wsShutCtx, wsShutCancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer wsShutCancel()
-		if err := wsSrv.Shutdown(wsShutCtx); err != nil {
+		err := wsSrv.Shutdown(wsShutCtx)
+		if err != nil {
 			_ = wsSrv.Close()
 		}
+		wsShutDone <- err
 	}()
 
 	drainCtx, drainCancel := context.WithTimeout(context.Background(), ecfg.edge.DrainTimeout+time.Second)
 	drainErr := srvEngine.Drain(drainCtx)
 	drainCancel()
-	<-wsShutDone
+	wsShutErr := <-wsShutDone
 
 	// Close operations last so /readyz and /metrics stay observable through
 	// the drain, including the recorded messaging_ws_drain_seconds gauge.
@@ -631,6 +632,8 @@ func runEdge(ctx context.Context, db *sql.DB, getenv func(string) string) error 
 		return &opError{reason: "edge operations server failed", err: opsErr}
 	case drainErr != nil:
 		return &opError{reason: "edge drain failed", err: drainErr}
+	case wsShutErr != nil:
+		return &opError{reason: "edge websocket shutdown failed", err: wsShutErr}
 	case opsShutdownErr != nil:
 		return &opError{reason: "edge operations shutdown failed", err: opsShutdownErr}
 	}
