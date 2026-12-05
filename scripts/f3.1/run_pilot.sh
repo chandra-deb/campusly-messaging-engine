@@ -92,9 +92,9 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 echo "== prepare and start the disposable stack =="
-make prepare
+make prepare 2>&1 | tee "$RUN_DIR/logs/prepare.log"
 make down >/dev/null 2>&1 || true
-make up
+make up 2>&1 | tee "$RUN_DIR/logs/compose-up.log"
 API_PORT="$("${compose[@]}" port api 8090 | awk -F: '{print $NF}')"
 WORKER_PORT="$("${compose[@]}" port worker 8091 | awk -F: '{print $NF}')"
 EDGE_WS_PORT="$("${compose[@]}" port edge 8092 | awk -F: '{print $NF}')"
