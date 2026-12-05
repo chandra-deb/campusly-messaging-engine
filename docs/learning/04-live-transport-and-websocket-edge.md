@@ -1,8 +1,8 @@
 # Chapter 4 — The Edge That Never Held the Message
 
-> **Field guide, Chapter 4.** Prerequisite: [Chapter 3, the outbox and Redis-hint chapter](03-outbox-worker-and-redis-hints.md), and the earlier [group-lifecycle](01-group-lifecycle-and-revocation.md) and [invitation](02-invitations-discovery-and-idempotent-provisioning.md) chapters. This chapter reads the F2.2 implementation at verified revision `b506005` (`b506005db25135955224db09e5e83abc0c500b3b`) on branch `f2.2/live-transport`, which was branched from `main` at `2c9b08e` (`f2.1-verified`). Every source and test `file:line` reference was checked against the tree at `b506005`; evidence references were checked at `6cd5db6` (`6cd5db6fafddc71f17f7c05bcc3beda2e621747e`), whose only changes over `b506005` are files under `docs/engineering/evidence/`.
+> **Field guide, Chapter 4.** Prerequisite: [Chapter 3, the outbox and Redis-hint chapter](03-outbox-worker-and-redis-hints.md), and the earlier [group-lifecycle](01-group-lifecycle-and-revocation.md) and [invitation](02-invitations-discovery-and-idempotent-provisioning.md) chapters. This chapter reads the F2.2 implementation at verified revision `b506005` (`b506005db25135955224db09e5e83abc0c500b3b`) on branch `f2.2/live-transport`, which was branched from `main` at `2c9b08e` (`f2.1-verified`). Every source and test `file:line` reference was checked against the tree at `b506005`; raw verification excerpts (`check-b506005.txt`, `integration-b506005.txt`) were recorded unchanged at `6cd5db6` (`6cd5db6fafddc71f17f7c05bcc3beda2e621747e`), and a prose typo in `F2.2.md` (`8/4`→`12/4` edge pool default) was corrected at `6c520e9`.
 >
-> **Status.** F2.2 is **VERIFIED locally within the bounded disposable-lab scope** described in [F2.2.md](../engineering/evidence/F2.2.md). It is **not merged to `main`**, **not tagged `f2.2-verified`**, and **owner acceptance remains REQUIRED**. The chapter is teaching material for that review, not a substitute for it. The verified code and test revision is `b506005`; the evidence commit is `6cd5db6`. No merge SHA and no `f2.2-verified` tag exist at the time of writing, and none is implied here.
+> **Status.** F2.2 is **VERIFIED locally within the bounded disposable-lab scope** described in [F2.2.md](../engineering/evidence/F2.2.md). It is **not merged to `main`**, **not tagged `f2.2-verified`**, and **owner acceptance remains REQUIRED**. The chapter is teaching material for that review, not a substitute for it. The verified code and test revision is `b506005`; raw evidence logs were recorded at `6cd5db6` (with the `F2.2.md` `12/4` pool-default prose fix at `6c520e9`). No merge SHA and no `f2.2-verified` tag exist at the time of writing, and none is implied here.
 >
 > **Companion documents.** [F2.2 local verification evidence](../engineering/evidence/F2.2.md), [F2.2 handoff](../handoff/F2.2.md), [the reconnect-gap blog](../blogs/live-edge-and-reconnect-gaps.md), [the living technical report](../reports/standalone-messaging.md), [the live-transport decision](../decisions/live-transport.md), and [the protocol contract](../contracts/protocol.md).
 
@@ -67,8 +67,8 @@ F2.2 removes all three. The only route is `GET /v1/ws` ([server.go:110-132](../.
 
 - any other path with `404 {"error":"not_found"}`;
 - a non-`GET` method with `405 {"error":"method_not_allowed"}` and `Allow: GET`;
-- any query component, including a bare trailing `?` (`r.URL.RawQuery != "" || r.URL.ForceQuery`), an `Authorization` header, or a `Sec-WebSocket-Protocol` header with `400 {"error":"invalid_request"}`;
-- a present `Origin` that is not exactly one configured allowlist entry with `403 {"error":"forbidden"}` ([server.go:119-123](../../internal/edge/server.go#L119-L123), [session.go:285-292](../../internal/edge/session.go#L285-L292)).
+- any query component, including a bare trailing `?` (`r.URL.RawQuery != "" || r.URL.ForceQuery`), an `Authorization` header, or a `Sec-WebSocket-Protocol` header with `400 {"error":"invalid_request"}` ([server.go:119-121](../../internal/edge/server.go#L119-L121));
+- a present `Origin` that is not exactly one configured allowlist entry with `403 {"error":"forbidden"}` ([server.go:122-123](../../internal/edge/server.go#L122-L123), [server.go:134-145](../../internal/edge/server.go#L134-L145)).
 
 Every non-upgraded response carries `Cache-Control: no-store` ([server.go:112](../../internal/edge/server.go#L112)). The SDK deliberately preserves a bare `?` in the handshake URL so the edge, not the client library, makes the rejection decision ([messaging.py:233-238](../../sdk/python/messaging.py#L233-L238)).
 
@@ -133,7 +133,7 @@ The socket does not carry messages. It carries a typed envelope around Hint v1:
 {"type":"hint","hint":{"schema_version":1,"event_id":"<uuid>","event_type":"message.created.v1","app":"<app>","conversation_id":"<uuid>","seq":1,"created_at":"2026-12-04T12:00:00.123456Z"}}
 ```
 
-Hint v1 is exactly seven scalar fields ([hint.go:29-37](../../internal/broker/hint.go#L29-L37)). `EncodeHint` validates the channel, the event ID, the event type, a positive sequence, a non-zero timestamp, and a UTC year in `0000..9999`, lowercases the UUIDs, and formats the timestamp as `2006-01-02T15:04:05.000000Z` ([hint.go:46-60](../../internal/broker/hint.go#L46-L60)). `DecodeHint` is stricter than the encoder: it rejects duplicate keys, unknown keys, nested values, non-string/non-number scalars, non-canonical lowercase UUIDs, a schema version other than `1`, an event type other than `message.created.v1`, a non-positive `seq`, and a timestamp that does not round-trip the microsecond layout ([hint.go:62-115](../../internal/broker/hint.go#L62-L115)).
+Hint v1 is exactly seven scalar fields ([hint.go:29-37](../../internal/broker/hint.go#L29-L37)). `EncodeHint` validates the channel, the event ID, the event type, a positive sequence, a non-zero timestamp, and a UTC year in `0000..9999`, lowercases the UUIDs, and formats the timestamp as `2006-01-02T15:04:05.000000Z` ([hint.go:46-60](../../internal/broker/hint.go#L46-L60)). `DecodeHint` is stricter than the encoder: it rejects duplicate keys, unknown keys, nested values, non-string/non-number scalars, non-canonical lowercase UUIDs, a schema version other than `1`, an event type other than `message.created.v1`, a non-positive `seq`, and a timestamp that does not round-trip the microsecond layout ([hint.go:62-116](../../internal/broker/hint.go#L62-L116)).
 
 The envelope adds one transport discriminator and preserves the hint unchanged. That separation matters: the edge can add `ready`, `hint`, or a future frame type without changing the Hint v1 contract. The eight forbidden fields are as important as the seven present ones: no text, sender, message ID, `client_key`, `lease_token`, `attempt_count`, mention list, or message body. The integration test sends a message with a secret body and key, reads the raw WebSocket frame, and asserts that none of the body, key, message ID, principals, `client_key`, `lease_token`, or either JWS token appears ([integration.py:3153-3168](../../tests/integration.py#L3153-L3168)).
 
@@ -149,7 +149,7 @@ This is why the edge is **read-only**. There is no send frame, no edit, no delet
 
 The HTTP `History` path authorizes direct and group members the same way. The edge matches it: a direct member and a group member are both authorized to subscribe; a non-member of either kind, a missing room, a cross-app room, and a credential without `history` all return the same `4403 ("not authorized")` ([protocol.md:167-171](../contracts/protocol.md#L167-L171)). A direct room is not a denial class. A credential minted for another `app` fails JWT verification and returns `4401`, matching HTTP `401`.
 
-Roles do not gate delivery. A `manager` demoted to `member` keeps the socket because the socket grants no send, invite, or management authority beyond membership ([live-transport.md:41-47](../decisions/live-transport.md#L41-L47)). The integration test demotes `alice`, keeps her live socket open, and delivers the next hint on both her group and direct subscriptions ([integration.py:3172-3187](../../tests/integration.py#L3172-L3187)). The unit test covers the same rule: a role change returns `true` from `IsMember` and the hint is sent; a removal returns `false` and closes `4403`; a database failure returns `4503` without incrementing revocation ([edge_test.go:735-780](../../internal/edge/edge_test.go#L735-L780)).
+Roles do not gate delivery. A `manager` demoted to `member` keeps the socket because the socket grants no send, invite, or management authority beyond membership ([live-transport.md:41-47](../decisions/live-transport.md#L41-L47)). The integration test demotes `alice`, keeps her live group socket open, and delivers the next group hint (`seq=2`) to both `alice` and `bot` ([integration.py:3172-3187](../../tests/integration.py#L3172-L3187)); direct-room parity for both identities is exercised immediately above at [integration.py:3141-3151](../../tests/integration.py#L3141-L3151). The unit test covers the same rule: a role change returns `true` from `IsMember` and the hint is sent; a removal returns `false` and closes `4403`; a database failure returns `4503` without incrementing revocation ([edge_test.go:735-780](../../internal/edge/edge_test.go#L735-L780)).
 
 **Invariant E2.** The socket carries exactly a typed envelope around Hint v1: seven metadata fields, no body, sender, message ID, client key, lease token, attempt count, or mention list. Bodies and canonical order remain PostgreSQL `messages(seq)` read through authorized HTTP history. The edge accepts no client data frames after `ready`. Direct and group members are authorized identically; roles do not gate delivery; a wrong app is `4401` and every other authorization failure is the uniform `4403`.
 
@@ -485,7 +485,7 @@ The integration test starts a syncer on an empty room, commits messages `1..3`, 
 | ID | Invariant | Primary enforcement |
 | --- | --- | --- |
 | E1 | Authentication is one bounded first text frame over TLS, never a URL, header, subprotocol, or cookie. `Origin` is absent or exactly one canonical allowlist entry. Fixed close codes and reasons. | [session.go:259-346](../../internal/edge/session.go#L259-L346), [server.go:110-145](../../internal/edge/server.go#L110-L145), [config.go:100-154](../../internal/edge/config.go#L100-L154) |
-| E2 | The socket carries a typed envelope around seven-field Hint v1 only. Bodies and canonical order stay on authorized HTTP history. The edge is read-only. | [hint.go:29-115](../../internal/broker/hint.go#L29-L115), [protocol.md:137-147](../contracts/protocol.md#L137-L147), [integration.py:3153-3168](../../tests/integration.py#L3153-L3168) |
+| E2 | The socket carries a typed envelope around seven-field Hint v1 only. Bodies and canonical order stay on authorized HTTP history. The edge is read-only. | [hint.go:29-116](../../internal/broker/hint.go#L29-L116), [protocol.md:137-147](../contracts/protocol.md#L137-L147), [integration.py:3153-3168](../../tests/integration.py#L3153-L3168) |
 | E3 | Six-step admission: strict frame, verify, `IsMember` #1, `SUBSCRIBE` ACK plus buffering, `IsMember` #2, `ready` and `activate`. A denial at or before step 3 opens zero Redis subscriptions. | [session.go:171-238](../../internal/edge/session.go#L171-L238), [edge_test.go:482-606](../../internal/edge/edge_test.go#L482-L606) |
 | E4 | Per-dispatch `IsMember` before every hint write, plus an idle sweep anchored to `lastCheckStartedAt`. `4403` for revocation, `4401` for expiry, `4503` for database failure. Role changes keep the socket. | [session.go:240-252](../../internal/edge/session.go#L240-L252), [session.go:516-632](../../internal/edge/session.go#L516-L632), [membership.go:5-17](../../internal/storage/membership.go#L5-L17) |
 | E5 | One writer, in-flight-inclusive `256`-hint or `64 KiB` queue, `10s` write deadline clamped by expiry and drain, `4409` or transport drop on slow consumption, `256`-entry dedup ring, `30s`/`10s` heartbeat. | [session.go:348-461](../../internal/edge/session.go#L348-L461), [session.go:516-677](../../internal/edge/session.go#L516-L677), [edge_test.go:1379-1444](../../internal/edge/edge_test.go#L1379-L1444) |
@@ -502,7 +502,8 @@ Read the arrows. The socket path touches the edge, PostgreSQL for membership, an
 ```mermaid
 flowchart LR
     C["Clients: browser, agent, mobile"] -->|"GET /v1/ws then auth frame"| E["messaging edge: WS 8092 and ops 8093"]
-    E -->|"VerifyAt and IsMember"| DB[("PostgreSQL 15.16: schema v4")]
+    K["PUBLIC_KEYS_FILE"] -->|"local VerifyAt"| E
+    E -->|"IsMember and schema v4 check"| DB[("PostgreSQL 15.16: schema v4")]
     E -->|"SUBSCRIBE Hint v1"| R["Redis 8.6.1: edge ACL read-only"]
     W["messaging worker"] -->|"PUBLISH Hint v1"| R
     W -->|"claim, mark, retry"| DB
@@ -542,24 +543,25 @@ sequenceDiagram
     DB-->>E: member
     E->>R: SUBSCRIBE channel
     R-->>E: subscribe ACK count 1
-    E->>E: start the hint reader and buffer
+    E->>E: start the hint reader and bounded buffer
+    R-->>E: hint published after subscribe ACK
+    E->>E: queue hint in pre-ready buffer
     E->>DB: IsMember check 2 plus expiry and drain checks
     DB-->>E: member
     E->>C: ready frame
     E->>E: activate, pending becomes ready
-    R-->>E: hint published after the ACK
-    E->>DB: per-dispatch IsMember
+    E->>DB: per-dispatch IsMember for buffered hint
     DB-->>E: member
     E->>C: hint frame
     Note over E,DB: A denial at check 1 opens zero Redis subscriptions
-    Note over E,R: A hint published after the ACK is queued before ready
+    Note over E,R: A hint published after the ACK is buffered before ready and dispatched after activate
 ```
 
 The order is the guarantee. If the reader started after `ready`, the hint in the middle of this diagram would be lost. If check 2 ran before `SUBSCRIBE`, a removal during the subscribe would be invisible. If check 1 ran after `SUBSCRIBE`, an unauthorized probe would dial Redis.
 
 ### 11.3 The per-socket state machine
 
-The stored states are `Reserved`, `Authenticating`, `Pending`, `Ready`, `Checking`, `Slow`, `Draining`, and `Closed`. `Checking` is transient: it is the per-dispatch or idle-sweep state between `Ready` and either another `Ready` or a terminal close.
+The conceptual lifecycle states are `Reserved`, `Authenticating`, `Pending`, `Ready`, `Checking`, `Slow`, `Draining`, and `Closed` (tracked across session and server fields `active`, `terminal`, `forced`, `draining`, and `checking` rather than a single enum). `Checking` is transient: it is the per-dispatch or idle-sweep state between `Ready` and either another `Ready` or a terminal close.
 
 ```mermaid
 stateDiagram-v2
@@ -572,8 +574,8 @@ stateDiagram-v2
     state "Draining: 1012 service restart" as Draining
     state "Closed: terminal code" as Closed
 
-    [*] --> Reserved: upgrade
-    Reserved --> Authenticating: capacity reserved
+    [*] --> Reserved: reserve capacity
+    Reserved --> Authenticating: HTTP upgrade
     Authenticating --> Pending: auth frame valid
     Authenticating --> Closed: 4401 or 4408
     Pending --> Ready: check 2, ready write, activate
@@ -581,6 +583,8 @@ stateDiagram-v2
     Ready --> Checking: hint queued or 15s sweep
     Checking --> Ready: member and hint written
     Checking --> Closed: 4403 revocation or 4503 database error
+    Checking --> Slow: queue overflow cancels check
+    Checking --> Draining: drain signal
     Ready --> Closed: 4401 expiry
     Checking --> Closed: 4401 expiry
     Ready --> Slow: queue or write bound exceeded
@@ -629,16 +633,19 @@ This combines the real hint-before-ACK ordering and the concurrent-`seq` case fr
 ```mermaid
 sequenceDiagram
     autonumber
-    participant S as Sender thread
+    participant S as Self sender thread
+    participant O as Other sender
     participant API as HTTP API
     participant W as Outbox worker
+    participant R as Redis
     participant E as Edge
     participant CL as RoomSyncer
 
     S->>API: POST message with client_key
     API->>API: commit seq 4
     par hint path
-        W->>E: PUBLISH Hint v1 seq 4
+        W->>R: PUBLISH Hint v1 seq 4
+        R-->>E: message Hint v1 seq 4
         E->>CL: hint seq 4
         CL->>CL: catch up and advance cursor to 4
     and ACK path
@@ -646,8 +653,8 @@ sequenceDiagram
         S->>CL: record_sent_message seq 4
         CL->>CL: seq is not greater than cursor, return False
     end
-    S->>API: concurrent sender commits seq 5
-    S->>API: self commits seq 6
+    O->>API: commit seq 5
+    S->>API: commit seq 6
     S->>CL: record_sent_message seq 6
     CL->>API: fetch after cursor to fill seq 5
     CL->>CL: advance to 5 then 6
@@ -668,7 +675,7 @@ Read this section with the files open at `b506005`. Each stop names the exact ra
 - The `Hint` struct is the seven-field contract ([hint.go:29-37](../../internal/broker/hint.go#L29-L37)).
 - `Channel` validates before concatenating ([hint.go:39-44](../../internal/broker/hint.go#L39-L44)).
 - `EncodeHint` rejects a zero time and a year outside `0000..9999`, lowercases the UUIDs, formats UTC microseconds, and marshals the struct ([hint.go:46-60](../../internal/broker/hint.go#L46-L60)).
-- `DecodeHint` is the defensive parser the edge uses on every broker frame ([hint.go:62-115](../../internal/broker/hint.go#L62-L115)).
+- `DecodeHint` is the defensive parser the edge uses on every broker frame ([hint.go:62-116](../../internal/broker/hint.go#L62-L116)).
 
 The trap in `DecodeHint` is that it does not unmarshal into the struct directly. A direct `json.Unmarshal` would accept duplicate keys (last one wins) and unknown fields, and it would not enforce canonical lowercase UUIDs or the exact timestamp round-trip. The token walker rejects all of those, plus a non-integer or out-of-range `seq` and a schema version or event type that is not exact. That is why a malformed broker payload closes `4503` instead of being forwarded to a client.
 
@@ -770,7 +777,7 @@ The trap in `runEdge` is the order. The schema check happens before the Redis cl
 - The worker publishes `127.0.0.1:${MESSAGING_WORKER_PORT:-18095}:8091`, uses the `worker` Redis URL, and has a `12s` stop grace ([compose.yaml:82-97](../../compose.yaml#L82-L97)).
 - The edge publishes `127.0.0.1:${MESSAGING_EDGE_WS_PORT:-18096}:8092` and `127.0.0.1:${MESSAGING_EDGE_OPS_PORT:-18097}:8093`, uses the `edge` Redis URL, and has a `15s` stop grace ([compose.yaml:98-119](../../compose.yaml#L98-L119)).
 - `make up` builds and starts `api worker edge`; `make down` stops; `make reset` removes the volume; `make smoke` runs the three-pass smoke; `make verify` runs check, prepare, and the sentinel-guarded verifier ([Makefile:10-29](../../Makefile#L10-L29)).
-- `prepare.sh` creates five independent 24-byte hex secrets with `umask 077`, mode `600`, backfills the three Redis variables for an existing environment, and builds the static Linux binary ([prepare.sh:1-32](../../scripts/prepare.sh#L1-L32)).
+- `prepare.sh` creates five independent 24-byte hex secrets with `umask 077`, mode `600`, backfills the three Redis variables for an existing environment, and builds the static Linux binary ([prepare.sh:1-33](../../scripts/prepare.sh#L1-L33)).
 - `verify.sh` allocates a random `msg-f0-*` project, binds all four host ports to `0`, installs a sentinel and cleanup trap, starts `api worker edge`, extracts the four ports, runs smoke, the SDK unit tests, and the integration suite ([verify.sh:1-50](../../scripts/verify.sh#L1-L50)).
 - `smoke.py` derives the four service ports, waits for the edge, starts a `RoomSyncer` at cursor `1`, sends `seq=2`, and asserts `max_hint_seq >= 2` and the exact message ([smoke.py:54-63](../../scripts/smoke.py#L54-L63), [smoke.py:130-142](../../scripts/smoke.py#L130-L142)).
 
@@ -826,6 +833,7 @@ These drills run against the disposable local Compose stack. The database and Re
 From the repository root:
 
 ```bash
+command -v go >/dev/null || export PATH="$HOME/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.25.0.linux-amd64/bin:$PATH"
 make up
 export PROJECT="$(make -s project)"
 export COMPOSE_PROJECT_NAME="$PROJECT"
@@ -1141,9 +1149,9 @@ stalled = LiveSubscription.open(edge_ws, reader.token(), room,
                                 rcvbuf=4096, timeout=10)
 try:
     published = 0
-    while published < 100:
-        publish([hint((published + offset) % 5 + 1) for offset in range(5)])
-        published += 5
+    while published < 400:
+        publish([hint((published + offset) % 5 + 1) for offset in range(25)])
+        published += 25
         time.sleep(0.05)
         if metric("messaging_ws_slow_consumer_closes_total") >= 1:
             break
@@ -1411,7 +1419,7 @@ This is a teaching chapter for F2.2, not a claim that the messaging engine is fi
 
 ## 16. Evidence and acceptance
 
-The implementation and test revision for this chapter is `b506005` (`b506005db25135955224db09e5e83abc0c500b3b`, branch `f2.2/live-transport`). The evidence commit is `6cd5db6` (`6cd5db6fafddc71f17f7c05bcc3beda2e621747e`). The verification record is [F2.2.md:7-38](../engineering/evidence/F2.2.md#L7-L38):
+The implementation and test revision for this chapter is `b506005` (`b506005db25135955224db09e5e83abc0c500b3b`, branch `f2.2/live-transport`). Raw verification excerpts (`check-b506005.txt`, `integration-b506005.txt`) were recorded unchanged at `6cd5db6` (`6cd5db6fafddc71f17f7c05bcc3beda2e621747e`), and a prose typo in `F2.2.md` (`8/4`→`12/4` edge pool default) was corrected at `6c520e9`. The verification record is [F2.2.md:7-38](../engineering/evidence/F2.2.md#L7-L38):
 
 - `make check` plus a 10× race stress: exit `0`; **157 top-level Go tests across all 9 packages** under `-race` (`cmd/devissuer` 4, `cmd/messaging` 23, `internal/broker` 17, `internal/edge` 28, `internal/httpapi` 24, `internal/identity` 6, `internal/outbox` 16, `internal/storage` 31, `migrations` 8), with `go test -race -count=10 ./internal/broker ./internal/edge` passing in `11.580s` and `49.186s`, and **63/63 Python SDK unit tests** in `7.588s`. The `make verify` internal check re-ran the SDK suite in `7.792s`. [Top-level summary](../engineering/evidence/check-b506005.txt).
 - `make verify`: exit `0`; disposable Compose stack; **3/3 smoke PASS lines** (`PASS agent send and human history`, `PASS outbox worker publish`, `PASS edge live hint and history sync`), **63/63 SDK unit tests** in `7.506s`, and **66/66 integration tests** (59 F0/F1.1/F1.2/F2.1 baseline + 7 new `LiveEdgeIntegrationTest`) in `283.766s`, followed by clean teardown and zero leaked triggers, functions, policies, containers, or scratch databases. [Runner output excerpt](../engineering/evidence/integration-b506005.txt).
