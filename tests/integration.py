@@ -3,6 +3,7 @@ from base64 import urlsafe_b64encode
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -14,13 +15,16 @@ from time import monotonic, sleep
 import unittest
 import uuid
 from urllib.error import HTTPError
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from smoke import BASE, client, ready
-from messaging import Client, MessagingError
+from messaging import (
+    Client, LiveSubscription, MessagingError, RoomSyncer, WebSocketClosed,
+    WebSocketConnection, WebSocketError,
+)
 
 
 def disposable_compose():
@@ -83,6 +87,16 @@ OUTBOX_METRICS = (
     "messaging_outbox_retry_errors_total", "messaging_outbox_storage_errors_total",
     "messaging_outbox_invalid_events_total",
 )
+EDGE_METRICS = (
+    "messaging_ws_connections_active", "messaging_ws_admissions_total",
+    "messaging_ws_admission_failures_total", "messaging_ws_hints_sent_total",
+    "messaging_ws_slow_consumer_closes_total", "messaging_ws_revocation_closes_total",
+    "messaging_ws_revalidations_total", "messaging_ws_subscribe_errors_total",
+    "messaging_ws_drain_seconds",
+)
+HINT_FIELDS = frozenset({
+    "schema_version", "event_id", "event_type", "app", "conversation_id", "seq", "created_at",
+})
 MIGRATION_DIR = ROOT / "migrations"
 
 
@@ -109,6 +123,10 @@ def redis_password():
 
 def redis_test_password():
     return dev_env("REDIS_TEST_PASSWORD")
+
+
+def edge_redis_password():
+    return dev_env("REDIS_EDGE_PASSWORD")
 
 
 def scratch_database_url(database):
@@ -2799,6 +2817,954 @@ class OutboxWorker(PostgresMessagingTests):
                 self.assertEqual((row["published"], row["attempts"]), (False, 0))
         finally:
             self.remove_seeded(future_app, future_room)
+
+
+class LiveEdgeIntegrationTest(PostgresMessagingTests):
+    @staticmethod
+    def new_app():
+        return f"edge-{uuid.uuid4().hex[:8]}"
+
+    @staticmethod
+    def cleanup_app(*apps):
+        for app in apps:
+            sql(f"""
+                DELETE FROM outbox WHERE app='{app}';
+                DELETE FROM invitations WHERE app='{app}';
+                DELETE FROM messages WHERE app='{app}';
+                DELETE FROM members WHERE app='{app}';
+                DELETE FROM conversations WHERE app='{app}';
+            """)
+
+    @staticmethod
+    def token_for(app, kind, subject, scopes, ttl=None):
+        command = [str(ROOT / ".local/devissuer"), "token", "-app", app]
+        if ttl is not None:
+            command.extend(["-ttl", ttl])
+        command.extend([str(ROOT / ".local/issuer"), kind, subject, scopes])
+        return subprocess.check_output(command, text=True).strip()
+
+    def edge_client(self, base, app, kind, subject, scopes):
+        credential = self.token_for(app, kind, subject, scopes)
+        return Client(base, lambda: credential)
+
+    @staticmethod
+    def message_channel(app, room):
+        return f"messaging:v1:app:{app}:conv:{room.lower()}"
+
+    @staticmethod
+    def hint_payload(app, room, seq, event_id=None):
+        return json.dumps({
+            "schema_version": 1,
+            "event_id": event_id or str(uuid.uuid4()),
+            "event_type": "message.created.v1",
+            "app": app,
+            "conversation_id": room.lower(),
+            "seq": seq,
+            "created_at": "2026-12-05T00:00:00.000000Z",
+        }, separators=(",", ":"))
+
+    @staticmethod
+    def edge_http_base(ws_url):
+        return ws_url.rsplit("/v1/ws", 1)[0].replace("ws://", "http://", 1)
+
+    @staticmethod
+    def published_port(name, container_port, timeout=15):
+        deadline = monotonic() + timeout
+        while True:
+            try:
+                mapping = subprocess.check_output(
+                    ["docker", "port", name, container_port], text=True, timeout=10,
+                    stderr=subprocess.DEVNULL,
+                ).strip()
+            except subprocess.CalledProcessError:
+                mapping = ""
+            if mapping:
+                return int(mapping.rsplit(":", 1)[1])
+            if monotonic() >= deadline:
+                raise RuntimeError(f"no published port {container_port} for {name}")
+            sleep(.05)
+
+    @contextmanager
+    def disposable_edge(self, app, *, extra_env=None, redis_user="testedge", redis_pw=None,
+                        wait_ready=True):
+        name = f"{os.environ['COMPOSE_PROJECT_NAME']}-edge-{uuid.uuid4().hex[:12]}"
+        extra_env = dict(extra_env or {})
+        password = redis_test_password() if redis_pw is None else redis_pw
+        env = {
+            **os.environ,
+            "DATABASE_URL": scratch_database_url("messaging"),
+            "APP_ID": app,
+            "TOKEN_ISSUER": "local-dev",
+            "PUBLIC_KEYS_FILE": "/public.json",
+            "REDIS_URL": f"redis://{redis_user}:{quote(password, safe='')}@redis:6379/0",
+            **extra_env,
+        }
+        command = COMPOSE + ["run", "-d", "--no-deps", "--name", name]
+        for key in ("DATABASE_URL", "APP_ID", "TOKEN_ISSUER", "PUBLIC_KEYS_FILE", "REDIS_URL",
+                    *extra_env):
+            command.extend(["-e", key])
+        command.extend([
+            "-p", "127.0.0.1:0:8092", "-p", "127.0.0.1:0:8093", "edge",
+        ])
+        try:
+            subprocess.run(
+                command, env=env, check=True, capture_output=True, text=True, timeout=60,
+            )
+            ws_port = self.published_port(name, "8092/tcp")
+            ops_port = self.published_port(name, "8093/tcp")
+            ws_url = f"ws://127.0.0.1:{ws_port}/v1/ws"
+            ops_base = f"http://127.0.0.1:{ops_port}"
+            if wait_ready:
+                wait_http(ops_base, "/readyz", 200, timeout=30)
+            yield name, ws_url, ops_base
+        finally:
+            subprocess.run(
+                ["docker", "rm", "-f", name], check=False, capture_output=True, timeout=15,
+            )
+
+    @staticmethod
+    def raw_http(base, method, path, headers=(), body=None):
+        parts = urlsplit(base)
+        connection = http.client.HTTPConnection(parts.hostname, parts.port, timeout=5)
+        try:
+            connection.putrequest(method, path, skip_accept_encoding=True)
+            for name, value in headers:
+                connection.putheader(name, value)
+            if body is not None:
+                connection.putheader("Content-Length", str(len(body)))
+            connection.endheaders(body)
+            response = connection.getresponse()
+            payload = response.read()
+            return (
+                response.status,
+                {name.lower(): value for name, value in response.getheaders()},
+                payload,
+            )
+        finally:
+            connection.close()
+
+    def assert_rejected_http(self, base, method, path, status, *, headers=(), error=None):
+        code, response_headers, body = self.raw_http(base, method, path, headers=headers)
+        self.assertEqual(code, status, body[:300])
+        self.assertEqual(response_headers.get("cache-control"), "no-store")
+        if error is not None:
+            self.assertEqual(json.loads(body), {"error": error})
+        return response_headers
+
+    def assert_ws_close(self, connection, code, reason, timeout=10):
+        try:
+            raw = connection.recv_text(timeout=timeout)
+        except WebSocketClosed as error:
+            self.assertEqual((error.code, error.reason), (code, reason))
+            return
+        except WebSocketError as error:
+            self.fail(f"expected websocket close {code} {reason!r}, got transport error: {error}")
+        self.fail(f"expected websocket close {code} {reason!r}, got frame {raw[:200]!r}")
+
+    @staticmethod
+    def close_or_drop(connection, timeout=15):
+        try:
+            raw = connection.recv_text(timeout=timeout)
+        except WebSocketClosed as error:
+            return error.code
+        except WebSocketError:
+            return None
+        raise AssertionError(f"expected a close or transport drop, got frame {raw[:200]!r}")
+
+    @staticmethod
+    def drain_to_close(connection, timeout=10):
+        deadline = monotonic() + timeout
+        while True:
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise AssertionError("socket did not close before the drain deadline")
+            try:
+                connection.recv_text(timeout=remaining)
+            except WebSocketClosed as error:
+                return error.code
+            except WebSocketError:
+                return None
+
+    def open_authed(self, ws_url, credential, room, *, headers=(), origin=None):
+        ws = WebSocketConnection.connect(
+            ws_url, headers=headers, origin=origin, timeout=5,
+        )
+        try:
+            ws.send_text(json.dumps({
+                "type": "auth", "credential": credential, "conversation_id": room,
+            }, separators=(",", ":")))
+            while True:
+                data = json.loads(ws.recv_text(timeout=5))
+                if data == {"type": "ready"}:
+                    return ws
+                raise WebSocketError(f"unexpected pre-ready frame: {data!r}")
+        except BaseException:
+            ws.close()
+            raise
+
+    def assert_auth_close(self, ws_url, credential, room, code, reason, timeout=10):
+        ws = WebSocketConnection.connect(ws_url, timeout=5)
+        try:
+            ws.send_text(json.dumps({
+                "type": "auth", "credential": credential, "conversation_id": room,
+            }, separators=(",", ":")))
+            self.assert_ws_close(ws, code, reason, timeout=timeout)
+        finally:
+            ws.close()
+
+    def assert_frame_close(self, ws_url, payload, code, reason, *, binary=False, timeout=10):
+        ws = WebSocketConnection.connect(ws_url, timeout=5)
+        try:
+            if binary:
+                ws.send_binary(payload)
+            else:
+                ws.send_text(payload)
+            self.assert_ws_close(ws, code, reason, timeout=timeout)
+        finally:
+            ws.close()
+
+    def recv_edge_hint(self, subscription, timeout=10):
+        raw = subscription.ws.recv_text(timeout=timeout)
+        data = json.loads(raw)
+        self.assertIsInstance(data, dict)
+        self.assertEqual(data.get("type"), "hint")
+        self.assertEqual(set(data), {"type", "hint"})
+        hint = data["hint"]
+        self.assertEqual(set(hint), HINT_FIELDS)
+        self.assertEqual(hint["schema_version"], 1)
+        self.assertEqual(hint["event_type"], "message.created.v1")
+        self.assertRegex(hint["event_id"], r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+        self.assertRegex(hint["created_at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$")
+        return hint, raw
+
+    def assert_edge_hint(self, subscription, *, app, room, seq, timeout=10):
+        hint, raw = self.recv_edge_hint(subscription, timeout=timeout)
+        self.assertEqual(hint["app"], app)
+        self.assertEqual(hint["conversation_id"], room.lower())
+        self.assertEqual(hint["seq"], seq)
+        return hint, raw
+
+    def redis_publish_as_testsub(self, channel, payload):
+        result = self.redis_cli(
+            "PUBLISH", channel, payload, auth=redis_test_password(), user="testsub",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return int(result.stdout.strip() or "0")
+
+    @staticmethod
+    def redis_quote(value):
+        return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    def redis_publish_batch_as_testsub(self, channel, payloads):
+        payloads = list(payloads)
+        self.assertTrue(payloads)
+        env = {**os.environ, "REDISCLI_AUTH": redis_test_password()}
+        stdin = "".join(
+            f"PUBLISH {self.redis_quote(channel)} {self.redis_quote(payload)}\n"
+            for payload in payloads
+        )
+        result = subprocess.run(
+            COMPOSE + ["exec", "-T", "-e", "REDISCLI_AUTH", "redis",
+                       "redis-cli", "--user", "testsub", "--raw"],
+            env=env, input=stdin, capture_output=True, text=True, timeout=60,
+        )
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+        for error in ("NOPERM", "NOAUTH", "WRONGPASS", "ERR"):
+            self.assertNotIn(error, output)
+        replies = [line for line in result.stdout.splitlines() if line.strip()]
+        self.assertEqual(len(replies), len(payloads), output)
+        return output
+
+    def redis_subscribe_probe(self, user, password, channel, timeout=5):
+        env = {**os.environ, "REDISCLI_AUTH": password}
+        result = subprocess.run(
+            COMPOSE + [
+                "exec", "-T", "-e", "REDISCLI_AUTH", "redis", "sh", "-c",
+                'exec timeout 1 redis-cli --user "$1" --raw SUBSCRIBE "$2"', "_", user, channel,
+            ],
+            env=env, capture_output=True, text=True, timeout=timeout,
+        )
+        return result.stdout + result.stderr
+
+    def test_edge_live_delivery_two_identities_direct_group_role_change_and_privacy(self):
+        app = self.new_app()
+        try:
+            with self.disposable_api(app=app) as base, self.disposable_worker(
+                app=app, extra_env={"OUTBOX_POLL_INTERVAL": "50ms"},
+            ) as (_, _worker), self.disposable_edge(
+                app=app, extra_env={"WS_REVALIDATION_INTERVAL": "400ms"},
+            ) as (edge_name, ws_url, ops_base):
+                provisioner = self.app_client(base, app, "service", "adapter", "provision")
+                management = self.app_client(base, app, "service", "management", "members:write")
+                alice = self.app_client(base, app, "human", "alice", "join send history")
+                bot = self.app_client(base, app, "agent", "bot", "join send history")
+                group = provisioner.provision("group", [
+                    dict(kind="human", sub="alice", role="manager"),
+                    dict(kind="agent", sub="bot"),
+                    dict(kind="human", sub="carol", role="manager"),
+                ])
+                direct = provisioner.provision("direct", [
+                    dict(kind="human", sub="alice"), dict(kind="agent", sub="bot"),
+                ])
+
+                inspected = json.loads(subprocess.check_output(
+                    ["docker", "inspect", edge_name], text=True, timeout=10,
+                ))[0]
+                self.assertTrue(inspected["HostConfig"]["ReadonlyRootfs"])
+                self.assertIn("ALL", inspected["HostConfig"]["CapDrop"])
+                self.assertIn("no-new-privileges:true", inspected["HostConfig"]["SecurityOpt"])
+
+                with ExitStack() as stack:
+                    alice_group = stack.enter_context(
+                        LiveSubscription.open(ws_url, alice.token(), group, timeout=10))
+                    bot_group = stack.enter_context(
+                        LiveSubscription.open(ws_url, bot.token(), group, timeout=10))
+                    alice_direct = stack.enter_context(
+                        LiveSubscription.open(ws_url, alice.token(), direct, timeout=10))
+                    bot_direct = stack.enter_context(
+                        LiveSubscription.open(ws_url, bot.token(), direct, timeout=10))
+
+                    group_body = "group-secret-" + uuid.uuid4().hex
+                    group_key = "group-key-" + uuid.uuid4().hex
+                    group_message = bot.send(group, group_key, group_body)
+                    alice_hint, alice_raw = self.assert_edge_hint(
+                        alice_group, app=app, room=group, seq=1)
+                    bot_hint, bot_raw = self.assert_edge_hint(
+                        bot_group, app=app, room=group, seq=1)
+                    group_row = self.wait_outbox(
+                        app, group, lambda value: value["published"], timeout=30, seq=1,
+                        description="group hint publication",
+                    )
+
+                    direct_body = "direct-secret-" + uuid.uuid4().hex
+                    direct_key = "direct-key-" + uuid.uuid4().hex
+                    direct_message = alice.send(direct, direct_key, direct_body)
+                    direct_alice_hint, direct_alice_raw = self.assert_edge_hint(
+                        alice_direct, app=app, room=direct, seq=1)
+                    direct_bot_hint, direct_bot_raw = self.assert_edge_hint(
+                        bot_direct, app=app, room=direct, seq=1)
+                    direct_row = self.wait_outbox(
+                        app, direct, lambda value: value["published"], timeout=30, seq=1,
+                        description="direct hint publication",
+                    )
+
+                    for hint, raw, row in (
+                        (alice_hint, alice_raw, group_row),
+                        (bot_hint, bot_raw, group_row),
+                        (direct_alice_hint, direct_alice_raw, direct_row),
+                        (direct_bot_hint, direct_bot_raw, direct_row),
+                    ):
+                        self.assertEqual(hint["event_id"], row["id"].lower())
+                        for forbidden in (
+                            group_body, group_key, direct_body, direct_key,
+                            group_message["id"], direct_message["id"],
+                            "human:alice", "agent:bot", "sender", "client_key",
+                            "lease_token", alice.token(), bot.token(),
+                        ):
+                            self.assertNotIn(forbidden, raw)
+                    self.assertEqual(alice_hint["event_id"], bot_hint["event_id"])
+                    self.assertEqual(direct_alice_hint["event_id"], direct_bot_hint["event_id"])
+                    self.assertEqual(group_message["seq"], 1)
+                    self.assertEqual(direct_message["seq"], 1)
+
+                    # A role change keeps the socket open: only membership and expiry gate it.
+                    management.set_member_role(group, kind="human", sub="alice", role="member")
+                    self.assertEqual(self.roles(group, app=app), {
+                        "human:alice": "member", "human:carol": "manager",
+                        "agent:bot": "member",
+                    })
+                    group_second_body = "group-second-" + uuid.uuid4().hex
+                    group_second = bot.send(group, "group-key-" + uuid.uuid4().hex, group_second_body)
+                    alice_second, _ = self.assert_edge_hint(alice_group, app=app, room=group, seq=2)
+                    bot_second, _ = self.assert_edge_hint(bot_group, app=app, room=group, seq=2)
+                    second_row = self.wait_outbox(
+                        app, group, lambda value: value["published"], timeout=30, seq=2,
+                        description="second group hint publication",
+                    )
+                    self.assertEqual(alice_second["event_id"], second_row["id"].lower())
+                    self.assertEqual(bot_second["event_id"], second_row["id"].lower())
+
+                    self.assertEqual(alice.history(group), [group_message, group_second])
+                    self.assertEqual(bot.history(group), [group_message, group_second])
+                    self.assertEqual(alice.history(direct), [direct_message])
+                    self.assertEqual(bot.history(direct), [direct_message])
+
+                for path in ("/healthz", "/readyz", "/metrics"):
+                    status, headers = self.http_status_headers(ops_base, path)
+                    self.assertEqual(status, 200, path)
+                    self.assertEqual(headers.get("Cache-Control"), "no-store", path)
+                status, headers, metrics = parse_metrics(ops_base)
+                self.assertEqual(status, 200)
+                self.assertEqual(headers.get("Cache-Control"), "no-store")
+                self.assertEqual(set(metrics), set(EDGE_METRICS))
+                with urlopen(ops_base + "/metrics", timeout=5) as response:
+                    metric_body = response.read().decode("utf-8")
+                sample_names = [
+                    line.split(" ", 1)[0] for line in metric_body.splitlines()
+                    if line and not line.startswith("#")
+                ]
+                self.assertEqual(sorted(sample_names), sorted(EDGE_METRICS))
+                self.assertNotIn("{", metric_body)
+                self.assertNotIn("}", metric_body)
+
+                logs = subprocess.check_output(
+                    ["docker", "logs", edge_name], stderr=subprocess.STDOUT, text=True, timeout=10,
+                )
+                forbidden = (
+                    app, group, direct, group.lower(), direct.lower(),
+                    group_message["id"], group_second["id"], direct_message["id"],
+                    group_row["id"], second_row["id"], direct_row["id"],
+                    group_body, group_second_body, direct_body, group_key, direct_key,
+                    alice.token(), bot.token(), "human:alice", "agent:bot",
+                    messaging_password(), redis_password(), redis_test_password(),
+                    edge_redis_password(), self.message_channel(app, group),
+                    self.message_channel(app, direct),
+                )
+                for value in forbidden:
+                    self.assertNotIn(value, metric_body)
+                    self.assertNotIn(value, logs)
+        finally:
+            self.cleanup_app(app)
+
+    def test_edge_admission_framing_origin_and_uniform_4403_oracle(self):
+        app = self.new_app()
+        other_app = f"edgeother-{uuid.uuid4().hex[:8]}"
+        try:
+            with self.disposable_api(app=app) as base, self.disposable_edge(
+                app=app, extra_env={"WS_ADMISSION_TIMEOUT": "400ms"},
+            ) as (_, ws_url, ops_base):
+                http_base = self.edge_http_base(ws_url)
+                provisioner = self.app_client(base, app, "service", "adapter", "provision")
+                alice = self.app_client(base, app, "human", "alice", "join send history")
+                outsider = self.app_client(base, app, "human", "outsider", "join history")
+                alice_ref = dict(kind="human", sub="alice")
+                group = provisioner.provision("group", [alice_ref])
+                open_group = provisioner.provision(
+                    "group", [alice_ref], visibility="public", admission="open")
+                direct = provisioner.provision("direct", [
+                    alice_ref, dict(kind="agent", sub="peer"),
+                ])
+                expired_started = monotonic()
+                expired_token = self.token_for(app, "human", "alice", "history", ttl="1ms")
+                wrong_app_token = self.token_for(other_app, "human", "alice", "history")
+
+                self.assert_rejected_http(
+                    http_base, "GET", "/v1/unknown", 404, error="not_found")
+                headers = self.assert_rejected_http(
+                    http_base, "POST", "/v1/ws", 405, error="method_not_allowed")
+                self.assertEqual(headers.get("allow"), "GET")
+                self.assert_rejected_http(
+                    http_base, "GET", "/v1/ws?token=secret", 400, error="invalid_request")
+                self.assert_rejected_http(
+                    http_base, "GET", "/v1/ws?", 400, error="invalid_request")
+                self.assert_rejected_http(
+                    http_base, "GET", "/v1/ws", 400,
+                    headers=(("Authorization", "Bearer foo"),), error="invalid_request")
+                self.assert_rejected_http(
+                    http_base, "GET", "/v1/ws", 400,
+                    headers=(("Sec-WebSocket-Protocol", "messaging"),), error="invalid_request")
+                self.assert_rejected_http(
+                    http_base, "GET", "/v1/ws", 403,
+                    headers=(("Origin", "https://app.example.test"),), error="forbidden")
+
+                # An absent Origin and a Cookie are both accepted; auth still succeeds.
+                self.open_authed(ws_url, alice.token(), group).close()
+                self.open_authed(
+                    ws_url, alice.token(), group, headers=(("Cookie", "session=abc"),),
+                ).close()
+
+                with self.disposable_edge(app=app, extra_env={
+                    "WS_ADMISSION_TIMEOUT": "400ms",
+                    "WS_ALLOWED_ORIGINS": "https://app.example.test",
+                }) as (_, origin_ws, _):
+                    origin_base = self.edge_http_base(origin_ws)
+                    self.open_authed(
+                        origin_ws, alice.token(), group, origin="https://app.example.test",
+                    ).close()
+                    for origin in ("https://evil.example.test", "null", ""):
+                        self.assert_rejected_http(
+                            origin_base, "GET", "/v1/ws", 403,
+                            headers=(("Origin", origin),), error="forbidden")
+                    self.assert_rejected_http(
+                        origin_base, "GET", "/v1/ws", 403,
+                        headers=(
+                            ("Origin", "https://app.example.test"),
+                            ("Origin", "https://evil.example.test"),
+                        ), error="forbidden")
+
+                self.assert_frame_close(
+                    ws_url, "x" * 4097, 4408, "invalid client frame")
+                self.assert_frame_close(
+                    ws_url, b"\x00\x01", 4408, "invalid client frame", binary=True)
+                duplicate = (
+                    '{"type":"auth","credential":"%s","credential":"x","conversation_id":"%s"}'
+                    % (alice.token(), group)
+                )
+                self.assert_frame_close(
+                    ws_url, duplicate, 4408, "invalid client frame")
+                extra = (
+                    '{"type":"auth","credential":"%s","conversation_id":"%s","app":"%s"}'
+                    % (alice.token(), group, app)
+                )
+                self.assert_frame_close(ws_url, extra, 4408, "invalid client frame")
+                non_uuid = (
+                    '{"type":"auth","credential":"%s","conversation_id":"not-a-uuid"}'
+                    % alice.token()
+                )
+                self.assert_frame_close(ws_url, non_uuid, 4408, "invalid client frame")
+                valid_auth = (
+                    '{"type":"auth","credential":"%s","conversation_id":"%s"}'
+                    % (alice.token(), group)
+                )
+                self.assert_frame_close(
+                    ws_url, valid_auth + " {}", 4408, "invalid client frame")
+
+                silent = WebSocketConnection.connect(ws_url, timeout=5)
+                try:
+                    self.assert_ws_close(silent, 4408, "admission timeout", timeout=10)
+                finally:
+                    silent.close()
+
+                ready_subscription = LiveSubscription.open(ws_url, alice.token(), group)
+                try:
+                    ready_subscription.ws.send_text(valid_auth)
+                    self.assert_ws_close(
+                        ready_subscription.ws, 4408, "invalid client frame", timeout=10)
+                finally:
+                    ready_subscription.close()
+
+                self.assert_auth_close(
+                    ws_url, "not-a-jwt", group, 4401, "authentication failed")
+                self.assert_auth_close(
+                    ws_url, wrong_app_token, group, 4401, "authentication failed")
+                sleep(max(0.0, 5.3 - (monotonic() - expired_started)))
+                self.assert_auth_close(
+                    ws_url, expired_token, group, 4401, "authentication failed")
+
+                self.assert_auth_close(
+                    ws_url, self.token_for(app, "human", "alice", "send"),
+                    group, 4403, "not authorized")
+                for room in (group, open_group, direct, str(uuid.uuid4())):
+                    self.assert_auth_close(
+                        ws_url, outsider.token(), room, 4403, "not authorized")
+                with self.disposable_api(app=other_app) as other_base:
+                    other_provisioner = self.app_client(
+                        other_base, other_app, "service", "adapter", "provision")
+                    cross_app = other_provisioner.provision("group", [alice_ref])
+                    self.assert_auth_close(
+                        ws_url, alice.token(), cross_app, 4403, "not authorized")
+
+                metrics = self.wait_metrics(
+                    ops_base,
+                    lambda values: (
+                        values.get("messaging_ws_connections_active") == 0
+                        and values.get("messaging_ws_admission_failures_total", 0) >= 16
+                    ),
+                    timeout=15, description="edge admission accounting",
+                )
+                self.assertGreaterEqual(metrics.get("messaging_ws_admissions_total", 0), 3)
+        finally:
+            self.cleanup_app(app, other_app)
+
+    def test_edge_live_revocation_dispatch_idle_sweep_and_open_rejoin(self):
+        app = self.new_app()
+        try:
+            with self.disposable_api(app=app) as base, self.disposable_worker(
+                app=app, extra_env={"OUTBOX_POLL_INTERVAL": "50ms"},
+            ) as (_, _worker), self.disposable_edge(
+                app=app, extra_env={"WS_REVALIDATION_INTERVAL": "400ms"},
+            ) as (_, ws_url, ops_base):
+                provisioner = self.app_client(base, app, "service", "adapter", "provision")
+                management = self.app_client(base, app, "service", "management", "members:write")
+                keeper = self.app_client(base, app, "human", "keeper", "join send history")
+                removed = self.app_client(base, app, "human", "removed", "join history")
+                leaver = self.app_client(base, app, "human", "leaver", "join leave history")
+                idle = self.app_client(base, app, "human", "idle-victim", "join history")
+                group = provisioner.provision("group", [
+                    dict(kind="human", sub="keeper"), dict(kind="human", sub="removed"),
+                    dict(kind="human", sub="leaver"), dict(kind="human", sub="idle-victim"),
+                ])
+
+                with ExitStack() as stack:
+                    keeper_sub = stack.enter_context(
+                        LiveSubscription.open(ws_url, keeper.token(), group))
+                    removed_sub = stack.enter_context(
+                        LiveSubscription.open(ws_url, removed.token(), group))
+                    leaver_sub = stack.enter_context(
+                        LiveSubscription.open(ws_url, leaver.token(), group))
+                    idle_sub = stack.enter_context(
+                        LiveSubscription.open(ws_url, idle.token(), group))
+
+                    management.remove_member(group, kind="human", sub="removed")
+                    leaver.leave(group)
+                    message = keeper.send(group, "revoked-1", "after revocation")
+                    self.assert_edge_hint(keeper_sub, app=app, room=group, seq=1)
+                    self.assert_edge_hint(idle_sub, app=app, room=group, seq=1)
+                    self.assert_ws_close(removed_sub.ws, 4403, "not authorized", timeout=10)
+                    self.assert_ws_close(leaver_sub.ws, 4403, "not authorized", timeout=10)
+                    self.assertEqual(keeper.history(group), [message])
+
+                    management.remove_member(group, kind="human", sub="idle-victim")
+                    self.assert_ws_close(idle_sub.ws, 4403, "not authorized", timeout=10)
+                    metrics = self.wait_metrics(
+                        ops_base,
+                        lambda values: (
+                            values.get("messaging_ws_revocation_closes_total", 0) >= 3
+                            and values.get("messaging_ws_revalidations_total", 0) >= 3
+                        ),
+                        timeout=10, description="revocation and revalidation counters",
+                    )
+                    self.assertGreaterEqual(metrics["messaging_ws_revalidations_total"], 3)
+
+                rejoiner = self.app_client(base, app, "human", "rejoiner", "join leave send history")
+                keeper_two = self.app_client(base, app, "human", "keeper-two", "join send history")
+                open_room = provisioner.provision(
+                    "group", [dict(kind="human", sub="rejoiner"),
+                              dict(kind="human", sub="keeper-two")],
+                    visibility="public", admission="open",
+                )
+                rejoining = LiveSubscription.open(ws_url, rejoiner.token(), open_room)
+                try:
+                    rejoiner.leave(open_room)
+                    self.assert_ws_close(rejoining.ws, 4403, "not authorized", timeout=10)
+                finally:
+                    rejoining.close()
+                missed = keeper_two.send(open_room, "rejoin-1", "while away")
+                rejoiner.join(open_room)
+                syncer = RoomSyncer(rejoiner, ws_url, open_room, cursor=0, timeout=10)
+                with syncer:
+                    syncer.wait_for_seq(1, timeout=10)
+                    self.assertEqual([value["seq"] for value in syncer.messages], [1])
+                    live = keeper_two.send(open_room, "rejoin-2", "after rejoin")
+                    syncer.wait_for_seq(2, timeout=10)
+                    self.assertEqual([value["seq"] for value in syncer.messages], [1, 2])
+                    self.assertEqual(syncer.messages, [missed, live])
+        finally:
+            self.cleanup_app(app)
+
+    def test_edge_token_expiry_renewal_and_missed_hint_catchup(self):
+        app = self.new_app()
+        try:
+            with self.disposable_api(app=app) as base, self.disposable_worker(
+                app=app, extra_env={"OUTBOX_POLL_INTERVAL": "50ms"},
+            ) as (_, _worker), self.disposable_edge(
+                app=app, extra_env={"WS_REVALIDATION_INTERVAL": "400ms"},
+            ) as (_, ws_url, ops_base):
+                provisioner = self.app_client(base, app, "service", "adapter", "provision")
+                sender = self.app_client(base, app, "human", "sender", "join send history")
+                room = provisioner.provision("group", [
+                    dict(kind="human", sub="reader"), dict(kind="human", sub="sender"),
+                ])
+                short_token = self.token_for(app, "human", "reader", "history", ttl="2s")
+                subscription = LiveSubscription.open(ws_url, short_token, room, timeout=10)
+                try:
+                    first = sender.send(room, "expiry-1", "before expiry")
+                    self.assert_edge_hint(subscription, app=app, room=room, seq=1)
+                    started = monotonic()
+                    self.assert_ws_close(
+                        subscription.ws, 4401, "authentication failed", timeout=15)
+                    self.assertLess(monotonic() - started, 12)
+                    _, _, metrics = parse_metrics(ops_base)
+                    self.assertEqual(metrics.get("messaging_ws_revocation_closes_total"), 0)
+                    missed = sender.send(room, "expiry-2", "while disconnected")
+                    fresh = self.token_for(app, "human", "reader", "history", ttl="5m")
+                    reader = Client(base, lambda: fresh)
+                    syncer = RoomSyncer(reader, ws_url, room, cursor=1, timeout=10)
+                    with syncer:
+                        syncer.wait_for_seq(2, timeout=10)
+                        self.assertEqual([value["seq"] for value in syncer.messages], [2])
+                        live = sender.send(room, "expiry-3", "after renewal")
+                        syncer.wait_for_seq(3, timeout=10)
+                        self.assertEqual([value["seq"] for value in syncer.messages], [2, 3])
+                        self.assertEqual(syncer.messages, [missed, live])
+                    self.assertEqual(first["seq"], 1)
+                finally:
+                    subscription.close()
+        finally:
+            self.cleanup_app(app)
+
+    def test_edge_duplicate_out_of_order_and_hint_before_ack(self):
+        app = self.new_app()
+        try:
+            with self.disposable_api(app=app) as base, self.disposable_edge(
+                app=app,
+            ) as (_, ws_url, ops_base):
+                provisioner = self.app_client(base, app, "service", "adapter", "provision")
+                writer = self.app_client(base, app, "human", "writer", "send history")
+                reader = self.app_client(base, app, "human", "reader", "send history")
+                other = self.app_client(base, app, "human", "other", "send history")
+                room = provisioner.provision("group", [
+                    dict(kind="human", sub="writer"), dict(kind="human", sub="reader"),
+                    dict(kind="human", sub="other"),
+                ])
+                channel = self.message_channel(app, room)
+                first = writer.send(room, "dedup-1", "one")
+                second = writer.send(room, "dedup-2", "two")
+                third = writer.send(room, "dedup-3", "three")
+
+                hint_one = self.hint_payload(app, room, 1)
+                hint_two = self.hint_payload(app, room, 2)
+                subscription = LiveSubscription.open(ws_url, reader.token(), room)
+                try:
+                    self.redis_publish_as_testsub(channel, hint_one)
+                    self.redis_publish_as_testsub(channel, hint_one)
+                    self.redis_publish_as_testsub(channel, hint_two)
+                    received = [
+                        self.assert_edge_hint(subscription, app=app, room=room, seq=seq)[0]
+                        for seq in (1, 2)
+                    ]
+                    self.assertEqual([hint["seq"] for hint in received], [1, 2])
+                    with self.assertRaises(TimeoutError):
+                        subscription.ws.recv_text(timeout=0.5)
+                    self.wait_metrics(
+                        ops_base,
+                        lambda values: values.get("messaging_ws_hints_sent_total") == 2,
+                        timeout=10, description="edge duplicate suppression",
+                    )
+                finally:
+                    subscription.close()
+
+                hint_three = self.hint_payload(app, room, 3)
+                hint_two_again = self.hint_payload(app, room, 2)
+                syncer = RoomSyncer(reader, ws_url, room, cursor=0, timeout=10)
+                with syncer:
+                    self.redis_publish_as_testsub(channel, hint_three)
+                    self.redis_publish_as_testsub(channel, hint_two_again)
+                    syncer.wait_for_seq(3, timeout=10)
+                    self.assertEqual([value["seq"] for value in syncer.messages], [1, 2, 3])
+                    self.assertEqual(
+                        [value["id"] for value in syncer.messages],
+                        [first["id"], second["id"], third["id"]],
+                    )
+                    self.assertEqual(syncer.cursor, 3)
+                    self.assertFalse(syncer.record_sent_message(third))
+
+                    fourth = other.send(room, "ack-4", "four")
+                    fifth = reader.send(room, "ack-5", "five")
+                    self.assertTrue(syncer.record_sent_message(fifth))
+                    self.assertEqual(
+                        [value["seq"] for value in syncer.messages], [1, 2, 3, 4, 5])
+                    self.assertEqual(
+                        [value["id"] for value in syncer.messages],
+                        [first["id"], second["id"], third["id"], fourth["id"], fifth["id"]],
+                    )
+                    self.assertEqual(len({value["id"] for value in syncer.messages}), 5)
+        finally:
+            self.cleanup_app(app)
+
+    def test_edge_slow_consumer_4409_connection_cap_4429_and_resync(self):
+        app = self.new_app()
+        overrides = {
+            "WS_MAX_CONNECTIONS": "2", "WS_MAX_PENDING_ADMISSIONS": "2",
+            "WS_MAX_QUEUE_HINTS": "2", "WS_MAX_QUEUE_BYTES": "512",
+            "WS_WRITE_TIMEOUT": "400ms",
+        }
+        try:
+            with self.disposable_api(app=app) as base, self.disposable_edge(
+                app=app, extra_env=overrides,
+            ) as (_, ws_url, ops_base):
+                provisioner = self.app_client(base, app, "service", "adapter", "provision")
+                reader = self.app_client(base, app, "human", "reader", "send history")
+                writer = self.app_client(base, app, "human", "writer", "send history")
+                quiet_room = provisioner.provision("group", [
+                    dict(kind="human", sub="reader"), dict(kind="human", sub="writer"),
+                ])
+                room = provisioner.provision("group", [
+                    dict(kind="human", sub="reader"), dict(kind="human", sub="writer"),
+                ])
+                messages = [
+                    writer.send(room, f"slow-{index}", f"slow body {index}")
+                    for index in range(1, 6)
+                ]
+
+                first = LiveSubscription.open(ws_url, reader.token(), quiet_room)
+                second = LiveSubscription.open(ws_url, reader.token(), quiet_room)
+                try:
+                    over_capacity = WebSocketConnection.connect(ws_url, timeout=5)
+                    try:
+                        try:
+                            over_capacity.send_text(json.dumps({
+                                "type": "auth", "credential": reader.token(),
+                                "conversation_id": quiet_room,
+                            }, separators=(",", ":")))
+                        except WebSocketError:
+                            pass
+                        self.assert_ws_close(
+                            over_capacity, 4429, "connection limit reached", timeout=10)
+                    finally:
+                        over_capacity.close()
+                    second.close()
+                    self.wait_metrics(
+                        ops_base,
+                        lambda values: values.get("messaging_ws_connections_active") == 1,
+                        timeout=10, description="connection cap release",
+                    )
+
+                    stalled = LiveSubscription.open(
+                        ws_url, reader.token(), room, rcvbuf=4096, timeout=10)
+                    try:
+                        channel = self.message_channel(app, room)
+                        published = 0
+                        while published < 400:
+                            batch = [
+                                self.hint_payload(app, room, (published + offset) % 5 + 1)
+                                for offset in range(25)
+                            ]
+                            self.redis_publish_batch_as_testsub(channel, batch)
+                            published += len(batch)
+                            sleep(.05)
+                            _, _, metrics = parse_metrics(ops_base)
+                            if metrics.get("messaging_ws_slow_consumer_closes_total", 0) >= 1:
+                                break
+                        self.wait_metrics(
+                            ops_base,
+                            lambda values: values.get(
+                                "messaging_ws_slow_consumer_closes_total", 0) >= 1,
+                            timeout=10, description="slow consumer close",
+                        )
+                        code = self.drain_to_close(stalled.ws, timeout=10)
+                        self.assertIn(code, (4409, None))
+                    finally:
+                        stalled.close()
+
+                    syncer = RoomSyncer(reader, ws_url, room, cursor=0, timeout=10)
+                    with syncer:
+                        syncer.wait_for_seq(5, timeout=15)
+                        self.assertEqual(
+                            [value["seq"] for value in syncer.messages], [1, 2, 3, 4, 5])
+                        self.assertEqual(syncer.messages, messages)
+                finally:
+                    second.close()
+                    first.close()
+        finally:
+            self.cleanup_app(app)
+
+    def test_edge_redis_acl_broker_outage_api_independence_and_graceful_drain(self):
+        app = self.new_app()
+        demo_channel = "messaging:v1:app:demo:conv:00000000-0000-0000-0000-000000000000"
+        other_channel = "messaging:v1:app:other:conv:00000000-0000-0000-0000-000000000000"
+        password = edge_redis_password()
+        try:
+            result = self.redis_cli("PING", auth=password, user="edge")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("PONG", result.stdout)
+            result = self.redis_cli(
+                "PUBLISH", demo_channel, "x", auth=password, user="edge")
+            self.assertIn("NOPERM", result.stdout + result.stderr)
+            allowed = self.redis_subscribe_probe("edge", password, demo_channel)
+            self.assertIn("subscribe", allowed)
+            self.assertIn(demo_channel, allowed)
+            denied = self.redis_subscribe_probe("edge", password, other_channel)
+            self.assertIn("NOPERM", denied)
+            self.assertNotIn("subscribe", denied)
+
+            with self.disposable_api(app=app) as base, self.disposable_worker(
+                app=app, extra_env={
+                    "OUTBOX_POLL_INTERVAL": "50ms", "OUTBOX_RETRY_BASE": "100ms",
+                    "OUTBOX_RETRY_MAX": "400ms", "OUTBOX_BROKER_COOLDOWN_BASE": "100ms",
+                    "OUTBOX_BROKER_COOLDOWN_MAX": "300ms",
+                },
+            ) as (_, _worker), self.disposable_edge(app=app) as (
+                edge_name, ws_url, ops_base,
+            ):
+                with self.disposable_edge(
+                    app=app, redis_user="worker", redis_pw=redis_password(), wait_ready=False,
+                ) as (_, _, bad_ops_base):
+                    wait_http(bad_ops_base, "/healthz", 200, timeout=20)
+                    self.assertEqual(self.http_status_headers(bad_ops_base, "/healthz")[0], 200)
+                    self.assertEqual(
+                        self.http_json(bad_ops_base, "/readyz"), (503, {"error": "unready"}))
+
+                provisioner = self.app_client(base, app, "service", "adapter", "provision")
+                sender = self.app_client(base, app, "human", "sender", "join send history")
+                reader = self.app_client(base, app, "human", "reader", "join history")
+                room = provisioner.provision("group", [
+                    dict(kind="human", sub="sender"), dict(kind="human", sub="reader"),
+                ])
+                subscription = LiveSubscription.open(ws_url, reader.token(), room, timeout=10)
+                try:
+                    try:
+                        subprocess.run(
+                            COMPOSE + ["stop", "redis"], check=True,
+                            capture_output=True, text=True, timeout=30,
+                        )
+                        self.assertIn(
+                            self.close_or_drop(subscription.ws, timeout=15), (4503, None))
+                        self.wait_metrics(
+                            ops_base,
+                            lambda values: values.get(
+                                "messaging_ws_subscribe_errors_total", 0) >= 1,
+                            timeout=15, description="broker outage subscription error",
+                        )
+                        self.assertEqual(
+                            self.http_status_headers(ops_base, "/healthz")[0], 200)
+                        self.wait_until(
+                            "edge unready after broker stop",
+                            lambda: self.http_json(ops_base, "/readyz")[0] == 503,
+                            timeout=15,
+                        )
+                        self.assertEqual(
+                            self.http_json(ops_base, "/readyz"), (503, {"error": "unready"}))
+                        self.assertEqual(self.http_status_headers(base, "/readyz")[0], 200)
+                        sent = sender.send(room, "outage-1", "committed while redis is down")
+                        self.assertEqual(sent["seq"], 1)
+                        self.assertEqual(reader.history(room), [sent])
+                    finally:
+                        subprocess.run(
+                            COMPOSE + ["start", "redis"], check=True,
+                            capture_output=True, text=True, timeout=30,
+                        )
+                        self.wait_redis_healthy()
+
+                    wait_http(ops_base, "/readyz", 200, timeout=30)
+                    self.wait_outbox(
+                        app, room, lambda value: value["published"], timeout=40,
+                        description="worker backlog publication after broker recovery",
+                    )
+                    syncer = RoomSyncer(reader, ws_url, room, cursor=0, timeout=10)
+                    with syncer:
+                        syncer.wait_for_seq(1, timeout=15)
+                        self.assertEqual(syncer.messages, [sent])
+                        live = sender.send(room, "outage-2", "live after recovery")
+                        syncer.wait_for_seq(2, timeout=15)
+                        self.assertEqual(syncer.messages, [sent, live])
+
+                    drain_subscription = LiveSubscription.open(
+                        ws_url, reader.token(), room, timeout=10)
+                    try:
+                        stop = subprocess.run(
+                            ["docker", "stop", "-t", "15", edge_name],
+                            capture_output=True, text=True, timeout=30,
+                        )
+                        self.assertEqual(stop.returncode, 0, stop.stderr)
+                        self.assert_ws_close(
+                            drain_subscription.ws, 1012, "service restart", timeout=15)
+                    finally:
+                        drain_subscription.close()
+                    exit_code = subprocess.check_output(
+                        ["docker", "inspect", "--format", "{{.State.ExitCode}}", edge_name],
+                        text=True, timeout=10,
+                    ).strip()
+                    self.assertEqual(exit_code, "0")
+                    logs = subprocess.check_output(
+                        ["docker", "logs", edge_name], stderr=subprocess.STDOUT,
+                        text=True, timeout=10,
+                    )
+                    self.assertIn("edge_drain", logs)
+                    first_row = self.outbox_row(app, room, seq=1)
+                    second_row = self.outbox_row(app, room, seq=2)
+                    for forbidden in (
+                        app, room, room.lower(), sent["id"], live["id"],
+                        first_row["id"], second_row["id"], sent["text"], live["text"],
+                        sender.token(), reader.token(), password, redis_password(),
+                        redis_test_password(), messaging_password(),
+                    ):
+                        self.assertNotIn(forbidden, logs)
+                finally:
+                    subscription.close()
+        finally:
+            self.cleanup_app(app)
 
 
 def tearDownModule():
