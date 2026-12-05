@@ -12,7 +12,10 @@ tag `f3.1-verified` points at `283ceac`; `origin/main` is `14984ee`; main and
 tag were pushed to origin on 6 December 2026. An independent Gemini 4 Neon
 (xhigh) audit and GPT-6.2 Sol cross-check corrected pilot-derived Cell B
 figures, an invalid per-message bootstrap interval and a batch-trigger
-instrumentation limitation; the complete-body headline stands.
+instrumentation limitation; the complete-body headline stands. The audit
+remediation is owner-accepted and merged to local `main` at `87eb86e`; the
+annotated tag `f3.1-audited` records the corrected baseline, `f3.1-verified`
+remains at `283ceac`, and the remediation is not pushed.
 
 Earlier chapters ended at a mechanism: a durable message, an outbox row, a
 metadata-only hint, an authenticated socket. This chapter asks the next
