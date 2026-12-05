@@ -1,0 +1,437 @@
+{
+  "schema_version": 1,
+  "run_id": "f3.1-pilot-b2c-001",
+  "rep": 0,
+  "seed": 101,
+  "created_utc": "2026-12-05T14:40:23Z",
+  "git_sha": "a6cae9301edb1a638afb59681dab0710b0a80ea3",
+  "compose_sha256": "9c073bdd64a1c92495eff97594f12318a6d0602f77eb77ac39a16568d17db94d",
+  "host": {
+    "status": "PASS",
+    "hostname": "codespaces-874a57",
+    "platform": "Linux-6.8.0-1070-azure-x86_64-with-glibc2.39",
+    "cpus": 4,
+    "memory_total_bytes": 16770469888,
+    "docker_server": "29.10.1-1",
+    "docker_compose": "2.40.3",
+    "idle_baseline": {
+      "seconds": 60,
+      "load1_mean": 0.054,
+      "load1_max": 0.101,
+      "busy_percent_mean": 1.283,
+      "steal_percent_mean": 0.0,
+      "steal_percent_max": 0.0,
+      "swap_in_pages": 0,
+      "swap_out_pages": 0,
+      "samples": [
+        {
+          "load1": 0.039,
+          "busy_percent": 4.523,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.039,
+          "busy_percent": 3.266,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.039,
+          "busy_percent": 6.329,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.035,
+          "busy_percent": 0.0,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.035,
+          "busy_percent": 0.75,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.035,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.035,
+          "busy_percent": 0.75,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.035,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.032,
+          "busy_percent": 0.752,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.032,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.032,
+          "busy_percent": 0.754,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.032,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.032,
+          "busy_percent": 2.771,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.029,
+          "busy_percent": 4.545,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.029,
+          "busy_percent": 2.01,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.029,
+          "busy_percent": 1.508,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.029,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.029,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.027,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.027,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.027,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.027,
+          "busy_percent": 0.501,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.027,
+          "busy_percent": 2.256,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.024,
+          "busy_percent": 5.556,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.024,
+          "busy_percent": 3.509,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.024,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.024,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.024,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.022,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.022,
+          "busy_percent": 0.501,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.022,
+          "busy_percent": 2.005,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.022,
+          "busy_percent": 3.015,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.022,
+          "busy_percent": 0.501,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.101,
+          "busy_percent": 5.793,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.101,
+          "busy_percent": 0.501,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.101,
+          "busy_percent": 0.501,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.101,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.101,
+          "busy_percent": 0.501,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.092,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.092,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.092,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.092,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.092,
+          "busy_percent": 0.75,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.084,
+          "busy_percent": 5.076,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.084,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.084,
+          "busy_percent": 0.501,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.084,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.084,
+          "busy_percent": 0.501,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.078,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.078,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.078,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.078,
+          "busy_percent": 0.501,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.078,
+          "busy_percent": 0.501,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.071,
+          "busy_percent": 5.793,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.071,
+          "busy_percent": 0.501,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.071,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.071,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.071,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.065,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 0.065,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        }
+      ]
+    },
+    "fsync": {
+      "path": "/workspaces/campusly-messaging-engine",
+      "count": 100,
+      "median_ms": 0.994,
+      "p95_ms": 1.795,
+      "max_ms": 2.199
+    },
+    "report_sha256": "29ffd12205dae8c1c6c3787169f99a1c1fac6a81b71903b19086ca4464319935"
+  },
+  "image_ids": {
+    "db": "sha256:5fe8ca7fc662071188c30271cb870d1ce9a6ec4578c934b064697ae77a9241e1",
+    "redis": "sha256:2afba59292f25f5d1af200496db41bea2c6c816b059f57ae74703a50a03a27d0",
+    "api": "sha256:df14f5d39a96c4459a181f395372c591169cc23dd29ed60afdc03251f7fb71a3",
+    "worker": "sha256:f97e51fbf67c814dbf460cea0b8af00c3b92520e23827f8a2c384bbf3c9d7126",
+    "edge": "sha256:8addc155243f5f5c9cd61ec7668be178c8cb5c6d3239a09b29b9f272d9d19ef5"
+  },
+  "rooms": [
+    {
+      "id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+      "kind": "group",
+      "sender": "human:sender",
+      "readers": [
+        "human:r01",
+        "human:r02",
+        "human:r03",
+        "human:r04",
+        "human:r05",
+        "human:r06",
+        "human:r07",
+        "human:r08",
+        "human:r09",
+        "human:r10",
+        "human:r11",
+        "human:r12",
+        "human:r13",
+        "human:r14",
+        "human:r15",
+        "human:r16",
+        "human:r17",
+        "human:r18",
+        "human:r19",
+        "human:r20"
+      ],
+      "parity_readers": [
+        "human:py01",
+        "human:py02",
+        "human:py03",
+        "human:py04",
+        "human:py05"
+      ]
+    }
+  ],
+  "workload": {
+    "arrival": "poisson",
+    "offered_rate_per_second": 20.0,
+    "warmup_seconds": 30,
+    "measure_seconds": 120,
+    "drain_seconds": 10,
+    "payload_sizes": [
+      256,
+      1024
+    ],
+    "payload_mix": [
+      0.5,
+      0.5
+    ],
+    "max_in_flight": 16,
+    "history_page_limit": 100,
+    "fetch_retry_millis": 5,
+    "fetch_timeout_millis": 2000
+  },
+  "seeds": [
+    101
+  ],
+  "analysis": {
+    "p99_min_completions": 10000,
+    "bootstrap_resamples": 2000,
+    "bootstrap_seed": 12345,
+    "percentile_method": "nearest-rank",
+    "per_message_p99": "exploratory"
+  },
+  "resources": {
+    "cpus": 4,
+    "memory_gib": 16,
+    "cpuset": {
+      "db": "0,1",
+      "api": "2",
+      "edge": "2",
+      "worker": "2",
+      "redis": "2",
+      "generator": "2",
+      "readers": "3"
+    },
+    "unrelated_services": "stopped",
+    "host_qualification": "host/host-qualify.json"
+  },
+  "exclusions": [
+    "no F4 subscription aggregation",
+    "no F5 replica, issuer or broker fault matrix",
+    "no F7 Core integration or F8 durable consumer",
+    "no TLS, mobile client or load balancer",
+    "no wire or schema changes",
+    "no many-room or direct-room fanout",
+    "no Redis durability or PostgreSQL failover"
+  ],
+  "commands": {
+    "analyze": "python3 docs/experiments/f3.1/analysis/analyze.py --run-dir .local/f3.1/runs/f3.1-pilot-b2c-001 --out .local/f3.1/runs/f3.1-pilot-b2c-001/analysis"
+  }
+}

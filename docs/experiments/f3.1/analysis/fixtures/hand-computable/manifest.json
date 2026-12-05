@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "run_id": "fixture-hand-computable",
+  "git_sha": "fixture",
+  "seed": 7,
+  "rooms": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "kind": "group",
+      "readers": ["human:r1", "human:r2"]
+    }
+  ],
+  "payload_sizes": [256, 1024],
+  "analysis": {
+    "p99_min_completions": 4,
+    "bootstrap_resamples": 200,
+    "bootstrap_seed": 11,
+    "percentile_method": "nearest-rank",
+    "per_message_p99": "exploratory"
+  }
+}

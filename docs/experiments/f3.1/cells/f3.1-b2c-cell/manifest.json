@@ -1,0 +1,145 @@
+{
+  "accepted": true,
+  "analysis_scripts_sha256": {
+    "aggregate_cell.py": "b66b3210788b836d307215d78676bc936b8fe06f65c9e97fbc26597333a2413d",
+    "analyze.py": "10a325e240a1f630516dc57f83f82f243898edf2d2afc9c505fa657fc6330d31",
+    "test_analysis.py": "ad6740e4ba574d4ef7ec4748b2daa95ad429877185d8e8e472f8330be17e2727"
+  },
+  "archive": {
+    "contents": "13 run directories with gzipped raw JSONL, per-run checksums, analysis and logs",
+    "path": "docs/experiments/f3.1/runs/f3.1-evidence-20261206.tar.gz",
+    "sha256": "89a8e044cb7995fbf7af58c7f49c52508881596d6ace00569a69ab11b6dc20d6",
+    "size_bytes": 36219296
+  },
+  "cell_id": "f3.1-b2c-cell",
+  "commands": {
+    "aggregate_cell": "python3 docs/experiments/f3.1/analysis/aggregate_cell.py --runs-dir .local/f3.1/restore --prefix f3.1-b2c- --out /tmp/f3.1-b2c-cell",
+    "analyze_one": "python3 docs/experiments/f3.1/analysis/analyze.py --run-dir .local/f3.1/restore/f3.1-b2c-601 --out /tmp/f3.1-b2c-601-analysis",
+    "extract": "mkdir -p .local/f3.1/restore && tar xzf docs/experiments/f3.1/runs/f3.1-evidence-20261206.tar.gz -C .local/f3.1/restore"
+  },
+  "description": "20 Go readers + 5 Python parity, 20 sends/s, Postgres on two cores, max_in_flight 16",
+  "kind": "resource-sensitivity",
+  "notes": "Postgres on cores 0,1; services on core 2; readers on core 3. Zero warmup or measure skips.",
+  "raw_retention": "Complete evidence archive at docs/experiments/f3.1/runs/f3.1-evidence-20261206.tar.gz; extract to .local/f3.1/restore; each run has checksums.sha256.",
+  "run_git_shas": [
+    "a6cae9301edb1a638afb59681dab0710b0a80ea3"
+  ],
+  "runs": [
+    {
+      "cpuset": {
+        "api": "2",
+        "db": "0,1",
+        "edge": "2",
+        "generator": "2",
+        "readers": "3",
+        "redis": "2",
+        "worker": "2"
+      },
+      "db_per_core_max": 68.015,
+      "db_per_core_mean": 50.60486666666667,
+      "manifest_sha256": "05ad24e7bb13ab01560f95234078f9a603c455a0c959abf5b3a3c0528771b84c",
+      "measure_completions": 47700,
+      "measure_invalid": false,
+      "p99_ns": 474427663,
+      "parity_ok": true,
+      "rate": 20.0,
+      "readers": 20,
+      "rep": 0,
+      "run_id": "f3.1-b2c-601",
+      "seed": 601
+    },
+    {
+      "cpuset": {
+        "api": "2",
+        "db": "0,1",
+        "edge": "2",
+        "generator": "2",
+        "readers": "3",
+        "redis": "2",
+        "worker": "2"
+      },
+      "db_per_core_max": 68.845,
+      "db_per_core_mean": 50.09546666666667,
+      "manifest_sha256": "a721872eeee17348a8cda81a23c6cd7ab3b8eddee5561546c29e8b746ba20858",
+      "measure_completions": 47600,
+      "measure_invalid": false,
+      "p99_ns": 472890767,
+      "parity_ok": true,
+      "rate": 20.0,
+      "readers": 20,
+      "rep": 1,
+      "run_id": "f3.1-b2c-602",
+      "seed": 602
+    },
+    {
+      "cpuset": {
+        "api": "2",
+        "db": "0,1",
+        "edge": "2",
+        "generator": "2",
+        "readers": "3",
+        "redis": "2",
+        "worker": "2"
+      },
+      "db_per_core_max": 72.845,
+      "db_per_core_mean": 52.0008,
+      "manifest_sha256": "65bd41535e8e663b16ed87b4dc813807d3a68b21621f50abb1e43358c5ea4c1b",
+      "measure_completions": 48660,
+      "measure_invalid": false,
+      "p99_ns": 504498208,
+      "parity_ok": true,
+      "rate": 20.0,
+      "readers": 20,
+      "rep": 2,
+      "run_id": "f3.1-b2c-603",
+      "seed": 603
+    },
+    {
+      "cpuset": {
+        "api": "2",
+        "db": "0,1",
+        "edge": "2",
+        "generator": "2",
+        "readers": "3",
+        "redis": "2",
+        "worker": "2"
+      },
+      "db_per_core_max": 74.6,
+      "db_per_core_mean": 49.44806666666667,
+      "manifest_sha256": "b8bc07b429502619c3bb78b634b765cfdc6f798a85b3a2910b4a44be2dcc7d4b",
+      "measure_completions": 46680,
+      "measure_invalid": false,
+      "p99_ns": 495970228,
+      "parity_ok": true,
+      "rate": 20.0,
+      "readers": 20,
+      "rep": 3,
+      "run_id": "f3.1-b2c-604",
+      "seed": 604
+    },
+    {
+      "cpuset": {
+        "api": "2",
+        "db": "0,1",
+        "edge": "2",
+        "generator": "2",
+        "readers": "3",
+        "redis": "2",
+        "worker": "2"
+      },
+      "db_per_core_max": 69.78,
+      "db_per_core_mean": 49.5756,
+      "manifest_sha256": "9e52e32064c0bee00eb0c2551f97e0ce0ffad21fe3908ee27fba51f7048398ce",
+      "measure_completions": 48200,
+      "measure_invalid": false,
+      "p99_ns": 473449476,
+      "parity_ok": true,
+      "rate": 20.0,
+      "readers": 20,
+      "rep": 4,
+      "run_id": "f3.1-b2c-605",
+      "seed": 605
+    }
+  ],
+  "schema_version": 1
+}

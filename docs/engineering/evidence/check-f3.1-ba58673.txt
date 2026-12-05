@@ -1,0 +1,38 @@
+go vet ./...
+go test -race -count=1 ./...
+ok  	campusly.dev/messaging/cmd/devissuer	1.059s
+?   	campusly.dev/messaging/cmd/f3load	[no test files]
+ok  	campusly.dev/messaging/cmd/messaging	1.059s
+ok  	campusly.dev/messaging/internal/broker	1.965s
+ok  	campusly.dev/messaging/internal/edge	5.790s
+ok  	campusly.dev/messaging/internal/f3	5.114s
+ok  	campusly.dev/messaging/internal/httpapi	1.600s
+ok  	campusly.dev/messaging/internal/identity	1.109s
+ok  	campusly.dev/messaging/internal/outbox	1.601s
+ok  	campusly.dev/messaging/internal/storage	1.085s
+ok  	campusly.dev/messaging/migrations	1.021s
+python3 -B -m unittest tests/test_sdk.py
+...............................................................
+----------------------------------------------------------------------
+Ran 63 tests in 7.955s
+
+OK
+python3 -B docs/experiments/f3.1/analysis/test_analysis.py
+test_hint_before_ack_and_missing_fetch_rows (__main__.HandComputableFixtureTest.test_hint_before_ack_and_missing_fetch_rows) ... ok
+test_outputs_are_written (__main__.HandComputableFixtureTest.test_outputs_are_written) ... ok
+test_per_core_cpu_accounting (__main__.HandComputableFixtureTest.test_per_core_cpu_accounting) ... ok
+test_skipped_offer_invalidates_headroom (__main__.HandComputableFixtureTest.test_skipped_offer_invalidates_headroom) ... ok
+test_summary_is_hand_computable (__main__.HandComputableFixtureTest.test_summary_is_hand_computable) ... ok
+test_warmup_is_excluded_from_the_headline (__main__.HandComputableFixtureTest.test_warmup_is_excluded_from_the_headline) ... ok
+test_warmup_skip_is_separate_from_measure (__main__.HandComputableFixtureTest.test_warmup_skip_is_separate_from_measure) ... ok
+test_deleted_fetch_is_a_mismatch (__main__.NegativeRecordTest.test_deleted_fetch_is_a_mismatch) ... ok
+test_deleted_recipient_is_flagged (__main__.NegativeRecordTest.test_deleted_recipient_is_flagged) ... ok
+test_duplicated_recipient_is_flagged (__main__.NegativeRecordTest.test_duplicated_recipient_is_flagged) ... ok
+test_extra_recipient_is_flagged (__main__.NegativeRecordTest.test_extra_recipient_is_flagged) ... ok
+test_malformed_record_is_an_analysis_error (__main__.NegativeRecordTest.test_malformed_record_is_an_analysis_error) ... ok
+test_non_200_fetch_is_flagged (__main__.NegativeRecordTest.test_non_200_fetch_is_flagged) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.049s
+
+OK

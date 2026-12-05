@@ -1,0 +1,7155 @@
+{
+  "bootstrap": {
+    "per_message_p99_ns": {
+      "groups": 2337,
+      "high": 491134993.0,
+      "low": 454139609.0,
+      "resamples": 2000
+    },
+    "per_recipient_p99_ns": {
+      "groups": 2337,
+      "high": 491134993.0,
+      "low": 454139609.0,
+      "resamples": 2000
+    }
+  },
+  "by_hint_before_ack": {
+    "false": {
+      "count": 44152,
+      "max": 755951269.0,
+      "mean": 198230568.05231926,
+      "min": 11032637.0,
+      "p50": 188366502.0,
+      "p95": 377774289.0,
+      "p99": 476914206.0,
+      "underpowered": false
+    },
+    "true": {
+      "count": 2588,
+      "max": 432353402.0,
+      "mean": 100227764.66344668,
+      "min": 8401252.0,
+      "p50": 90238024.0,
+      "p95": 219074139.0,
+      "p99": 295886127.0,
+      "underpowered": true
+    }
+  },
+  "by_payload": {
+    "1024": {
+      "count": 23480,
+      "max": 723752658.0,
+      "mean": 194213039.5302811,
+      "min": 8401252.0,
+      "p50": 182720819.0,
+      "p95": 375555235.0,
+      "p99": 484913758.0,
+      "underpowered": false
+    },
+    "256": {
+      "count": 23260,
+      "max": 755951269.0,
+      "mean": 191381914.33465177,
+      "min": 10825450.0,
+      "p50": 177613097.0,
+      "p95": 373378968.0,
+      "p99": 461493800.0,
+      "underpowered": false
+    }
+  },
+  "by_phase": {
+    "measure": {
+      "completed": 46740,
+      "scheduled_to_body_ns": {
+        "count": 46740,
+        "max": 755951269.0,
+        "mean": 192804139.8287334,
+        "min": 8401252.0,
+        "p50": 180456480.0,
+        "p95": 374654015.0,
+        "p99": 471693084.0,
+        "underpowered": false
+      }
+    },
+    "warmup": {
+      "completed": 11960,
+      "scheduled_to_body_ns": {
+        "count": 11960,
+        "max": 611901951.0,
+        "mean": 189545573.31086957,
+        "min": 7665543.0,
+        "p50": 175783339.0,
+        "p95": 369287852.0,
+        "p99": 439552468.0,
+        "underpowered": false
+      }
+    }
+  },
+  "by_rep": {
+    "0": {
+      "completed": 46740,
+      "scheduled_to_body_ns": {
+        "count": 46740,
+        "max": 755951269.0,
+        "mean": 192804139.8287334,
+        "min": 8401252.0,
+        "p50": 180456480.0,
+        "p95": 374654015.0,
+        "p99": 471693084.0,
+        "underpowered": false
+      }
+    }
+  },
+  "counts": {
+    "completed": 58700,
+    "completed_measure": 46740,
+    "duplicate": 0,
+    "errors": 0,
+    "expected_measure": 46740,
+    "expected_recipients": 58700,
+    "extra": 0,
+    "fetch_attempts": 58700,
+    "fetch_errors": 0,
+    "fetch_mismatch": 0,
+    "fetch_missing": 0,
+    "hint_before_ack": 3324,
+    "missing": 0,
+    "missing_fetch": 0,
+    "missing_measure": 0,
+    "warmup_completed": 11960,
+    "writes": 2935,
+    "writes_failed": 0,
+    "writes_http_failed": 0,
+    "writes_sent": 2935,
+    "writes_skipped": 0,
+    "writes_skipped_measure": 0,
+    "writes_skipped_warmup": 0
+  },
+  "flags": {
+    "duplicate": [],
+    "errors": [],
+    "extra": [],
+    "fetch_errors": [],
+    "fetch_mismatch": [],
+    "fetch_missing": [],
+    "hint_before_send": [
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 5
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 5
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 5
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 5
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 5
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 37
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 38
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 38
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 38
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 39
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 39
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 42
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 42
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 42
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 43
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 53
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 67
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 67
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 67
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 68
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 68
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 68
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 68
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 77
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 89
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 89
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 99
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 99
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 100
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 108
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 108
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 109
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 110
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 126
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 126
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 149
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 161
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 162
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 163
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 174
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 175
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 180
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 197
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 197
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 197
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 197
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 211
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 211
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 220
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 221
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 221
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 221
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 222
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 222
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 222
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 222
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 223
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 223
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 223
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 223
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 229
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 229
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 238
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 238
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 239
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 239
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 241
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 248
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 248
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 248
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 277
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 277
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 313
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 313
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 313
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 313
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 313
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 323
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 323
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 334
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 334
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 348
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 348
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 348
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 349
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 362
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 362
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 362
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 362
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 362
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 367
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 367
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 367
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 367
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 376
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 387
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 387
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 387
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 395
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 395
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 422
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 422
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 427
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 427
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 442
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 442
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 442
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 443
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 444
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 468
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 468
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 471
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 471
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 472
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 487
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 488
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 495
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 495
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 497
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 500
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 500
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 500
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 500
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 501
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 507
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 507
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 507
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 507
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 508
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 508
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 539
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 551
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 551
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 551
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 551
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 551
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 552
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 552
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 552
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 552
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 563
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 563
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 563
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 567
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 579
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 581
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 581
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 581
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 590
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 590
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 590
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 591
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 610
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 615
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 615
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 623
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 623
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 623
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 631
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 639
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 639
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 639
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 639
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 639
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 639
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 639
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 639
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 653
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 653
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 653
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 653
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 681
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 681
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 682
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 692
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 718
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 722
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 722
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 723
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 727
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 738
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 759
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 759
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 759
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 759
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 760
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 771
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 771
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 771
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 771
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 771
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 771
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 771
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 771
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 771
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 771
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 772
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 772
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 780
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 780
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 780
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 785
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 785
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 795
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 795
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 795
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 795
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 795
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 795
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 795
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 795
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 795
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 795
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 795
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 795
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 814
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 814
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 814
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 828
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 839
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 844
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 844
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 851
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 851
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 852
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 852
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 852
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 853
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 853
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 853
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 853
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 853
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 863
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 864
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 864
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 864
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 870
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 870
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 870
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 870
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 870
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 871
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 873
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 894
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 897
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 909
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 909
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 909
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 910
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 910
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 913
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 927
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 927
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 927
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 927
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 932
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 938
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 938
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 938
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 944
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 953
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 953
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 953
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 954
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 954
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 954
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 954
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 954
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 968
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 968
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 968
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 972
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 999
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 999
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1011
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1011
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1027
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1038
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1039
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1039
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1040
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1040
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1040
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1040
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1040
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1040
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1048
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1048
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1048
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1079
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1084
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1085
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1088
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1097
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1097
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1097
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1118
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1121
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1121
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1121
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1127
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1127
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1127
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1128
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1142
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1145
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1145
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1145
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1145
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1145
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1145
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1145
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1145
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1145
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1145
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1158
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1158
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1158
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1158
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1166
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1166
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1174
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1185
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1185
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1198
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1199
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1213
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1213
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1213
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1213
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1219
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1219
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1219
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1240
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1248
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1259
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1259
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1260
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1261
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1268
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1268
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1278
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1282
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1282
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1282
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1292
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1292
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1293
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1293
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1307
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1307
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1307
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1316
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1317
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1343
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1355
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1355
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1356
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1356
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1356
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1370
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1370
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1380
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1381
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1389
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1410
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1415
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1435
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1445
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1445
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1445
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1446
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1468
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1468
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1469
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1484
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1484
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1484
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1484
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1493
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1493
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1526
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1526
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1526
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1526
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1531
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1531
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1532
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1535
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1540
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1540
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1540
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1570
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1571
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1581
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1582
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1583
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1585
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1585
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1585
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1586
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1586
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1586
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1586
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1587
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1587
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1587
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1599
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1599
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1599
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1600
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1600
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1604
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1605
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1605
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1605
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1611
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1611
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1625
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1635
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1636
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1637
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1637
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1637
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1649
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1649
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1656
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1656
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1656
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1656
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1656
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1656
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1657
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1657
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1657
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1667
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1667
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1670
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1670
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1671
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1671
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1672
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1672
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1672
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1672
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1672
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1672
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1672
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1673
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1673
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1673
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1673
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1673
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1673
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1673
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1673
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1681
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1681
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1682
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1682
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1703
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1714
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1714
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1714
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1722
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1743
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1743
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1743
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1743
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1762
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1762
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1762
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1762
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1762
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1762
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1762
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1762
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1762
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1763
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1780
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1780
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1781
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1781
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1782
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1783
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1783
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1784
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1784
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1784
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1784
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1785
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1785
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1792
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1793
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1793
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1793
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1803
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1803
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1803
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1814
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1814
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1815
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1815
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1845
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1852
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1854
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1854
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1855
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1855
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1855
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1871
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1871
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1872
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1878
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1878
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1878
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1879
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1879
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1879
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1880
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1880
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1884
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1886
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1929
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1935
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1947
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1947
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1955
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1955
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1964
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1964
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1971
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1981
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1993
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1993
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 1993
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2041
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2048
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2048
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2049
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2049
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2058
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2058
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2059
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2070
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2070
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2074
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2074
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2075
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2075
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2083
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2083
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2083
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2084
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2084
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2084
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2085
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2085
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2094
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2103
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2104
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2107
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2126
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2128
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2128
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2128
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2128
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2128
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2128
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2128
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2148
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2155
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2155
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2155
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2163
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2163
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2173
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2179
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2179
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2180
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2180
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2180
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2181
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2181
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2207
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2207
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2207
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2209
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2226
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2235
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2235
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2250
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2251
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2252
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2252
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2252
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2252
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2253
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2253
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2263
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2263
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2264
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2264
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2264
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2264
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2277
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2277
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2277
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2277
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2277
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2277
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2277
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2277
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2303
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2321
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2321
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2329
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2329
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2329
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2329
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2340
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2340
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2340
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2340
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2340
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2341
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2341
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2352
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2353
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2353
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2353
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2353
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2384
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2385
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2402
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2402
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2402
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2402
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2402
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2402
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2402
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2402
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2402
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2402
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2402
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2403
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2403
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2403
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2403
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2403
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2403
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2403
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2403
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2403
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2403
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2403
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2413
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2413
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2413
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2413
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2429
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2429
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2429
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2429
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2432
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2432
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2464
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2465
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2466
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2467
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2467
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2470
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2470
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2485
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2485
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2485
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2488
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2493
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2493
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2493
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2494
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2504
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2504
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2504
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2504
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2504
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2504
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2504
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2508
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2508
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2509
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2510
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2525
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2525
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2525
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2525
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2525
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2525
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2530
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2567
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2569
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2569
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2569
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2569
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2569
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2570
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2594
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2600
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2600
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2601
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2601
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2602
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2602
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2602
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2603
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2611
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2614
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2614
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2614
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2614
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2619
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2619
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2636
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2636
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2637
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2644
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2644
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2659
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2659
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2682
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2682
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2695
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2695
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2695
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2703
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2703
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2709
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2709
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2709
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2719
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2719
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2721
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2721
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2721
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2721
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2721
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2721
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2721
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2721
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2721
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2721
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2722
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2722
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2722
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2722
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2722
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2722
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2728
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2728
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2735
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2735
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2735
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2735
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2735
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2735
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2735
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2735
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2735
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2736
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2736
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2736
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2736
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2736
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2736
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2736
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2736
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2736
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2737
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2737
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2737
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2737
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2754
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2754
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2764
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2764
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2764
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2764
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2764
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2784
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2784
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2792
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2792
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2795
+      },
+      {
+        "recipient": "human:r01",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2796
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2796
+      },
+      {
+        "recipient": "human:r15",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2803
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2808
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2808
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2827
+      },
+      {
+        "recipient": "human:r20",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2827
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2828
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2828
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2828
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2828
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2828
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2834
+      },
+      {
+        "recipient": "human:r09",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2834
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2834
+      },
+      {
+        "recipient": "human:r13",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2834
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2835
+      },
+      {
+        "recipient": "human:r04",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2836
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2836
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2836
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2836
+      },
+      {
+        "recipient": "human:r11",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2837
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2837
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2837
+      },
+      {
+        "recipient": "human:r14",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2838
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2838
+      },
+      {
+        "recipient": "human:r19",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2838
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2854
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2854
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2854
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2862
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2863
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2873
+      },
+      {
+        "recipient": "human:r03",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2873
+      },
+      {
+        "recipient": "human:r06",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2873
+      },
+      {
+        "recipient": "human:r18",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2873
+      },
+      {
+        "recipient": "human:r02",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2878
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2886
+      },
+      {
+        "recipient": "human:r08",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2899
+      },
+      {
+        "recipient": "human:r05",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2903
+      },
+      {
+        "recipient": "human:r07",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2903
+      },
+      {
+        "recipient": "human:r10",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2903
+      },
+      {
+        "recipient": "human:r12",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2903
+      },
+      {
+        "recipient": "human:r16",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2903
+      },
+      {
+        "recipient": "human:r17",
+        "rep": 0,
+        "room_id": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "run_id": "f3.1-pilot-b2c-001",
+        "seq": 2914
+      }
+    ],
+    "missing": [],
+    "recipient_count_mismatch": [],
+    "run_id_mismatch": [],
+    "underpowered": [
+      {
+        "count": 2337,
+        "metric": "per_message_scheduled_to_all_ns",
+        "minimum": 10000
+      }
+    ],
+    "unknown_room": [],
+    "write_missing_seq": []
+  },
+  "git_sha": "a6cae9301edb1a638afb59681dab0710b0a80ea3",
+  "headroom": {
+    "container_cpu_per_core": {
+      "api": {
+        "cores": 1,
+        "max": 15.02,
+        "mean": 10.442666666666668
+      },
+      "db": {
+        "cores": 2,
+        "max": 70.515,
+        "mean": 48.7412
+      },
+      "edge": {
+        "cores": 1,
+        "max": 24.21,
+        "mean": 16.544933333333336
+      },
+      "redis": {
+        "cores": 1,
+        "max": 7.32,
+        "mean": 3.6678666666666664
+      },
+      "worker": {
+        "cores": 1,
+        "max": 2.76,
+        "mean": 1.7651999999999999
+      }
+    },
+    "container_cpu_percent": {
+      "api": {
+        "max": 15.02,
+        "mean": 10.442666666666668
+      },
+      "db": {
+        "max": 141.03,
+        "mean": 97.4824
+      },
+      "edge": {
+        "max": 24.21,
+        "mean": 16.544933333333336
+      },
+      "redis": {
+        "max": 7.32,
+        "mean": 3.6678666666666664
+      },
+      "worker": {
+        "max": 2.76,
+        "mean": 1.7651999999999999
+      }
+    },
+    "core_utilization_percent": {
+      "core1_api_edge_mean": 26.987600000000004,
+      "core2_redis_worker_mean": 5.433066666666666
+    },
+    "cpu_saturated": false,
+    "cpuset_groups": {
+      "0,1": {
+        "cores": 2,
+        "max": 141.03,
+        "mean": 97.4824,
+        "per_core_mean": 48.7412,
+        "roles": [
+          "db"
+        ]
+      },
+      "2": {
+        "cores": 1,
+        "max": 49.31,
+        "mean": 32.42066666666667,
+        "per_core_mean": 32.42066666666667,
+        "roles": [
+          "api",
+          "edge",
+          "redis",
+          "worker"
+        ]
+      }
+    },
+    "generator_lag_ns": {
+      "count": 2935,
+      "max": 5969675.0,
+      "mean": 650221.9223168654,
+      "min": 14732.0,
+      "p50": 640912.0,
+      "p95": 1142106.0,
+      "p99": 1705132.0,
+      "underpowered": false
+    },
+    "harness_rusage": {
+      "generator": {
+        "maxrss_kb": 14208,
+        "stime_ns": 498009000,
+        "utime_ns": 800785000
+      },
+      "readers": {
+        "maxrss_kb": 15208,
+        "stime_ns": 3647310000,
+        "utime_ns": 4810824000
+      }
+    },
+    "http_failed": 0,
+    "invalid": false,
+    "lag_limit_ns": 10000000,
+    "measure_invalid": false,
+    "negative_lag": 0,
+    "offered": 2935,
+    "sent": 2935,
+    "skipped": 0,
+    "skipped_measure": 0,
+    "skipped_warmup": 0
+  },
+  "latency": {
+    "actual_to_body_ns": {
+      "count": 46740,
+      "max": 755041563,
+      "mean": 192152984.47785622,
+      "min": 7781326,
+      "p50": 179840770,
+      "p95": 373823793,
+      "p99": 471064686,
+      "underpowered": false
+    },
+    "hint_latency_ns": {
+      "count": 46740,
+      "max": 653420183,
+      "mean": 167945214.49632007,
+      "min": -142800031,
+      "p50": 156592430,
+      "p95": 342968842,
+      "p99": 433083271,
+      "underpowered": false
+    },
+    "hint_to_body_ns": {
+      "count": 46740,
+      "max": 194015704,
+      "mean": 24207769.981536157,
+      "min": 1242695,
+      "p50": 8735264,
+      "p95": 103672437,
+      "p99": 141798904,
+      "underpowered": false
+    },
+    "scheduled_to_body_ns": {
+      "count": 46740,
+      "max": 755951269,
+      "mean": 192804139.8287334,
+      "min": 8401252,
+      "p50": 180456480,
+      "p95": 374654015,
+      "p99": 471693084,
+      "underpowered": false
+    }
+  },
+  "manifest_sha256": "068cecbd279fc358dfb24f572da0425a6232b005a7dfdcfc02973cffe53fd416",
+  "metrics_summary": {
+    "samples": 5061,
+    "series": [
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_auth_failures_total",
+        "samples": 75,
+        "source": "api"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_client_errors_total",
+        "samples": 75,
+        "source": "api"
+      },
+      {
+        "container": "",
+        "delta": 17438.0,
+        "detail": "",
+        "first": 1.0,
+        "last": 17439.0,
+        "max": 17439.0,
+        "mean": 8744.053333333333,
+        "min": 1.0,
+        "name": "messaging_requests_total",
+        "samples": 75,
+        "source": "api"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_storage_errors_total",
+        "samples": 75,
+        "source": "api"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 1.0,
+        "last": 1.0,
+        "max": 1.0,
+        "mean": 1.0,
+        "min": 1.0,
+        "name": "collector_start",
+        "samples": 1,
+        "source": "collector"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 1.0,
+        "last": 1.0,
+        "max": 1.0,
+        "mean": 1.0,
+        "min": 1.0,
+        "name": "collector_stop",
+        "samples": 1,
+        "source": "collector"
+      },
+      {
+        "container": "api",
+        "delta": -9.42,
+        "detail": "",
+        "first": 9.42,
+        "last": 0.0,
+        "max": 15.02,
+        "mean": 10.442666666666668,
+        "min": 0.0,
+        "name": "container_cpu_percent",
+        "samples": 75,
+        "source": "container"
+      },
+      {
+        "container": "db",
+        "delta": -82.67,
+        "detail": "",
+        "first": 83.09,
+        "last": 0.42,
+        "max": 141.03,
+        "mean": 97.4824,
+        "min": 0.42,
+        "name": "container_cpu_percent",
+        "samples": 75,
+        "source": "container"
+      },
+      {
+        "container": "edge",
+        "delta": -12.540000000000001,
+        "detail": "",
+        "first": 12.55,
+        "last": 0.01,
+        "max": 24.21,
+        "mean": 16.544933333333336,
+        "min": 0.01,
+        "name": "container_cpu_percent",
+        "samples": 75,
+        "source": "container"
+      },
+      {
+        "container": "redis",
+        "delta": -4.82,
+        "detail": "",
+        "first": 4.98,
+        "last": 0.16,
+        "max": 7.32,
+        "mean": 3.6678666666666664,
+        "min": 0.16,
+        "name": "container_cpu_percent",
+        "samples": 75,
+        "source": "container"
+      },
+      {
+        "container": "worker",
+        "delta": -1.07,
+        "detail": "",
+        "first": 1.25,
+        "last": 0.18,
+        "max": 2.76,
+        "mean": 1.7651999999999999,
+        "min": 0.18,
+        "name": "container_cpu_percent",
+        "samples": 75,
+        "source": "container"
+      },
+      {
+        "container": "api",
+        "delta": 1331692.0,
+        "detail": "",
+        "first": 7368343.0,
+        "last": 8700035.0,
+        "max": 8974761.0,
+        "mean": 8563216.413333334,
+        "min": 7368343.0,
+        "name": "container_mem_bytes",
+        "samples": 75,
+        "source": "container"
+      },
+      {
+        "container": "db",
+        "delta": -975176.0,
+        "detail": "",
+        "first": 50761564.0,
+        "last": 49786388.0,
+        "max": 74606182.0,
+        "mean": 53657171.346666664,
+        "min": 39887831.0,
+        "name": "container_mem_bytes",
+        "samples": 75,
+        "source": "container"
+      },
+      {
+        "container": "edge",
+        "delta": 1303379.0,
+        "detail": "",
+        "first": 7933526.0,
+        "last": 9236905.0,
+        "max": 10236198.0,
+        "mean": 9483740.266666668,
+        "min": 7933526.0,
+        "name": "container_mem_bytes",
+        "samples": 75,
+        "source": "container"
+      },
+      {
+        "container": "redis",
+        "delta": -15729.0,
+        "detail": "",
+        "first": 3706716.0,
+        "last": 3690987.0,
+        "max": 7065305.0,
+        "mean": 3839171.72,
+        "min": 3690987.0,
+        "name": "container_mem_bytes",
+        "samples": 75,
+        "source": "container"
+      },
+      {
+        "container": "worker",
+        "delta": 3452961.0,
+        "detail": "",
+        "first": 4157603.0,
+        "last": 7610564.0,
+        "max": 7614758.0,
+        "mean": 7366930.973333334,
+        "min": 4157603.0,
+        "name": "container_mem_bytes",
+        "samples": 75,
+        "source": "container"
+      },
+      {
+        "container": "api",
+        "delta": 0.0,
+        "detail": "",
+        "first": 8.0,
+        "last": 8.0,
+        "max": 8.0,
+        "mean": 8.0,
+        "min": 8.0,
+        "name": "container_pids",
+        "samples": 75,
+        "source": "container"
+      },
+      {
+        "container": "db",
+        "delta": -9.0,
+        "detail": "",
+        "first": 25.0,
+        "last": 16.0,
+        "max": 41.0,
+        "mean": 20.96,
+        "min": 15.0,
+        "name": "container_pids",
+        "samples": 75,
+        "source": "container"
+      },
+      {
+        "container": "edge",
+        "delta": 0.0,
+        "detail": "",
+        "first": 8.0,
+        "last": 8.0,
+        "max": 8.0,
+        "mean": 8.0,
+        "min": 8.0,
+        "name": "container_pids",
+        "samples": 75,
+        "source": "container"
+      },
+      {
+        "container": "redis",
+        "delta": 0.0,
+        "detail": "",
+        "first": 6.0,
+        "last": 6.0,
+        "max": 12.0,
+        "mean": 6.16,
+        "min": 6.0,
+        "name": "container_pids",
+        "samples": 75,
+        "source": "container"
+      },
+      {
+        "container": "worker",
+        "delta": 0.0,
+        "detail": "",
+        "first": 9.0,
+        "last": 9.0,
+        "max": 9.0,
+        "mean": 9.0,
+        "min": 9.0,
+        "name": "container_pids",
+        "samples": 75,
+        "source": "container"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_ws_admission_failures_total",
+        "samples": 75,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 5.0,
+        "detail": "",
+        "first": 20.0,
+        "last": 25.0,
+        "max": 25.0,
+        "mean": 24.933333333333334,
+        "min": 20.0,
+        "name": "messaging_ws_admissions_total",
+        "samples": 75,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": -20.0,
+        "detail": "",
+        "first": 20.0,
+        "last": 0.0,
+        "max": 25.0,
+        "mean": 24.6,
+        "min": 0.0,
+        "name": "messaging_ws_connections_active",
+        "samples": 75,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_ws_drain_seconds",
+        "samples": 75,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 73365.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 73365.0,
+        "max": 73365.0,
+        "mean": 36619.37333333334,
+        "min": 0.0,
+        "name": "messaging_ws_hints_sent_total",
+        "samples": 75,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 73370.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 73370.0,
+        "max": 73370.0,
+        "mean": 36621.21333333333,
+        "min": 0.0,
+        "name": "messaging_ws_revalidations_total",
+        "samples": 75,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_ws_revocation_closes_total",
+        "samples": 75,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_ws_slow_consumer_closes_total",
+        "samples": 75,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_ws_subscribe_errors_total",
+        "samples": 75,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 28.513789907641176,
+        "detail": "",
+        "first": 32.2289156626506,
+        "last": 60.742705570291776,
+        "max": 62.64916467780429,
+        "mean": 52.04541525111425,
+        "min": 32.2289156626506,
+        "name": "host_cpu_busy_percent",
+        "samples": 74,
+        "source": "host"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "host_cpu_steal_percent",
+        "samples": 74,
+        "source": "host"
+      },
+      {
+        "container": "",
+        "delta": 5.6357421875,
+        "detail": "",
+        "first": 1.55615234375,
+        "last": 7.19189453125,
+        "max": 10.61474609375,
+        "mean": 6.25232421875,
+        "min": 1.5439453125,
+        "name": "host_load1",
+        "samples": 75,
+        "source": "host"
+      },
+      {
+        "container": "db",
+        "delta": 4079002.0,
+        "detail": "",
+        "first": 21516761.0,
+        "last": 25595763.0,
+        "max": 25595763.0,
+        "mean": 23706924.426666666,
+        "min": 21516761.0,
+        "name": "pg_blks_hit",
+        "samples": 75,
+        "source": "postgres"
+      },
+      {
+        "container": "db",
+        "delta": 3250.0,
+        "detail": "",
+        "first": 14784.0,
+        "last": 18034.0,
+        "max": 18034.0,
+        "mean": 16827.773333333334,
+        "min": 14784.0,
+        "name": "pg_blks_read",
+        "samples": 75,
+        "source": "postgres"
+      },
+      {
+        "container": "db",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "pg_temp_bytes",
+        "samples": 75,
+        "source": "postgres"
+      },
+      {
+        "container": "db",
+        "delta": 2.0,
+        "detail": "Client|ClientRead",
+        "first": 8.0,
+        "last": 10.0,
+        "max": 19.0,
+        "mean": 10.306666666666667,
+        "min": 8.0,
+        "name": "pg_wait_event",
+        "samples": 75,
+        "source": "postgres"
+      },
+      {
+        "container": "db",
+        "delta": 0.0,
+        "detail": "IO|WALSync",
+        "first": 1.0,
+        "last": 1.0,
+        "max": 1.0,
+        "mean": 1.0,
+        "min": 1.0,
+        "name": "pg_wait_event",
+        "samples": 6,
+        "source": "postgres"
+      },
+      {
+        "container": "db",
+        "delta": 0.0,
+        "detail": "LWLock|WALWrite",
+        "first": 1.0,
+        "last": 1.0,
+        "max": 1.0,
+        "mean": 1.0,
+        "min": 1.0,
+        "name": "pg_wait_event",
+        "samples": 1,
+        "source": "postgres"
+      },
+      {
+        "container": "db",
+        "delta": -1.0,
+        "detail": "Lock|transactionid",
+        "first": 2.0,
+        "last": 1.0,
+        "max": 2.0,
+        "mean": 1.25,
+        "min": 1.0,
+        "name": "pg_wait_event",
+        "samples": 8,
+        "source": "postgres"
+      },
+      {
+        "container": "db",
+        "delta": 2.0,
+        "detail": "Lock|tuple",
+        "first": 2.0,
+        "last": 4.0,
+        "max": 4.0,
+        "mean": 2.75,
+        "min": 1.0,
+        "name": "pg_wait_event",
+        "samples": 4,
+        "source": "postgres"
+      },
+      {
+        "container": "db",
+        "delta": -5.0,
+        "detail": "none|none",
+        "first": 6.0,
+        "last": 1.0,
+        "max": 6.0,
+        "mean": 1.8823529411764706,
+        "min": 1.0,
+        "name": "pg_wait_event",
+        "samples": 17,
+        "source": "postgres"
+      },
+      {
+        "container": "db",
+        "delta": 191940.0,
+        "detail": "",
+        "first": 822103.0,
+        "last": 1014043.0,
+        "max": 1014043.0,
+        "mean": 919606.8,
+        "min": 822103.0,
+        "name": "pg_xact_commit",
+        "samples": 75,
+        "source": "postgres"
+      },
+      {
+        "container": "db",
+        "delta": 408.0,
+        "detail": "",
+        "first": 3360.0,
+        "last": 3768.0,
+        "max": 3768.0,
+        "mean": 3562.52,
+        "min": 3360.0,
+        "name": "pg_xact_rollback",
+        "samples": 75,
+        "source": "postgres"
+      },
+      {
+        "container": "redis",
+        "delta": -25.0,
+        "detail": "",
+        "first": 27.0,
+        "last": 2.0,
+        "max": 27.0,
+        "mean": 26.333333333333332,
+        "min": 2.0,
+        "name": "redis_connected_clients",
+        "samples": 75,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": -10.0,
+        "detail": "",
+        "first": 11.0,
+        "last": 1.0,
+        "max": 31.0,
+        "mean": 19.893333333333334,
+        "min": 1.0,
+        "name": "redis_instantaneous_ops_per_sec",
+        "samples": 75,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "redis_keyspace_hits",
+        "samples": 75,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "redis_keyspace_misses",
+        "samples": 75,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": -1.0,
+        "detail": "",
+        "first": 1.0,
+        "last": 0.0,
+        "max": 1.0,
+        "mean": 0.9733333333333334,
+        "min": 0.0,
+        "name": "redis_pubsub_channels",
+        "samples": 75,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": -25.0,
+        "detail": "f4077cb6-c781-43ee-a9e7-68c7c42f7242",
+        "first": 25.0,
+        "last": 0.0,
+        "max": 25.0,
+        "mean": 24.333333333333332,
+        "min": 0.0,
+        "name": "redis_pubsub_numsub",
+        "samples": 75,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "redis_pubsub_patterns",
+        "samples": 75,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "redis_rejected_connections",
+        "samples": 75,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 3357.0,
+        "detail": "",
+        "first": 80.0,
+        "last": 3437.0,
+        "max": 3437.0,
+        "mean": 1784.6533333333334,
+        "min": 80.0,
+        "name": "redis_total_commands_processed",
+        "samples": 75,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 968393.0,
+        "detail": "",
+        "first": 10705.0,
+        "last": 979098.0,
+        "max": 979098.0,
+        "mean": 502896.25333333336,
+        "min": 10705.0,
+        "name": "redis_total_net_input_bytes",
+        "samples": 75,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 24003868.0,
+        "detail": "",
+        "first": 147012.0,
+        "last": 24150880.0,
+        "max": 24150880.0,
+        "mean": 12348490.16,
+        "min": 147012.0,
+        "name": "redis_total_net_output_bytes",
+        "samples": 75,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": -21432.0,
+        "detail": "",
+        "first": 948504.0,
+        "last": 927072.0,
+        "max": 997880.0,
+        "mean": 995333.44,
+        "min": 927072.0,
+        "name": "redis_used_memory",
+        "samples": 75,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 0.0,
+        "detail": "",
+        "first": 12713984.0,
+        "last": 12713984.0,
+        "max": 12713984.0,
+        "mean": 12713984.0,
+        "min": 12713984.0,
+        "name": "redis_used_memory_rss",
+        "samples": 75,
+        "source": "redis"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 1.0,
+        "mean": 0.04,
+        "min": 0.0,
+        "name": "messaging_outbox_active_leases",
+        "samples": 75,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 11.0,
+        "mean": 3.48,
+        "min": 0.0,
+        "name": "messaging_outbox_backlog",
+        "samples": 75,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_claim_errors_total",
+        "samples": 75,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 2935.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 2935.0,
+        "max": 2935.0,
+        "mean": 1464.96,
+        "min": 0.0,
+        "name": "messaging_outbox_claims_total",
+        "samples": 75,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_invalid_events_total",
+        "samples": 75,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_lease_recoveries_total",
+        "samples": 75,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_mark_conflicts_total",
+        "samples": 75,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_mark_errors_total",
+        "samples": 75,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.416396,
+        "mean": 0.1499206133333333,
+        "min": 0.0,
+        "name": "messaging_outbox_oldest_unpublished_age_seconds",
+        "samples": 75,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 2935.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 2935.0,
+        "max": 2935.0,
+        "mean": 1464.96,
+        "min": 0.0,
+        "name": "messaging_outbox_publish_attempts_total",
+        "samples": 75,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_publish_errors_total",
+        "samples": 75,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 2935.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 2935.0,
+        "max": 2935.0,
+        "mean": 1464.96,
+        "min": 0.0,
+        "name": "messaging_outbox_publish_success_total",
+        "samples": 75,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 2935.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 2935.0,
+        "max": 2935.0,
+        "mean": 1464.92,
+        "min": 0.0,
+        "name": "messaging_outbox_published_total",
+        "samples": 75,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_retries_scheduled_total",
+        "samples": 75,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_retry_errors_total",
+        "samples": 75,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_storage_errors_total",
+        "samples": 75,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_zero_subscriber_publishes_total",
+        "samples": 75,
+        "source": "worker"
+      }
+    ]
+  },
+  "per_message": {
+    "count": 2337,
+    "incomplete": 0,
+    "p99_exploratory": true,
+    "scheduled_to_all_ns": {
+      "count": 2337,
+      "max": 755951269.0,
+      "mean": 271618137.8224219,
+      "min": 71039575.0,
+      "p50": 261994798.0,
+      "p95": 453505702.0,
+      "p99": 559751437.0,
+      "underpowered": true
+    }
+  },
+  "run_id": "f3.1-pilot-b2c-001",
+  "schema_version": 1
+}
