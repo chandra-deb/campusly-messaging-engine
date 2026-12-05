@@ -144,7 +144,7 @@ These terms are used throughout Chapter 3. The earlier glossary still applies.
 Chapter 4 follows a credential in a URL, a removal that is only a database row, a hint that lands between `SUBSCRIBE` and `ready`, a phone that reads too slowly, a Redis connection that looks alive, a deploy that must end on purpose, and a sender ACK that races its own hint. Before reading it, try these:
 
 1. Why is a WebSocket credential in `?token=` worse than one in the first frame, and why does the edge ignore `Cookie` instead of rejecting it?
-2. Why does the edge need two membership checks, and what does each one prevent? Which one guarantees that an unauthorized socket opens zero Redis subscriptions?
+2. Why does the edge need two membership checks, and what does each one prevent? Which check guarantees that a socket denied at or before check #1 opens zero Redis subscriptions, and what can still happen between `SUBSCRIBE` and check #2?
 3. A hint is published after `SUBSCRIBE` is acknowledged but before `ready`. Where does it go, and why is it not lost?
 4. A member is removed and no message is sent. How does the socket close, and why is the sweep anchored to `lastCheckStartedAt` rather than to the return of the last write?
 5. A token expires. Which close code is used, and why must it not increment the revocation counter?

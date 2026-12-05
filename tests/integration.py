@@ -3877,6 +3877,57 @@ class LiveEdgeIntegrationTest(PostgresMessagingTests):
         finally:
             self.cleanup_app(app)
 
+    def test_edge_broker_and_client_keepalive(self):
+        app = self.new_app()
+        try:
+            with self.disposable_api(app=app) as base, self.disposable_worker(
+                app=app, extra_env={"OUTBOX_POLL_INTERVAL": "50ms"},
+            ) as (_, _worker), self.disposable_edge(
+                app=app,
+                extra_env={
+                    "WS_BROKER_PING_INTERVAL": "500ms",
+                    "WS_BROKER_PONG_TIMEOUT": "2s",
+                    "WS_PING_INTERVAL": "500ms",
+                    "WS_PONG_TIMEOUT": "2s",
+                },
+            ) as (_, ws_url, ops_base):
+                provisioner = self.app_client(base, app, "service", "adapter", "provision")
+                reader = self.app_client(base, app, "human", "reader", "join send history")
+                room = provisioner.provision("group", [dict(kind="human", sub="reader")])
+
+                # The RoomSyncer auto-pongs; it must survive both the Redis
+                # subscribed-mode keepalive and the edge's client heartbeat.
+                with RoomSyncer(reader, ws_url, room, cursor=0, timeout=10) as syncer:
+                    stalled = LiveSubscription.open(
+                        ws_url, reader.token(), room, auto_pong=False)
+                    try:
+                        sleep(3.0)
+                        self.assertIsNone(syncer._terminal)
+                        self.assertEqual(syncer._conn_gen, 1)
+                        self.assertTrue(syncer._reader_thread.is_alive())
+                        # A client that never pongs is closed by the edge. The
+                        # exact transport error is a drop; a close frame is
+                        # also acceptable.
+                        with self.assertRaises(WebSocketError):
+                            stalled.ws.recv_text(timeout=5)
+                    finally:
+                        stalled.close()
+                    self.wait_metrics(
+                        ops_base,
+                        lambda values: (
+                            values.get("messaging_ws_connections_active") == 1
+                            and values.get("messaging_ws_subscribe_errors_total", 0) == 0
+                        ),
+                        timeout=10, description="keepalive survival metrics",
+                    )
+                    sent = reader.send(room, "keepalive-1", "after keepalive")
+                    syncer.wait_for_seq(1, timeout=10)
+                    self.assertEqual(syncer.messages, [sent])
+                    self.assertEqual(syncer._conn_gen, 1)
+                    self.assertIsNone(syncer._terminal)
+        finally:
+            self.cleanup_app(app)
+
 
 def tearDownModule():
     # Check fixture cleanup while the database still exists inside the verifier.
