@@ -31,24 +31,27 @@ type WriteRecord struct {
 	Error       string  `json:"error"`
 }
 
-// FetchRecord is one history-fetch attempt for one message and recipient.
+// FetchRecord is one history request for a recipient, keyed by its target sequence.
+// AppliedThrough identifies which contiguous sequences (After, AppliedThrough]
+// the request completed. A nil value identifies the archived per-message format.
 type FetchRecord struct {
-	V         int    `json:"v"`
-	Type      string `json:"type"`
-	RunID     string `json:"run_id"`
-	Rep       int    `json:"rep"`
-	RoomID    string `json:"room_id"`
-	Seq       int64  `json:"seq"`
-	Recipient string `json:"recipient"`
-	Attempt   int    `json:"attempt"`
-	After     int64  `json:"after"`
-	StartNS   int64  `json:"start_ns"`
-	EndNS     int64  `json:"end_ns"`
-	Status    int    `json:"status"`
-	Pages     int    `json:"pages"`
-	Messages  int    `json:"messages"`
-	MaxSeq    int64  `json:"max_seq"`
-	Error     string `json:"error"`
+	V              int    `json:"v"`
+	Type           string `json:"type"`
+	RunID          string `json:"run_id"`
+	Rep            int    `json:"rep"`
+	RoomID         string `json:"room_id"`
+	Seq            int64  `json:"seq"`
+	Recipient      string `json:"recipient"`
+	Attempt        int    `json:"attempt"`
+	After          int64  `json:"after"`
+	StartNS        int64  `json:"start_ns"`
+	EndNS          int64  `json:"end_ns"`
+	Status         int    `json:"status"`
+	Pages          int    `json:"pages"`
+	Messages       int    `json:"messages"`
+	MaxSeq         int64  `json:"max_seq"`
+	Error          string `json:"error"`
+	AppliedThrough *int64 `json:"applied_through,omitempty"`
 }
 
 // RecipientRecord is one expected (message, recipient) completion.

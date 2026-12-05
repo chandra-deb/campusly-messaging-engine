@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 SCHEMA_VERSION = 1
+MAX_HISTORY_PAGE_SIZE = 100
 RECORD_SINGULAR = {
     "writes": "write",
     "fetches": "fetch",
@@ -315,7 +316,119 @@ def write_cdf_svg(values: list[float], path: Path, title: str, p99_min: int) -> 
     path.write_text(svg, encoding="utf-8")
 
 
-def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
+def metric_series(metrics: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    series_map: dict[tuple[str, str, str, str], list[float]] = {}
+    for metric in metrics:
+        key = tuple(str(metric.get(field, "")) for field in ("source", "name", "container", "detail"))
+        try:
+            value = float(metric["value"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if math.isfinite(value):
+            series_map.setdefault(key, []).append(value)
+    return [
+        {
+            "source": source,
+            "name": name,
+            "container": container,
+            "detail": detail,
+            "samples": len(values),
+            "first": values[0],
+            "last": values[-1],
+            "delta": values[-1] - values[0],
+            "min": min(values),
+            "max": max(values),
+            "mean": statistics.fmean(values),
+        }
+        for (source, name, container, detail), values in sorted(series_map.items())
+    ]
+
+
+def cpu_headroom(series: list[dict[str, Any]], cpuset: dict[str, str]) -> dict[str, Any]:
+    container_cpu = {
+        item["container"]: {"mean": item["mean"], "max": item["max"]}
+        for item in series
+        if item["source"] == "container" and item["name"] == "container_cpu_percent"
+    }
+    group_roles: dict[tuple[str, ...], list[str]] = {}
+    per_core = {}
+    for role, block in container_cpu.items():
+        cpus = tuple(sorted({cpu.strip() for cpu in str(cpuset.get(role, "")).split(",") if cpu.strip()}))
+        group_roles.setdefault(cpus or (role,), []).append(role)
+        cores = len(cpus) or 1
+        per_core[role] = {
+            "cores": cores,
+            "mean": block["mean"] / cores,
+            "max": block["max"] / cores,
+        }
+    cpuset_groups = {}
+    for cpus, roles in group_roles.items():
+        mean = sum(container_cpu[role]["mean"] for role in roles)
+        cpuset_groups[",".join(cpus)] = {
+            "roles": sorted(roles),
+            "cores": len(cpus),
+            "mean": mean,
+            "per_core_mean": mean / len(cpus),
+            "max": sum(container_cpu[role]["max"] for role in roles),
+        }
+    return {
+        "container_cpu_percent": container_cpu,
+        "container_cpu_per_core": per_core,
+        "cpuset_groups": cpuset_groups,
+        "cpu_saturated": any(item["per_core_mean"] > 80.0 for item in cpuset_groups.values()),
+    }
+
+
+def measure_window(events: list[dict[str, Any]], run_id: str) -> tuple[int, int] | None:
+    for event in events:
+        if event["run_id"] == run_id and event.get("event") == "run_start":
+            detail = event.get("detail", {})
+            start, end = detail.get("warmup_end_ns"), detail.get("measure_end_ns")
+            if type(start) is int and type(end) is int and 0 <= start < end:
+                return start, end
+    return None
+
+
+def additional_headroom(
+    series: list[dict[str, Any]], fsync: Any, reader_events: list[dict[str, Any]]
+) -> dict[str, Any]:
+    # ClientRead is idle waiting for a command. Backends with no wait remain in
+    # the denominator, with each snapshot weighted by its backend count.
+    waits = [row for row in series if row["source"] == "postgres" and row["name"] == "pg_wait_event"]
+    total = sum(row["mean"] * row["samples"] for row in waits)
+    waiting = sum(
+        row["mean"] * row["samples"]
+        for row in waits
+        if row["detail"] not in ("none|none", "Client|ClientRead")
+    )
+    wait_fraction = waiting / total if total else None
+
+    swap = {
+        row["name"]: row["delta"]
+        for row in series
+        if row["source"] == "host"
+        and row["name"] in ("host_pswpin", "host_pswpout")
+        and row["samples"] >= 2
+        and row["delta"] >= 0
+    }
+    if type(fsync) not in (float, int) or not math.isfinite(fsync) or fsync < 0:
+        fsync = None
+    socket_events = sum(
+        event.get("event") in ("reader_socket_error", "socket_reconnect")
+        for event in reader_events
+    )
+    return {
+        "pg_non_idle_wait_fraction": wait_fraction,
+        "swap_in_pages": swap.get("host_pswpin"),
+        "swap_out_pages": swap.get("host_pswpout"),
+        "host_qualification_fsync_median_ms": fsync,
+        "reader_socket_losses_or_reconnects": socket_events if reader_events else None,
+    }
+
+
+def analyze(
+    run_dir: Path, out_dir: Path | None = None, *, strict_headroom: bool = False
+) -> dict[str, Any]:
     manifest, manifest_sha = load_manifest(run_dir)
     cpuset = {}
     resources = manifest.get("resources")
@@ -354,6 +467,14 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
             ("rep", "room_id", "seq", "recipient", "attempt", "start_ns", "end_ns", "status", "messages"),
             "fetch",
         )
+        if "applied_through" in fetch:
+            _require(fetch, ("after",), "fetch")
+            after, through, messages = (fetch[field] for field in ("after", "applied_through", "messages"))
+            if (
+                any(type(value) is not int for value in (after, through, messages))
+                or not 0 <= through - after <= messages <= MAX_HISTORY_PAGE_SIZE
+            ):
+                raise AnalysisError("fetch: invalid applied sequence range")
     for recipient in recipients:
         _require(
             recipient,
@@ -481,12 +602,21 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
             fetch["recipient"],
         )
         fetch_by_key.setdefault(key, []).append(fetch)
+        # A request is also evidence for each body it applied. Legacy fetches
+        # already have a separate record per applied message.
+        if "applied_through" in fetch:
+            for seq in range(fetch["after"] + 1, fetch["applied_through"] + 1):
+                if seq != fetch["seq"]:
+                    fetch_by_key.setdefault((*key[:3], seq, key[4]), []).append(fetch)
+        if fetch["status"] != 200 or fetch.get("error") not in ("", None, "not_visible"):
+            flags["fetch_errors"].append(
+                {**_key_dict(key), "attempt": fetch["attempt"], "status": fetch["status"]}
+            )
 
     completed_rows: list[dict[str, Any]] = []
     missing_fetch_count = 0
     hint_before_ack_count = 0
     fetch_attempts_total = len(fetches)
-    fetch_error_count = 0
     fetch_mismatch_count = 0
 
     for key in sorted(expected):
@@ -498,14 +628,8 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
         if recipient is None:
             continue
         attempts = sorted(
-            fetch_by_key.get(key, []), key=lambda item: int(item.get("attempt", 0))
+            fetch_by_key.get(key, []), key=lambda item: int(item["start_ns"])
         )
-        for attempt in attempts:
-            if attempt.get("status") != 200:
-                fetch_error_count += 1
-                flags["fetch_errors"].append(
-                    {**_key_dict(key), "attempt": attempt.get("attempt"), "status": attempt.get("status")}
-                )
         missing_fetch = False
         for earlier, later in zip(attempts, attempts[1:]):
             if (
@@ -683,7 +807,9 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
 
     recipient_groups = list(message_values.values())
     all_message_groups = [
-        values for key, values in message_values.items() if len(values) == len(expected_by_message.get(key, set()))
+        [max(values)]
+        for key, values in message_values.items()
+        if len(values) == len(expected_by_message.get(key, set()))
     ]
     bootstrap = {
         "per_recipient_p99_ns": _bootstrap_p99(
@@ -710,6 +836,7 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
     writes_http_failed = 0
     negative_lag = 0
     lag_values: list[float] = []
+    measure_lag_values: list[float] = []
     for write in writes_by_client.values():
         status = write.get("status")
         error = str(write.get("error", ""))
@@ -728,74 +855,60 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
             if lag < 0:
                 negative_lag += 1
             lag_values.append(float(lag))
+            if (write.get("phase") or "measure") == "measure":
+                measure_lag_values.append(float(lag))
     lag_block = percentile_block(lag_values, 0)
+    measure_lag = percentile_block(measure_lag_values, 0)
     lag_limit_ns = 10_000_000
-    series_map: dict[tuple[str, str, str, str], list[float]] = {}
-    for metric in metrics:
-        key = (
-            str(metric.get("source", "")),
-            str(metric.get("name", "")),
-            str(metric.get("container", "")),
-            str(metric.get("detail", "")),
-        )
-        try:
-            value = float(metric.get("value"))
-        except (TypeError, ValueError):
-            continue
-        series_map.setdefault(key, []).append(value)
-    series = []
-    for (source, name, container, detail), values in sorted(series_map.items()):
-        series.append(
-            {
-                "source": source,
-                "name": name,
-                "container": container,
-                "detail": detail,
-                "samples": len(values),
-                "first": values[0],
-                "last": values[-1],
-                "delta": values[-1] - values[0],
-                "min": min(values),
-                "max": max(values),
-                "mean": statistics.fmean(values),
-            }
-        )
+    series = metric_series(metrics)
     metrics_summary = {"samples": len(metrics), "series": series}
-    container_cpu = {}
-    for item in series:
-        if item["source"] == "container" and item["name"] == "container_cpu_percent":
-            container_cpu[item["container"]] = {
-                "mean": item["mean"],
-                "max": item["max"],
-            }
-    container_cpu_per_core = {}
-    for role, block in container_cpu.items():
-        cores = len([part for part in str(cpuset.get(role, "")).split(",") if part.strip()]) or 1
-        container_cpu_per_core[role] = {
-            "cores": cores,
-            "mean": block["mean"] / cores,
-            "max": block["max"] / cores,
+    whole_run_cpu = cpu_headroom(series, cpuset)
+    window = measure_window(generator_events, manifest_run_id)
+    measure_metrics = []
+    if window is not None:
+        start, end = window
+        measure_metrics = [
+            row for row in metrics
+            if row["run_id"] == manifest_run_id
+            and isinstance(row.get("t_ns"), int) and start <= row["t_ns"] < end
+        ]
+    window_series = metric_series(measure_metrics)
+    measured_cpu = cpu_headroom(window_series, cpuset)
+    window_cpu = None
+    if window is not None:
+        window_cpu = {
+            "start_ns": window[0],
+            "end_ns": window[1],
+            **measured_cpu,
         }
-    cpuset_groups: dict[str, dict[str, Any]] = {}
-    group_roles: dict[str, list[str]] = {}
-    for role in container_cpu:
-        key = str(cpuset.get(role, role))
-        group_roles.setdefault(key, []).append(role)
-    for key, roles in group_roles.items():
-        cores = len([part for part in key.split(",") if part.strip()]) or 1
-        total_mean = sum(container_cpu[role]["mean"] for role in roles)
-        total_max = sum(container_cpu[role]["max"] for role in roles)
-        cpuset_groups[key] = {
-            "roles": sorted(roles),
-            "cores": cores,
-            "mean": total_mean,
-            "per_core_mean": total_mean / cores,
-            "max": total_max,
-        }
-    cpu_saturated = bool(
-        any(item["per_core_mean"] > 80.0 for item in cpuset_groups.values())
-        or any(item["mean"] > 80.0 for item in container_cpu_per_core.values())
+    strict_headroom = strict_headroom or any(
+        row["run_id"] == manifest_run_id
+        and row.get("source") == "collector"
+        and row.get("name") == "headroom_policy_v2"
+        for row in metrics
     )
+    fsync = ((manifest.get("host") or {}).get("fsync") or {}).get("median_ms")
+    checks = additional_headroom(
+        window_series, fsync, [row for row in reader_events if row["run_id"] == manifest_run_id]
+    )
+    missing_telemetry = [name for name, value in checks.items() if value is None]
+    if window is None:
+        missing_telemetry.append("measure_window")
+    cpu_roles = {"db", "api", "edge", "worker", "redis"} & cpuset.keys()
+    sampled_roles = measured_cpu["container_cpu_percent"].keys()
+    if not sampled_roles or cpu_roles - sampled_roles:
+        missing_telemetry.append("measure_window_cpu")
+    resource_breach = (
+        (checks["pg_non_idle_wait_fraction"] or 0) > 0.10
+        or (checks["swap_in_pages"] or 0) > 0
+        or (checks["swap_out_pages"] or 0) > 0
+        or (checks["host_qualification_fsync_median_ms"] or 0) > 2.0
+        or (checks["reader_socket_losses_or_reconnects"] or 0) > 0
+    )
+    validity_cpu = measured_cpu if strict_headroom else whole_run_cpu
+    cpu_saturated = validity_cpu["cpu_saturated"]
+    extra_invalid = strict_headroom and (resource_breach or bool(missing_telemetry))
+    container_cpu = validity_cpu["container_cpu_percent"]
     core1_mean = container_cpu.get("api", {}).get("mean", 0.0) + container_cpu.get(
         "edge", {}
     ).get("mean", 0.0)
@@ -807,7 +920,14 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
         for event in records:
             if event.get("event") == "rusage":
                 harness_rusage[label] = event.get("detail", {})
+    validity_lag = measure_lag if strict_headroom else lag_block
     headroom = {
+        **validity_cpu,
+        "policy": "measure-window-v2" if strict_headroom else "legacy-v1",
+        "whole_run_cpu": whole_run_cpu,
+        "measure_window_cpu": window_cpu,
+        "additional_checks": {**checks, "missing_telemetry": missing_telemetry},
+        "measure_generator_lag_ns": measure_lag,
         "offered": len(writes_by_client),
         "sent": writes_sent,
         "http_failed": writes_http_failed,
@@ -817,26 +937,24 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
         "negative_lag": negative_lag,
         "generator_lag_ns": lag_block,
         "lag_limit_ns": lag_limit_ns,
-        "container_cpu_percent": container_cpu,
-        "container_cpu_per_core": container_cpu_per_core,
-        "cpuset_groups": cpuset_groups,
         "core_utilization_percent": {
             "core1_api_edge_mean": core1_mean,
             "core2_redis_worker_mean": core2_mean,
         },
-        "cpu_saturated": cpu_saturated,
         "harness_rusage": harness_rusage,
         "invalid": bool(
             writes_skipped
             or negative_lag
             or (lag_block["p99"] is not None and lag_block["p99"] > lag_limit_ns)
             or cpu_saturated
+            or extra_invalid
         ),
         "measure_invalid": bool(
             writes_skipped_measure
-            or negative_lag
-            or (lag_block["p99"] is not None and lag_block["p99"] > lag_limit_ns)
+            or (validity_lag["min"] is not None and validity_lag["min"] < 0)
+            or (validity_lag["p99"] is not None and validity_lag["p99"] > lag_limit_ns)
             or cpu_saturated
+            or extra_invalid
         ),
     }
     counts = {
@@ -860,7 +978,7 @@ def analyze(run_dir: Path, out_dir: Path | None = None) -> dict[str, Any]:
         "fetch_attempts": fetch_attempts_total,
         "missing_fetch": missing_fetch_count,
         "hint_before_ack": hint_before_ack_count,
-        "fetch_errors": fetch_error_count,
+        "fetch_errors": len(flags["fetch_errors"]),
         "fetch_mismatch": fetch_mismatch_count,
         "fetch_missing": len(flags["fetch_missing"]),
     }
@@ -1031,9 +1149,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--run-dir", required=True, type=Path)
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--quiet", action="store_true")
+    parser.add_argument(
+        "--strict-headroom", action="store_true",
+        help="enforce measure-window CPU and require headroom telemetry even for legacy runs",
+    )
     args = parser.parse_args(argv)
     try:
-        summary = analyze(args.run_dir, args.out)
+        summary = analyze(args.run_dir, args.out, strict_headroom=args.strict_headroom)
     except AnalysisError as error:
         print(f"analysis error: {error}", file=sys.stderr)
         return 2

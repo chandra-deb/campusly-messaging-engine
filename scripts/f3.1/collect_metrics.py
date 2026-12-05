@@ -32,6 +32,15 @@ def cpu_times() -> dict[str, int]:
     return {name: int(value) for name, value in zip(CPU_FIELDS, fields[1:9])}
 
 
+def swap_counters() -> dict[str, int]:
+    counters = {}
+    for line in Path("/proc/vmstat").read_text(encoding="utf-8").splitlines():
+        name, value = line.split()
+        if name in ("pswpin", "pswpout"):
+            counters[name] = int(value)
+    return counters
+
+
 def parse_env(path: Path) -> dict[str, str]:
     values = {}
     if not path.is_file():
@@ -194,7 +203,7 @@ union all select 'temp_bytes', coalesce(sum(temp_bytes),0)::text from pg_stat_da
     wait_sql = """
 select coalesce(wait_event_type,'none')||'|'||coalesce(wait_event,'none')||'|'||count(*)::text
 from pg_stat_activity
-where datname='messaging' and pid <> pg_backend_pid()
+where datname='messaging' and backend_type='client backend' and pid <> pg_backend_pid()
 group by coalesce(wait_event_type,'none'), coalesce(wait_event,'none')
 """
     try:
@@ -341,6 +350,7 @@ def main() -> int:
     containers = resolve_containers(args.project)
     previous_cpu = cpu_times()
     emit("collector", "collector_start", 1)
+    emit("collector", "headroom_policy_v2", 1)
     while not stop and not args.stop_file.exists():
         started = time.monotonic()
         current_cpu = cpu_times()
@@ -357,6 +367,11 @@ def main() -> int:
             emit("host", "host_load1", float(os.getloadavg()[0]))
         except OSError:
             pass
+        try:
+            for name, value in swap_counters().items():
+                emit("host", f"host_{name}", value)
+        except (OSError, ValueError):
+            emit("host", "sample_error", 1, "", "swap_counters")
         for source, base in (
             ("api", args.api_base),
             ("worker", args.worker_base),
