@@ -8,6 +8,7 @@ This guide is the entry point to the story-driven engineering chapters for the s
 - **Chapter 1: Group Lifecycle, Revocation & Lock Ordering** — [01-group-lifecycle-and-revocation.md](01-group-lifecycle-and-revocation.md)
 - **Chapter 2: Invitations, Discovery & Idempotent Provisioning** — [02-invitations-discovery-and-idempotent-provisioning.md](02-invitations-discovery-and-idempotent-provisioning.md)
 - **Chapter 3: Outbox Worker, Leases & Redis Hints** — [03-outbox-worker-and-redis-hints.md](03-outbox-worker-and-redis-hints.md)
+- **Chapter 4: Live Transport, WebSocket Edge & Reconnect** — [04-live-transport-and-websocket-edge.md](04-live-transport-and-websocket-edge.md)
 
 ## How to use this guide
 
@@ -27,8 +28,10 @@ The chapters are teaching material, not a substitute for the evidence files. Eve
 | F1.1 | 1 | Group leave, authorized removal, manager roles, the last-manager rule, lock ordering, and snapshot-linearizable revocation | [F1.1.md](../engineering/evidence/F1.1.md) | Locally verified; acceptance recorded separately |
 | F1.2 | 2 | Public structural discovery, single-use invitations, and keyed idempotent group provisioning at revision `cbdfa9f` | [F1.2.md](../engineering/evidence/F1.2.md) | Locally verified; acceptance recorded separately |
 | F2.1 | 3 | Separate `messaging worker`, schema v4 leases, token-fenced publication, metadata-only Hint v1, Redis ACL hardening, singleflight metrics, and bounded drain at revision `3658167` | [F2.1.md](../engineering/evidence/F2.1.md), evidence commit `b36e1a3` | **VERIFIED locally; OWNER ACCEPTANCE REQUIRED** |
-| F2.2 | 3 preview | Proposed WebSocket edge, socket admission, token expiry, live revocation, and history-sync fanout | [protocol.md:121-123](../contracts/protocol.md#L121-L123) | **PROPOSED; not implemented** |
+| F2.2 | 4 | Authenticated WebSocket edge, six-step admission, Hint v1 fanout, per-dispatch and idle-sweep revocation, credential expiry, bounded backpressure, read-only Redis ACL, graceful drain, and client catch-up at revision `b506005` | [F2.2.md](../engineering/evidence/F2.2.md), evidence commit `6cd5db6` | **VERIFIED locally at `b506005`; OWNER ACCEPTANCE REQUIRED; not merged, not tagged** |
 | F3–F8 | — | Benchmarks, fault isolation, report freeze, Core integration, and durable acknowledged consumers | [roadmap.md](../engineering/roadmap.md) | Separate authorization and scope |
+
+Chapter 3 is pinned to the F2.1 revision `3658167`; its statements that F2.2 is "proposed" describe that checkout, not the F2.2 branch. Chapter 4 is the F2.2 chapter and supersedes that status.
 
 ## Chapter 0: Foundation
 
@@ -105,7 +108,7 @@ Chapter 3 follows a message that commits while the broker is down, a worker that
 5. A worker is killed after `PUBLISH` and before the mark commits. What does the subscriber see, how many messages are in history, and what must a consumer do with the duplicate?
 6. The mark fails transiently after a successful publish. How many `PUBLISH` calls and how many mark attempts should occur, and what happens if all of them fail?
 7. Nine `/metrics` scrapes arrive at once and the database driver hangs. How many queries run, when does each caller return, and why is the caller timer `StatsTimeout + 50ms` rather than exactly `StatsTimeout`?
-8. Which F2.1 claims are verified locally, which are proposed F2.2 work, and which are explicitly not claimed at all?
+8. Which F2.1 claims are verified locally, which were F2.2 work at the time of Chapter 3, and which are explicitly not claimed at all?
 
 [Read Chapter 3: Outbox Worker, Leases & Redis Hints →](03-outbox-worker-and-redis-hints.md)
 
@@ -136,21 +139,52 @@ These terms are used throughout Chapter 3. The earlier glossary still applies.
 | Schema v4 | The outbox lease schema: four columns, six named `CHECK` constraints, and three partial B-tree indexes, registered with a SHA-256 checksum and `MinSupportedVersion = MaxSupportedVersion = 4`. |
 | Label-free metrics | All 17 `messaging_outbox_*` families have no app, room, event, error-string, or credential labels. Structured JSON logs follow the same rule. |
 
-## F2.2 preview — proposed, not verified
+## F2.2 teach-back teaser
 
-Chapter 3 ends at the hint. F2.2 is the next milestone and remains **PROPOSED**. Its contract sketch is at [protocol.md:121-123](../contracts/protocol.md#L121-L123): one scoped socket subscription per authorized `(app, conversation)`, a short-lived credential in the first frame over TLS rather than a URL, bounded admission and first-frame size/time, Origin and token scope/expiry/membership checks, revalidation on dispatch, coordination of revocation with in-flight frames, bounded write queues, and a close-plus-history-sync path on overflow or missed hints. A consumer treats a hint as a wake-up signal only, fetches history, deduplicates by `event_id`, and tolerates duplicate and out-of-order `seq` values. A disconnected subscriber misses live hints permanently.
+Chapter 4 follows a credential in a URL, a removal that is only a database row, a hint that lands between `SUBSCRIBE` and `ready`, a phone that reads too slowly, a Redis connection that looks alive, a deploy that must end on purpose, and a sender ACK that races its own hint. Before reading it, try these:
 
-Do not describe F2.2 as implemented, and do not use F2.1's at-least-once hint delivery as an exactly-once socket guarantee. F3 benchmarks, F8 durable acknowledged consumers, and any production deployment remain separately scoped.
+1. Why is a WebSocket credential in `?token=` worse than one in the first frame, and why does the edge ignore `Cookie` instead of rejecting it?
+2. Why does the edge need two membership checks, and what does each one prevent? Which one guarantees that an unauthorized socket opens zero Redis subscriptions?
+3. A hint is published after `SUBSCRIBE` is acknowledged but before `ready`. Where does it go, and why is it not lost?
+4. A member is removed and no message is sent. How does the socket close, and why is the sweep anchored to `lastCheckStartedAt` rather than to the return of the last write?
+5. A token expires. Which close code is used, and why must it not increment the revocation counter?
+6. A client stops reading. What are the queue bounds, what does the edge do instead of dropping the oldest hint, and what must the client do next?
+7. Redis is alive at the TCP level but its Pub/Sub application path is dead. Which keepalive detects that, and what exact reply does it require?
+8. The HTTP ACK for `seq=4` arrives after the live hint for `seq=4`, and a concurrent sender owns `seq=5`. What must `record_sent_message` do with `seq=6`, and what must it never do?
+
+[Read Chapter 4: Live Transport, WebSocket Edge & Reconnect →](04-live-transport-and-websocket-edge.md)
+
+## F2.2 glossary
+
+These terms are used throughout Chapter 4. The earlier glossaries still apply.
+
+| Term | Concrete meaning here |
+| --- | --- |
+| Hint v1 envelope | The server frame `{"type":"hint","hint":{...}}` around the unchanged seven-field Hint v1. The transport adds only the discriminator; no body, sender, message ID, client key, lease token, attempt count, or mention list. |
+| Two-sided admission | `IsMember` #1 before the Redis `SUBSCRIBE` and `IsMember` #2 after the `SUBSCRIBE` ACK but before `ready`. The first prevents an unauthorized broker dial; the second catches a removal committed during the subscribe. |
+| Pre-`ready` buffering | Hints that arrive after the `SUBSCRIBE` ACK are queued before `ready` and forwarded only after the second membership check and the ready write. The same bounded queue applies before and after admission. |
+| Per-dispatch revalidation | One lock-free `SELECT EXISTS` membership query immediately before every outbound hint write. A false result closes `4403`; a database error or timeout fails closed with `4503` and drops the hint. |
+| Idle sweep anchor | The next idle membership sweep is `lastCheckStartedAt + WS_REVALIDATION_INTERVAL`, not the return time of the last write. A slow write consumes the revocation budget instead of extending it. |
+| `effectiveExpiry` | `exp + identity.ClockLeeway` (`5s`), used at admission, before `ready`, before every write, in the write-deadline clamp, and in the expiry timer. At equality the credential is expired; the close is `4401`, not a revocation. |
+| Single-writer lock ordering | Only the serve goroutine writes application frames. `Server.mu` governs the session map and capacity; `session.mu` governs the connection, terminal status, queue, and heartbeat. The code never holds `Server.mu` while taking `session.mu`; `Drain` snapshots under `s.mu`, releases it, then calls `x.stop`. |
+| In-flight-inclusive backpressure | The `256`-hint or `64 KiB` queue bound includes the frame currently being written. Overflow clears the queue, closes the subscription, and attempts `4409 ("slow consumer; resync history")`; a write timeout degrades to a transport close. |
+| Subscribed-mode RESP2 keepalive | In RESP2 subscribed mode, `PING <nonce>` must be answered by `["pong", <nonce>]`, not `+PONG`. A missing or mismatched pong closes `4503`, so the client reconnects and catches up through history. |
+| Nil-UUID canary | `/readyz` subscribes and unsubscribes on `messaging:v1:app:<app>:conv:00000000-0000-0000-0000-000000000000`. The channel matches the ACL pattern, never collides with a generated room, and proves schema v4 plus authenticated `SUBSCRIBE` capability. |
+| `RoomSyncer` catch-up invariant | Page history while `len(page) == limit` or `max_hint_seq > cursor`; apply only `seq == cursor + 1`; advance contiguously; stop only when the page is short and no hint is above the cursor. The trigger is `hint.seq > cursor`, never `hint.seq > cursor + 1`. |
+| Hint-before-ACK | A sender's live hint can advance the cursor before its HTTP ACK returns. `record_sent_message` ignores `s <= cursor`, applies `s == cursor + 1`, and buffers `s > cursor + 1` while fetching the missing range; it never jumps the cursor. |
 
 ## Reading list and evidence
 
 - [Chapter 1: Group Lifecycle, Revocation & Lock Ordering](01-group-lifecycle-and-revocation.md)
 - [Chapter 2: Invitations, Discovery & Idempotent Provisioning](02-invitations-discovery-and-idempotent-provisioning.md)
 - [Chapter 3: Outbox Worker, Leases & Redis Hints](03-outbox-worker-and-redis-hints.md)
+- [Chapter 4: Live Transport, WebSocket Edge & Reconnect](04-live-transport-and-websocket-edge.md)
 - [F2.1 local verification evidence](../engineering/evidence/F2.1.md)
+- [F2.2 local verification evidence](../engineering/evidence/F2.2.md)
 - [Outbox delivery decision](../decisions/outbox-delivery.md)
+- [Live transport decision](../decisions/live-transport.md)
 - [Messaging v1 contract](../contracts/protocol.md)
 - [Standalone messaging report](../reports/standalone-messaging.md)
 - [Roadmap](../engineering/roadmap.md)
 
-Owner comprehension and acceptance remain pending until the owner can explain the paths and limitations of each verified milestone. The verified revision for F2.1 is `3658167`; the evidence commit is `b36e1a3`. F2.1 is locally verified and **owner acceptance is required**. F2.2 is proposed only.
+Owner comprehension and acceptance remain pending until the owner can explain the paths and limitations of each verified milestone. F2.1 is locally verified at `3658167` with evidence commit `b36e1a3`. F2.2 is locally verified at `b506005` with evidence commit `6cd5db6`; it is **not merged to `main`** and **not tagged `f2.2-verified`**, and **owner acceptance is required**. F3–F8 remain separately authorized and out of scope for these chapters.
