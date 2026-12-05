@@ -68,6 +68,18 @@ func TestValidateRejectsBadReader(t *testing.T) {
 	}
 }
 
+func TestValidateParityReader(t *testing.T) {
+	config := validConfig()
+	config.ParityReaders = []Source{{ID: "human:py01", Token: "parity-token"}}
+	if err := config.Validate(); err != nil {
+		t.Fatalf("Validate parity: %v", err)
+	}
+	config.ParityReaders = append(config.ParityReaders, Source{ID: "human:r1", Token: "duplicate"})
+	if err := config.Validate(); err == nil {
+		t.Fatal("expected a duplicate parity reader error")
+	}
+}
+
 func TestLoadConfigRejectsUnknownFields(t *testing.T) {
 	config := validConfig()
 	body, err := json.Marshal(config)

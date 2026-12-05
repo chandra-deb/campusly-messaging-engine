@@ -75,6 +75,7 @@ printf '%s\n' "$0 $*" > "$RUN_DIR/run/command.txt"
 COLLECTOR_PID=""
 READERS_PID=""
 GENERATOR_PID=""
+PARITY_PID=""
 STATUS=0
 
 cleanup() {
@@ -82,6 +83,7 @@ cleanup() {
   if [[ -n "$COLLECTOR_PID" ]]; then kill "$COLLECTOR_PID" 2>/dev/null || true; fi
   if [[ -n "$READERS_PID" ]]; then kill "$READERS_PID" 2>/dev/null || true; fi
   if [[ -n "$GENERATOR_PID" ]]; then kill "$GENERATOR_PID" 2>/dev/null || true; fi
+  if [[ -n "$PARITY_PID" ]]; then kill "$PARITY_PID" 2>/dev/null || true; fi
   "${compose[@]}" down > "$RUN_DIR/logs/compose-down.log" 2>&1 || true
   printf '{"status":%d,"utc_finished":"%s"}\n' "$rc" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     > "$RUN_DIR/run/exit_status.json"
@@ -93,6 +95,7 @@ trap 'exit 143' TERM
 
 echo "== prepare and start the disposable stack =="
 make prepare 2>&1 | tee "$RUN_DIR/logs/prepare.log"
+make f3load 2>&1 | tee "$RUN_DIR/logs/f3load-build.log"
 make down >/dev/null 2>&1 || true
 make up 2>&1 | tee "$RUN_DIR/logs/compose-up.log"
 API_PORT="$("${compose[@]}" port api 8090 | awk -F: '{print $NF}')"
@@ -171,6 +174,22 @@ if [[ ! -f "$RUN_DIR/run/readers.ready" ]]; then
 fi
 echo "readers ready"
 
+echo "== start Python parity syncers =="
+python3 scripts/f3.1/parity_syncers.py \
+  --config "$PRIVATE_DIR/run.json" \
+  --run-dir "$RUN_DIR" \
+  > "$RUN_DIR/logs/parity.log" 2>&1 &
+PARITY_PID=$!
+for _ in $(seq 1 120); do
+  [[ -f "$RUN_DIR/run/python.ready" ]] && break
+  if ! kill -0 "$PARITY_PID" 2>/dev/null; then break; fi
+  sleep 0.25
+done
+if [[ ! -f "$RUN_DIR/run/python.ready" ]]; then
+  echo "warning: Python parity syncers did not become ready" >&2
+  STATUS=1
+fi
+
 echo "== start generator (core 2) =="
 taskset -c 2 .local/f3load send --config "$PRIVATE_DIR/run.json" --out "$RUN_DIR" \
   > "$RUN_DIR/logs/generator.log" 2>&1 &
@@ -202,6 +221,23 @@ done
 wait "$READERS_PID" || STATUS=1
 READERS_PID=""
 
+if [[ -n "$PARITY_PID" ]]; then
+  touch "$RUN_DIR/run/python.stop"
+  deadline=$((SECONDS + DRAIN + 60))
+  while [[ ! -f "$RUN_DIR/run/python.done" ]]; do
+    if ! kill -0 "$PARITY_PID" 2>/dev/null; then break; fi
+    if (( SECONDS >= deadline )); then
+      echo "Python parity syncers did not finish the drain" >&2
+      STATUS=1
+      kill "$PARITY_PID" 2>/dev/null || true
+      break
+    fi
+    sleep 0.5
+  done
+  wait "$PARITY_PID" || STATUS=1
+  PARITY_PID=""
+fi
+
 if [[ -n "$COLLECTOR_PID" ]]; then
   touch "$RUN_DIR/run/collector.stop"
   wait "$COLLECTOR_PID" || true
@@ -212,6 +248,9 @@ echo "== analyze =="
 python3 docs/experiments/f3.1/analysis/analyze.py \
   --run-dir "$RUN_DIR" \
   --out "$RUN_DIR/analysis" || STATUS=1
+
+echo "== check Python parity =="
+python3 scripts/f3.1/check_parity.py --run-dir "$RUN_DIR" || STATUS=1
 
 if [[ -d "$RUN_DIR/run" ]]; then
   ( cd "$RUN_DIR" && find . -type f ! -name checksums.sha256 -print0 \

@@ -108,6 +108,7 @@ def main() -> int:
     parser.add_argument("--run-dir", required=True)
     parser.add_argument("--private-dir", required=True)
     parser.add_argument("--readers", type=int, default=20)
+    parser.add_argument("--parity-readers", type=int, default=5)
     parser.add_argument("--rate", type=float, default=20.0)
     parser.add_argument("--warmup", type=int, default=30)
     parser.add_argument("--measure", type=int, default=120)
@@ -128,6 +129,10 @@ def main() -> int:
         raise SystemExit("run id must match ^[A-Za-z0-9._-]{1,80}$")
     if args.readers < 1 or args.readers > 60:
         raise SystemExit("readers must be in 1..60 (the provisioner allows 64 members including the sender)")
+    if args.parity_readers < 0 or args.parity_readers > 20:
+        raise SystemExit("parity readers must be in 0..20")
+    if 1 + args.readers + args.parity_readers > 64:
+        raise SystemExit("sender plus primary and parity readers must be at most 64 members")
     if args.rate <= 0:
         raise SystemExit("rate must be positive")
     if args.measure <= 0:
@@ -178,7 +183,8 @@ def main() -> int:
 
     sender_subject = "sender"
     reader_subjects = [f"r{index:02d}" for index in range(1, args.readers + 1)]
-    for subject in [sender_subject, *reader_subjects]:
+    parity_subjects = [f"py{index:02d}" for index in range(1, args.parity_readers + 1)]
+    for subject in [sender_subject, *reader_subjects, *parity_subjects]:
         if not SAFE_SUBJECT.match(subject):
             raise SystemExit(f"invalid subject: {subject}")
 
@@ -192,11 +198,16 @@ def main() -> int:
         token(devissuer, issuer_dir, "human", subject, "history", args.ttl)
         for subject in reader_subjects
     ]
+    parity_tokens = [
+        token(devissuer, issuer_dir, "human", subject, "history", args.ttl)
+        for subject in parity_subjects
+    ]
 
     try:
         service = Client(args.api_base, lambda: service_token)
         members = [{"kind": "human", "sub": sender_subject}] + [
-            {"kind": "human", "sub": subject} for subject in reader_subjects
+            {"kind": "human", "sub": subject}
+            for subject in [*reader_subjects, *parity_subjects]
         ]
         room_id = service.provision(
             "group", members, visibility="private", admission="managed"
@@ -232,6 +243,10 @@ def main() -> int:
             {"id": f"human:{subject}", "token": reader_token}
             for subject, reader_token in zip(reader_subjects, reader_tokens)
         ],
+        "parity_readers": [
+            {"id": f"human:{subject}", "token": parity_token}
+            for subject, parity_token in zip(parity_subjects, parity_tokens)
+        ],
         "workload": workload,
     }
     private_path = private_dir / "run.json"
@@ -266,6 +281,7 @@ def main() -> int:
                 "kind": "group",
                 "sender": f"human:{sender_subject}",
                 "readers": [f"human:{subject}" for subject in reader_subjects],
+                "parity_readers": [f"human:{subject}" for subject in parity_subjects],
             }
         ],
         "workload": workload,
@@ -313,7 +329,7 @@ def main() -> int:
     )
     print(f"run: {args.run_id}")
     print(f"room: {room_id}")
-    print(f"readers: {args.readers}")
+    print(f"readers: {args.readers} primary, {args.parity_readers} Python parity")
     print(f"rate: {args.rate}/s; warmup {args.warmup}s; measure {args.measure}s; drain {args.drain}s")
     print(f"run dir: {run_dir}")
     print(f"private config: {private_path}")

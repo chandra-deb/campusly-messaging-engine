@@ -40,6 +40,7 @@ for another.
 | `ack_ns` | Time the sender finished reading the HTTP response. |
 | `status` | HTTP status code; `0` if no response. |
 | `body_bytes` | UTF-8 payload size selected for this write. |
+| `body_sha256` | Optional SHA-256 of the UTF-8 body, used by the Python parity check. |
 | `recipients` | Expected reader count from the manifest at send time. |
 | `error` | Sanitized error category, empty on success. |
 
@@ -93,10 +94,10 @@ analysis computes `expected - observed`. If it does emit one, it must carry
 ```
 
 `source` is `api`, `worker`, `edge`, `postgres`, `redis`, `container`,
-`generator` or `reader`. `name` is the exact metric or statistic name. `value`
-is numeric. `container` is set for Docker statistics. No labels are carried
-beyond the source and container role; no app, room, subject or error string is
-allowed.
+`generator`, `reader` or `host`. `name` is the exact metric or statistic name.
+`value` is numeric. `container` is set for Docker statistics. No labels are
+carried beyond the source and container role; no app, room, subject or error
+string is allowed.
 
 ## `event` — run lifecycle and failures
 
@@ -111,6 +112,20 @@ truncating or interleaving one event file.
 Fixed events include `run_start`, `warmup_end`, `measure_start`, `measure_end`,
 `drain_end`, `socket_reconnect`, `send_error`, `fetch_error`, `analysis_error`
 and `resource_floor_breach`. `detail` is a small object with sanitized fields.
+
+## Python parity records
+
+`raw/python-parity.jsonl` holds one record per message applied by the five
+reference `RoomSyncer` clients:
+
+```json
+{"v":1,"type":"python_parity","run_id":"f3.1-baseline","rep":0,"room_id":"...","reader":"human:py01","seq":1,"message_id":"...","applied_ns":0,"body_bytes":256,"text_sha256":"..."}
+```
+
+`scripts/f3.1/check_parity.py` compares these records to the canonical writes
+by `(run_id, rep, room_id, seq)` and verifies the message ID, body size and body
+SHA-256. This is a reference-SDK parity subset; it never enters the headline
+latency table.
 
 ## Analysis joins and flags
 

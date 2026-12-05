@@ -24,6 +24,12 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 SIZE_RE = re.compile(r"^\s*([0-9.]+)\s*([A-Za-z]+)\s*$")
+CPU_FIELDS = ("user", "nice", "system", "idle", "iowait", "irq", "softirq", "steal")
+
+
+def cpu_times() -> dict[str, int]:
+    fields = Path("/proc/stat").read_text(encoding="utf-8").splitlines()[0].split()
+    return {name: int(value) for name, value in zip(CPU_FIELDS, fields[1:9])}
 
 
 def parse_env(path: Path) -> dict[str, str]:
@@ -333,9 +339,24 @@ def main() -> int:
         metrics_file.flush()
 
     containers = resolve_containers(args.project)
+    previous_cpu = cpu_times()
     emit("collector", "collector_start", 1)
     while not stop and not args.stop_file.exists():
         started = time.monotonic()
+        current_cpu = cpu_times()
+        total = sum(current_cpu.values()) - sum(previous_cpu.values())
+        if total > 0:
+            idle = current_cpu["idle"] - previous_cpu["idle"]
+            iowait = current_cpu["iowait"] - previous_cpu["iowait"]
+            steal = current_cpu["steal"] - previous_cpu["steal"]
+            busy = total - idle - iowait
+            emit("host", "host_cpu_busy_percent", 100.0 * busy / total)
+            emit("host", "host_cpu_steal_percent", 100.0 * steal / total)
+        previous_cpu = current_cpu
+        try:
+            emit("host", "host_load1", float(os.getloadavg()[0]))
+        except OSError:
+            pass
         for source, base in (
             ("api", args.api_base),
             ("worker", args.worker_base),

@@ -45,13 +45,16 @@ docs/experiments/f3.1/
     raw/recipients.jsonl    one per expected (message, recipient)
     raw/fetches.jsonl       one per fetch attempt per message
     raw/metrics.jsonl       sampled counters
+    raw/python-parity.jsonl Python RoomSyncer subset records
     raw/generator-events.jsonl  generator lifecycle and sanitized failures
     raw/reader-events.jsonl     reader lifecycle and sanitized failures
     run/send.done           generator's last seq and timings
-    run/readers.ready       all sockets admitted
-    run/readers.done        readers drained
-    logs/                   generator, readers, collector, Compose
-    analysis/               summary.json, CSV tables, SVG CDF
+    run/readers.ready       all Go sockets admitted
+    run/readers.done        Go readers drained
+    run/python.ready        all Python parity syncers admitted
+    run/python.done         Python parity subset drained
+    logs/                   generator, readers, parity, collector, Compose
+    analysis/               summary.json, parity.json, CSV tables, SVG CDF
     checksums.sha256
 ```
 
@@ -89,11 +92,16 @@ The script:
 1. checks the host gate and clean tree;
 2. starts the disposable Compose stack and waits for API, worker and edge;
 3. pins the five services to cores 0-2 and leaves core 3 for readers;
-4. provisions a fresh private/managed group with the sender and readers;
-5. starts the metrics collector, then the readers, waits for `readers.ready`;
+4. provisions a fresh private/managed group with the sender, the Go readers and
+   five Python parity identities;
+5. starts the metrics collector, then the Go readers, waits for
+   `readers.ready`, then starts the Python parity syncers and waits for
+   `python.ready`;
 6. starts the generator on core 2;
-7. waits for `send.done`, the reader drain, and the collector stop;
-8. stops the stack, runs `analyze.py`, and writes `checksums.sha256`.
+7. waits for `send.done`, the Go reader drain, the Python parity drain, and the
+   collector stop;
+8. stops the stack, runs `analyze.py` and `check_parity.py`, and writes
+   `checksums.sha256`.
 
 Preserve the run directory even when it fails. A missing hint or a failed fetch
 is a result. Do not rerun until green and delete the failure.

@@ -3,6 +3,8 @@ package f3
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -189,6 +191,7 @@ func sendOne(
 	sent, failed, lastSeq *atomic.Int64,
 ) error {
 	text := strings.Repeat("x", payloadSize)
+	textDigest := sha256.Sum256([]byte(text))
 	body, err := json.Marshal(struct {
 		ClientKey string `json:"client_key"`
 		Text      string `json:"text"`
@@ -207,7 +210,8 @@ func sendOne(
 	record := WriteRecord{
 		V: SchemaVersion, Type: "write", RunID: cfg.RunID, Rep: cfg.Rep,
 		Seed: cfg.Seed, Phase: phase, RoomID: cfg.RoomID, ClientKey: clientKey,
-		ScheduledNS: scheduledNS, BodyBytes: payloadSize, Recipients: len(cfg.Readers),
+		ScheduledNS: scheduledNS, BodyBytes: payloadSize, BodySHA256: hex.EncodeToString(textDigest[:]),
+		Recipients: len(cfg.Readers),
 	}
 	record.SendStartNS = MonotonicNS()
 	response, err := client.Do(request)

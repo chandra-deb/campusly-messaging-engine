@@ -26,6 +26,7 @@ type WriteRecord struct {
 	AckNS       *int64  `json:"ack_ns"`
 	Status      int     `json:"status"`
 	BodyBytes   int     `json:"body_bytes"`
+	BodySHA256  string  `json:"body_sha256,omitempty"`
 	Recipients  int     `json:"recipients"`
 	Error       string  `json:"error"`
 }

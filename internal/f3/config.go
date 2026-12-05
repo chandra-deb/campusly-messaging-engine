@@ -45,6 +45,7 @@ type Config struct {
 	RoomID        string   `json:"room_id"`
 	Sender        Source   `json:"sender"`
 	Readers       []Source `json:"readers"`
+	ParityReaders []Source `json:"parity_readers,omitempty"`
 	Workload      Workload `json:"workload"`
 }
 
@@ -102,6 +103,15 @@ func (c *Config) Validate() error {
 		}
 		if seen[reader.ID] {
 			return fmt.Errorf("duplicate reader %q", reader.ID)
+		}
+		seen[reader.ID] = true
+	}
+	for index, reader := range c.ParityReaders {
+		if err := validateSource(fmt.Sprintf("parity_readers[%d]", index), reader); err != nil {
+			return err
+		}
+		if seen[reader.ID] {
+			return fmt.Errorf("duplicate parity reader %q", reader.ID)
 		}
 		seen[reader.ID] = true
 	}
