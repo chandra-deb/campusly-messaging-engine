@@ -16,7 +16,7 @@ check:
 	go test -race -count=1 ./...
 	python3 -B -m unittest tests/test_sdk.py
 up: prepare
-	$(COMPOSE) up --build -d api worker
+	$(COMPOSE) up --build -d api worker edge
 down:
 	$(COMPOSE) down
 reset:

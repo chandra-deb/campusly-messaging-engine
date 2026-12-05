@@ -38,6 +38,7 @@ services:
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?run make prepare}
       REDIS_TEST_PASSWORD: ${REDIS_TEST_PASSWORD:?run make prepare}
+      REDIS_EDGE_PASSWORD: ${REDIS_EDGE_PASSWORD:?run make prepare}
     command:
       - sh
       - -c
@@ -49,6 +50,8 @@ services:
         user default off
         user worker on >$$REDIS_PASSWORD &messaging:v1:app:demo:conv:* -@all +ping +publish
         user testsub on >$$REDIS_TEST_PASSWORD &messaging:v1:app:*:conv:* -@all +ping +publish +subscribe +unsubscribe
+        user edge on >$$REDIS_EDGE_PASSWORD resetchannels &messaging:v1:app:demo:conv:* -@all +ping +subscribe +unsubscribe
+        user testedge on >$$REDIS_TEST_PASSWORD resetchannels &messaging:v1:app:*:conv:* -@all +ping +subscribe +unsubscribe
         EOF
     healthcheck:
       test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli --user worker -h 127.0.0.1 ping | grep -qx PONG"]
@@ -87,6 +90,28 @@ services:
       REDIS_URL: redis://worker:${REDIS_PASSWORD:?run make prepare}@redis:6379/0
     ports:
       - "127.0.0.1:${MESSAGING_WORKER_PORT:-18095}:8091"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+  edge:
+    <<: *engine
+    command: ["edge"]
+    stop_grace_period: 15s
+    environment:
+      <<: *engine-env
+      TOKEN_ISSUER: local-dev
+      APP_ID: demo
+      PUBLIC_KEYS_FILE: /public.json
+      WS_LISTEN_ADDR: 0.0.0.0:8092
+      OPS_LISTEN_ADDR: 0.0.0.0:8093
+      REDIS_URL: redis://edge:${REDIS_EDGE_PASSWORD:?run make prepare}@redis:6379/0
+    volumes:
+      - ./.local/issuer/public.json:/public.json:ro
+    ports:
+      - "127.0.0.1:${MESSAGING_EDGE_WS_PORT:-18096}:8092"
+      - "127.0.0.1:${MESSAGING_EDGE_OPS_PORT:-18097}:8093"
     depends_on:
       migrate:
         condition: service_completed_successfully

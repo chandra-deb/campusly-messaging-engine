@@ -8,11 +8,14 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"campusly.dev/messaging/internal/broker"
+	"campusly.dev/messaging/internal/edge"
 	"campusly.dev/messaging/internal/outbox"
 	"campusly.dev/messaging/migrations"
 	"github.com/lib/pq"
@@ -846,4 +849,470 @@ func TestErrorLogAttrsBrokerSanitized(t *testing.T) {
 			}
 		})
 	}
+}
+
+func validEdgeEnv() map[string]string {
+	return map[string]string{
+		"APP_ID":           "demo",
+		"REDIS_URL":        "redis://edge:local-edge-password@redis:6379/0",
+		"TOKEN_ISSUER":     "local-dev",
+		"PUBLIC_KEYS_FILE": "/public.json",
+	}
+}
+
+func assertEdgeConfigError(t *testing.T, err error, want string) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("expected error %q, got nil", want)
+	}
+	if err.Error() != want {
+		t.Fatalf("error = %q, want %q", err.Error(), want)
+	}
+	if got := errorCategory(err); got != "config_error" {
+		t.Fatalf("errorCategory(err) = %q, want config_error", got)
+	}
+	if strings.Contains(err.Error(), "local-edge-password") {
+		t.Fatalf("error leaked redis password: %q", err.Error())
+	}
+}
+
+func TestParseEdgeConfigDefaults(t *testing.T) {
+	cfg, err := parseEdgeConfig(envFrom(validEdgeEnv()))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.wsListenAddr != "127.0.0.1:8092" || cfg.opsListenAddr != "127.0.0.1:8093" {
+		t.Fatalf("unexpected default listeners: %q / %q", cfg.wsListenAddr, cfg.opsListenAddr)
+	}
+	if !reflect.DeepEqual(cfg.edge, edge.DefaultConfig("demo")) {
+		t.Fatalf("edge config = %+v, want defaults %+v", cfg.edge, edge.DefaultConfig("demo"))
+	}
+	if cfg.brokerPingInterval != 15*time.Second || cfg.brokerPongTimeout != 5*time.Second {
+		t.Fatalf("unexpected broker keepalive defaults: %v / %v", cfg.brokerPingInterval, cfg.brokerPongTimeout)
+	}
+	if cfg.issuer != "local-dev" || cfg.publicKeysFile != "/public.json" {
+		t.Fatalf("unexpected verification config: issuer=%q file=%q", cfg.issuer, cfg.publicKeysFile)
+	}
+	if cfg.redis.Scheme != "redis" || cfg.redis.Host != "redis" || cfg.redis.Port != 6379 ||
+		cfg.redis.Username != "edge" || cfg.redis.Password != "local-edge-password" {
+		t.Fatalf("unexpected redis config: %+v", cfg.redis)
+	}
+}
+
+func TestParseEdgeConfigOverrides(t *testing.T) {
+	env := validEdgeEnv()
+	for k, v := range map[string]string{
+		"WS_LISTEN_ADDR":            "0.0.0.0:18092",
+		"OPS_LISTEN_ADDR":           "0.0.0.0:18093",
+		"WS_ALLOWED_ORIGINS":        "https://Example.COM:443, http://localhost:3000, https://example.com:443",
+		"WS_MAX_CONNECTIONS":        "250",
+		"WS_MAX_PENDING_ADMISSIONS": "64",
+		"WS_MAX_QUEUE_HINTS":        "128",
+		"WS_MAX_QUEUE_BYTES":        "32768",
+		"WS_ADMISSION_TIMEOUT":      "3s",
+		"WS_REVALIDATION_INTERVAL":  "20s",
+		"WS_REVALIDATION_TIMEOUT":   "1500ms",
+		"WS_SUBSCRIBE_TIMEOUT":      "1s",
+		"WS_WRITE_TIMEOUT":          "5s",
+		"WS_PING_INTERVAL":          "20s",
+		"WS_PONG_TIMEOUT":           "8s",
+		"WS_DRAIN_TIMEOUT":          "12s",
+		"WS_READY_TIMEOUT":          "2s",
+		"WS_BROKER_PING_INTERVAL":   "10s",
+		"WS_BROKER_PONG_TIMEOUT":    "3s",
+		"TOKEN_ISSUER":              "staging-issuer",
+		"PUBLIC_KEYS_FILE":          "/keys/public.json",
+	} {
+		env[k] = v
+	}
+	cfg, err := parseEdgeConfig(envFrom(env))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.wsListenAddr != "0.0.0.0:18092" || cfg.opsListenAddr != "0.0.0.0:18093" {
+		t.Fatalf("unexpected listeners: %q / %q", cfg.wsListenAddr, cfg.opsListenAddr)
+	}
+	want := edge.Config{
+		App:                  "demo",
+		AllowedOrigins:       []string{"https://example.com:443", "http://localhost:3000"},
+		MaxConnections:       250,
+		MaxPendingAdmissions: 64,
+		AdmissionTimeout:     3 * time.Second,
+		RevalidationInterval: 20 * time.Second,
+		RevalidationTimeout:  1500 * time.Millisecond,
+		SubscribeTimeout:     time.Second,
+		MaxQueueHints:        128,
+		MaxQueueBytes:        32768,
+		WriteTimeout:         5 * time.Second,
+		PingInterval:         20 * time.Second,
+		PongTimeout:          8 * time.Second,
+		DrainTimeout:         12 * time.Second,
+		ReadyTimeout:         2 * time.Second,
+	}
+	if !reflect.DeepEqual(cfg.edge, want) {
+		t.Fatalf("edge config = %+v, want %+v", cfg.edge, want)
+	}
+	if cfg.brokerPingInterval != 10*time.Second || cfg.brokerPongTimeout != 3*time.Second {
+		t.Fatalf("unexpected broker keepalive: %v / %v", cfg.brokerPingInterval, cfg.brokerPongTimeout)
+	}
+	if cfg.issuer != "staging-issuer" || cfg.publicKeysFile != "/keys/public.json" {
+		t.Fatalf("unexpected verification config: issuer=%q file=%q", cfg.issuer, cfg.publicKeysFile)
+	}
+}
+
+func TestParseEdgeConfigBoundaryValues(t *testing.T) {
+	env := validEdgeEnv()
+	for k, v := range map[string]string{
+		"WS_MAX_CONNECTIONS":        "1",
+		"WS_MAX_PENDING_ADMISSIONS": "1",
+		"WS_MAX_QUEUE_HINTS":        "1",
+		"WS_MAX_QUEUE_BYTES":        "512",
+		"WS_ADMISSION_TIMEOUT":      "100ms",
+		"WS_REVALIDATION_INTERVAL":  "100ms",
+		"WS_REVALIDATION_TIMEOUT":   "100ms",
+		"WS_SUBSCRIBE_TIMEOUT":      "100ms",
+		"WS_WRITE_TIMEOUT":          "100ms",
+		"WS_PING_INTERVAL":          "100ms",
+		"WS_PONG_TIMEOUT":           "100ms",
+		"WS_DRAIN_TIMEOUT":          "500ms",
+		"WS_READY_TIMEOUT":          "100ms",
+		"WS_BROKER_PING_INTERVAL":   "100ms",
+		"WS_BROKER_PONG_TIMEOUT":    "100ms",
+	} {
+		env[k] = v
+	}
+	if _, err := parseEdgeConfig(envFrom(env)); err != nil {
+		t.Fatalf("minimum boundary values rejected: %v", err)
+	}
+
+	env = validEdgeEnv()
+	for k, v := range map[string]string{
+		"WS_MAX_CONNECTIONS":        "100000",
+		"WS_MAX_PENDING_ADMISSIONS": "100000",
+		"WS_MAX_QUEUE_HINTS":        "4096",
+		"WS_MAX_QUEUE_BYTES":        "4194304",
+		"WS_ADMISSION_TIMEOUT":      "30s",
+		"WS_REVALIDATION_INTERVAL":  "5m",
+		"WS_REVALIDATION_TIMEOUT":   "30s",
+		"WS_SUBSCRIBE_TIMEOUT":      "30s",
+		"WS_WRITE_TIMEOUT":          "60s",
+		"WS_PING_INTERVAL":          "5m",
+		"WS_PONG_TIMEOUT":           "60s",
+		"WS_DRAIN_TIMEOUT":          "60s",
+		"WS_READY_TIMEOUT":          "10s",
+		"WS_BROKER_PING_INTERVAL":   "5m",
+		"WS_BROKER_PONG_TIMEOUT":    "60s",
+	} {
+		env[k] = v
+	}
+	if _, err := parseEdgeConfig(envFrom(env)); err != nil {
+		t.Fatalf("maximum boundary values rejected: %v", err)
+	}
+}
+
+func TestParseEdgeConfigInvalidRedisURL(t *testing.T) {
+	const secret = "edge-super-secret-pw-42"
+	const host = "prod-edge-redis.internal"
+	cases := map[string]string{
+		"missing":         "",
+		"malformed":       "redis://edge:" + secret + "@[::1",
+		"passwordless":    "redis://edge@" + host + ":6379/0",
+		"empty_password":  "redis://edge:@" + host + ":6379/0",
+		"db_one":          "redis://edge:" + secret + "@" + host + ":6379/1",
+		"query":           "redis://edge:" + secret + "@" + host + ":6379/0?x=1",
+		"fragment":        "redis://edge:" + secret + "@" + host + ":6379/0#frag",
+		"wrong_scheme":    "http://edge:" + secret + "@" + host + ":6379/0",
+		"unexpected_path": "redis://edge:" + secret + "@" + host + ":6379/other",
+	}
+	for name, raw := range cases {
+		t.Run(name, func(t *testing.T) {
+			env := validEdgeEnv()
+			env["REDIS_URL"] = raw
+			_, err := parseEdgeConfig(envFrom(env))
+			assertEdgeConfigError(t, err, "invalid messaging redis URL")
+			for _, forbidden := range []string{secret, host} {
+				if strings.Contains(err.Error(), forbidden) {
+					t.Fatalf("error leaked %q: %q", forbidden, err.Error())
+				}
+			}
+		})
+	}
+}
+
+func TestParseEdgeConfigInvalidAppID(t *testing.T) {
+	for _, app := range []string{"", "bad app", "demo/room", "démo", strings.Repeat("a", 129)} {
+		env := validEdgeEnv()
+		env["APP_ID"] = app
+		_, err := parseEdgeConfig(envFrom(env))
+		assertEdgeConfigError(t, err, "invalid messaging app ID")
+	}
+}
+
+func TestParseEdgeConfigInvalidListenAddrs(t *testing.T) {
+	for _, name := range []string{"WS_LISTEN_ADDR", "OPS_LISTEN_ADDR"} {
+		for _, addr := range []string{"127.0.0.1", "127.0.0.1:0", "127.0.0.1:70000", "bad::addr"} {
+			env := validEdgeEnv()
+			env[name] = addr
+			_, err := parseEdgeConfig(envFrom(env))
+			assertEdgeConfigError(t, err, "invalid listen address")
+		}
+	}
+}
+
+func TestParseEdgeConfigConflictingListenAddrs(t *testing.T) {
+	cases := []struct {
+		name string
+		ws   string
+		ops  string
+	}{
+		{"identical_default", "", "127.0.0.1:8092"},
+		{"identical_explicit", "127.0.0.1:18092", "127.0.0.1:18092"},
+		{"wildcard_ipv4_overlap", "0.0.0.0:18092", "127.0.0.1:18092"},
+		{"wildcard_ipv6_overlap", "[::]:18092", "127.0.0.1:18092"},
+		{"empty_host_overlap", ":18092", "10.0.0.7:18092"},
+		{"case_insensitive_host", "LOCALHOST:18092", "localhost:18092"},
+		{"ipv6_canonical", "[::1]:18092", "[0:0:0:0:0:0:0:1]:18092"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := validEdgeEnv()
+			if tc.ws != "" {
+				env["WS_LISTEN_ADDR"] = tc.ws
+			}
+			env["OPS_LISTEN_ADDR"] = tc.ops
+			_, err := parseEdgeConfig(envFrom(env))
+			assertEdgeConfigError(t, err, "invalid edge listen addresses")
+		})
+	}
+
+	allowed := []struct {
+		name string
+		ws   string
+		ops  string
+	}{
+		{"distinct_ports", "127.0.0.1:18092", "127.0.0.1:18093"},
+		{"distinct_hosts_same_port", "127.0.0.1:18092", "127.0.0.2:18092"},
+	}
+	for _, tc := range allowed {
+		t.Run(tc.name, func(t *testing.T) {
+			env := validEdgeEnv()
+			env["WS_LISTEN_ADDR"] = tc.ws
+			env["OPS_LISTEN_ADDR"] = tc.ops
+			if _, err := parseEdgeConfig(envFrom(env)); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
+func TestParseEdgeConfigInvalidAllowedOrigins(t *testing.T) {
+	cases := map[string]string{
+		"not_an_origin": "not-a-url",
+		"wrong_scheme":  "ftp://example.com",
+		"path":          "https://example.com/path",
+		"port_zero":     "https://example.com:0",
+		"query":         "https://example.com?x=1",
+		"fragment":      "https://example.com#frag",
+		"null":          "null",
+		"userinfo":      "https://user@example.com",
+		"non_numeric":   "http://example.com:http",
+		"wildcard":      "*",
+	}
+	for name, origins := range cases {
+		t.Run(name, func(t *testing.T) {
+			env := validEdgeEnv()
+			env["WS_ALLOWED_ORIGINS"] = origins
+			_, err := parseEdgeConfig(envFrom(env))
+			assertEdgeConfigError(t, err, "invalid WS_ALLOWED_ORIGINS")
+		})
+	}
+}
+
+func TestParseEdgeConfigInvalidIntegerEnv(t *testing.T) {
+	cases := []struct {
+		name string
+		env  string
+		val  string
+		want string
+	}{
+		{"max_connections_non_int", "WS_MAX_CONNECTIONS", "many", "invalid WS_MAX_CONNECTIONS"},
+		{"max_connections_zero", "WS_MAX_CONNECTIONS", "0", "invalid edge configuration"},
+		{"max_connections_high", "WS_MAX_CONNECTIONS", "100001", "invalid edge configuration"},
+		{"pending_zero", "WS_MAX_PENDING_ADMISSIONS", "0", "invalid edge configuration"},
+		{"pending_above_connections", "WS_MAX_PENDING_ADMISSIONS", "1001", "invalid edge configuration"},
+		{"pending_non_int", "WS_MAX_PENDING_ADMISSIONS", "-", "invalid WS_MAX_PENDING_ADMISSIONS"},
+		{"queue_hints_zero", "WS_MAX_QUEUE_HINTS", "0", "invalid edge configuration"},
+		{"queue_hints_high", "WS_MAX_QUEUE_HINTS", "4097", "invalid edge configuration"},
+		{"queue_hints_non_int", "WS_MAX_QUEUE_HINTS", "256x", "invalid WS_MAX_QUEUE_HINTS"},
+		{"queue_bytes_low", "WS_MAX_QUEUE_BYTES", "511", "invalid edge configuration"},
+		{"queue_bytes_high", "WS_MAX_QUEUE_BYTES", "4194305", "invalid edge configuration"},
+		{"queue_bytes_non_int", "WS_MAX_QUEUE_BYTES", "1.5", "invalid WS_MAX_QUEUE_BYTES"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := validEdgeEnv()
+			env[tc.env] = tc.val
+			_, err := parseEdgeConfig(envFrom(env))
+			assertEdgeConfigError(t, err, tc.want)
+		})
+	}
+}
+
+func TestParseEdgeConfigInvalidDurationEnv(t *testing.T) {
+	envNames := []string{
+		"WS_ADMISSION_TIMEOUT",
+		"WS_REVALIDATION_INTERVAL",
+		"WS_REVALIDATION_TIMEOUT",
+		"WS_SUBSCRIBE_TIMEOUT",
+		"WS_WRITE_TIMEOUT",
+		"WS_PING_INTERVAL",
+		"WS_PONG_TIMEOUT",
+		"WS_DRAIN_TIMEOUT",
+		"WS_READY_TIMEOUT",
+	}
+	for _, name := range envNames {
+		t.Run("parse_"+name, func(t *testing.T) {
+			env := validEdgeEnv()
+			env[name] = "secret-duration-value"
+			_, err := parseEdgeConfig(envFrom(env))
+			assertEdgeConfigError(t, err, "invalid "+name)
+			if strings.Contains(err.Error(), "secret-duration-value") {
+				t.Fatalf("error leaked env value: %q", err.Error())
+			}
+		})
+	}
+
+	outOfRange := []struct {
+		name string
+		env  string
+		val  string
+	}{
+		{"admission_low", "WS_ADMISSION_TIMEOUT", "99ms"},
+		{"revalidation_interval_high", "WS_REVALIDATION_INTERVAL", "5m1s"},
+		{"revalidation_timeout_high", "WS_REVALIDATION_TIMEOUT", "31s"},
+		{"subscribe_low", "WS_SUBSCRIBE_TIMEOUT", "99ms"},
+		{"write_high", "WS_WRITE_TIMEOUT", "61s"},
+		{"ping_low", "WS_PING_INTERVAL", "99ms"},
+		{"pong_high", "WS_PONG_TIMEOUT", "61s"},
+		{"drain_low", "WS_DRAIN_TIMEOUT", "499ms"},
+		{"ready_high", "WS_READY_TIMEOUT", "11s"},
+	}
+	for _, tc := range outOfRange {
+		t.Run(tc.name, func(t *testing.T) {
+			env := validEdgeEnv()
+			env[tc.env] = tc.val
+			_, err := parseEdgeConfig(envFrom(env))
+			assertEdgeConfigError(t, err, "invalid edge configuration")
+		})
+	}
+}
+
+func TestParseEdgeConfigInvalidBrokerKeepalive(t *testing.T) {
+	cases := []struct {
+		name string
+		env  string
+		val  string
+	}{
+		{"ping_low", "WS_BROKER_PING_INTERVAL", "99ms"},
+		{"ping_high", "WS_BROKER_PING_INTERVAL", "5m1s"},
+		{"ping_non_duration", "WS_BROKER_PING_INTERVAL", "secret-duration-value"},
+		{"pong_low", "WS_BROKER_PONG_TIMEOUT", "99ms"},
+		{"pong_high", "WS_BROKER_PONG_TIMEOUT", "61s"},
+		{"pong_non_duration", "WS_BROKER_PONG_TIMEOUT", "secret-duration-value"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := validEdgeEnv()
+			env[tc.env] = tc.val
+			_, err := parseEdgeConfig(envFrom(env))
+			assertEdgeConfigError(t, err, "invalid "+tc.env)
+			if strings.Contains(err.Error(), "secret-duration-value") {
+				t.Fatalf("error leaked env value: %q", err.Error())
+			}
+		})
+	}
+}
+
+func TestEdgePoolDefaults(t *testing.T) {
+	if defaultEdgeMaxOpenConns != 12 || defaultEdgeMaxIdleConns != 4 {
+		t.Fatalf("edge pool defaults = %d/%d, want 12/4", defaultEdgeMaxOpenConns, defaultEdgeMaxIdleConns)
+	}
+	cfg, err := parsePoolConfigWithDefaults(envFrom(nil), defaultEdgeMaxOpenConns, defaultEdgeMaxIdleConns)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.maxOpenConns != 12 || cfg.maxIdleConns != 4 {
+		t.Fatalf("unexpected edge pool defaults: %+v", cfg)
+	}
+	cfg, err = parsePoolConfigWithDefaults(envFrom(map[string]string{
+		"DB_MAX_OPEN_CONNS": "20",
+		"DB_MAX_IDLE_CONNS": "6",
+	}), defaultEdgeMaxOpenConns, defaultEdgeMaxIdleConns)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.maxOpenConns != 20 || cfg.maxIdleConns != 6 {
+		t.Fatalf("unexpected edge pool overrides: %+v", cfg)
+	}
+	cfg, err = parsePoolConfigWithDefaults(envFrom(map[string]string{
+		"DB_MAX_OPEN_CONNS": "2",
+	}), defaultEdgeMaxOpenConns, defaultEdgeMaxIdleConns)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.maxOpenConns != 2 || cfg.maxIdleConns != 2 {
+		t.Fatalf("expected idle to clamp to maxOpen=2, got %+v", cfg)
+	}
+}
+
+func TestEdgeSubcommandDispatch(t *testing.T) {
+	const secret = "dispatch-super-secret-password"
+	const dsn = "postgres://messaging:" + secret + "@db:5432/messaging?sslmode=disable"
+
+	t.Run("rejects_extra_args_without_leaking", func(t *testing.T) {
+		t.Setenv("DATABASE_URL", dsn)
+		for _, key := range []string{"DB_MAX_OPEN_CONNS", "DB_MAX_IDLE_CONNS", "DB_CONN_MAX_LIFETIME", "DB_CONN_MAX_IDLE_TIME"} {
+			t.Setenv(key, "")
+		}
+		oldArgs := os.Args
+		t.Cleanup(func() { os.Args = oldArgs })
+		os.Args = []string{"messaging", "edge", "extra"}
+		err := run()
+		if err == nil {
+			t.Fatal("expected error for extra edge arguments")
+		}
+		if err.Error() != "unknown command" {
+			t.Fatalf("error = %q, want unknown command", err.Error())
+		}
+		if got := errorCategory(err); got != "config_error" {
+			t.Fatalf("errorCategory(err) = %q, want config_error", got)
+		}
+		if strings.Contains(err.Error(), secret) {
+			t.Fatalf("dispatch error leaked database password: %q", err.Error())
+		}
+	})
+
+	t.Run("parses_edge_config_before_connecting", func(t *testing.T) {
+		t.Setenv("DATABASE_URL", dsn)
+		t.Setenv("REDIS_URL", "")
+		for _, key := range []string{"DB_MAX_OPEN_CONNS", "DB_MAX_IDLE_CONNS", "DB_CONN_MAX_LIFETIME", "DB_CONN_MAX_IDLE_TIME"} {
+			t.Setenv(key, "")
+		}
+		oldArgs := os.Args
+		t.Cleanup(func() { os.Args = oldArgs })
+		os.Args = []string{"messaging", "edge"}
+		err := run()
+		if err == nil {
+			t.Fatal("expected error for missing redis URL")
+		}
+		if err.Error() != "invalid messaging redis URL" {
+			t.Fatalf("error = %q, want invalid messaging redis URL", err.Error())
+		}
+		if got := errorCategory(err); got != "config_error" {
+			t.Fatalf("errorCategory(err) = %q, want config_error", got)
+		}
+		if strings.Contains(err.Error(), secret) {
+			t.Fatalf("dispatch error leaked database password: %q", err.Error())
+		}
+	})
 }
