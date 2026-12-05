@@ -1,0 +1,1 @@
+go build -trimpath -o .local/f3load ./cmd/f3load

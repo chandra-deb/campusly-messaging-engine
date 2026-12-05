@@ -1,0 +1,11 @@
+{
+  "actual_end_ns": 644872814678,
+  "failed": 0,
+  "last_seq": 32,
+  "measure_end_ns": 645543270048,
+  "offered": 32,
+  "sent": 32,
+  "skipped": 0,
+  "start_ns": 625543270048,
+  "warmup_end_ns": 630543270048
+}

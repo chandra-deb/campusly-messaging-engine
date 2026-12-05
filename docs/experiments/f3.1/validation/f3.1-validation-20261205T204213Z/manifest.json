@@ -1,0 +1,270 @@
+{
+  "schema_version": 1,
+  "run_id": "f3.1-validation-20261205T204213Z",
+  "rep": 0,
+  "seed": 999,
+  "created_utc": "2026-12-05T20:42:54Z",
+  "git_sha": "feda33915da3bbff910527887a424f74f5ea3a48",
+  "compose_sha256": "9c073bdd64a1c92495eff97594f12318a6d0602f77eb77ac39a16568d17db94d",
+  "host": {
+    "status": "PASS",
+    "hostname": "codespaces-874a57",
+    "platform": "Linux-6.8.0-1070-azure-x86_64-with-glibc2.39",
+    "cpus": 4,
+    "memory_total_bytes": 16770469888,
+    "docker_server": "29.10.1-1",
+    "docker_compose": "2.40.3",
+    "idle_baseline": {
+      "seconds": 30,
+      "load1_mean": 1.926,
+      "load1_max": 2.468,
+      "busy_percent_mean": 1.758,
+      "steal_percent_mean": 0.0,
+      "steal_percent_max": 0.0,
+      "swap_in_pages": 0,
+      "swap_out_pages": 0,
+      "samples": [
+        {
+          "load1": 2.468,
+          "busy_percent": 1.253,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 2.468,
+          "busy_percent": 0.75,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 2.27,
+          "busy_percent": 5.051,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 2.27,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 2.27,
+          "busy_percent": 0.748,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 2.27,
+          "busy_percent": 0.501,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 2.27,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 2.088,
+          "busy_percent": 0.754,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 2.088,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 2.088,
+          "busy_percent": 1.0,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 2.088,
+          "busy_percent": 10.742,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 2.088,
+          "busy_percent": 4.01,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.92,
+          "busy_percent": 5.051,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.92,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.92,
+          "busy_percent": 3.258,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.92,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.92,
+          "busy_percent": 0.748,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.767,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.767,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.767,
+          "busy_percent": 7.089,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.767,
+          "busy_percent": 0.501,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.767,
+          "busy_percent": 0.752,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.625,
+          "busy_percent": 5.276,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.625,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.625,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.625,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.625,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.495,
+          "busy_percent": 0.251,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.495,
+          "busy_percent": 0.5,
+          "steal_percent": 0.0
+        },
+        {
+          "load1": 1.495,
+          "busy_percent": 0.501,
+          "steal_percent": 0.0
+        }
+      ]
+    },
+    "fsync": {
+      "path": "/workspaces/campusly-messaging-engine",
+      "count": 100,
+      "median_ms": 1.669,
+      "p95_ms": 1.758,
+      "max_ms": 2.541
+    },
+    "report_sha256": "3270f304451d441e482975e1affab95d27ac9aa9a23b18e22b3119c3eeb5d1fd"
+  },
+  "image_ids": {
+    "db": "sha256:5fe8ca7fc662071188c30271cb870d1ce9a6ec4578c934b064697ae77a9241e1",
+    "redis": "sha256:2afba59292f25f5d1af200496db41bea2c6c816b059f57ae74703a50a03a27d0",
+    "api": "sha256:c0998b903b2d87767d5813a3b64d734e6169ece1b60f546ab046e9c59d37781a",
+    "worker": "sha256:a5cf5ae5bb33efb724fdf2c6a88ef67d9f3dd04c51375c904a3c5dcacb7b47ea",
+    "edge": "sha256:50ec26fb97f268133e2ea8ebba92bca5259c63c56c046bf2c595bd1f4256175c"
+  },
+  "rooms": [
+    {
+      "id": "a349db1f-2b30-4266-a1ad-6e58f7c21f4b",
+      "kind": "group",
+      "sender": "human:sender",
+      "readers": [
+        "human:r01",
+        "human:r02",
+        "human:r03"
+      ],
+      "parity_readers": [
+        "human:py01",
+        "human:py02",
+        "human:py03",
+        "human:py04",
+        "human:py05"
+      ]
+    }
+  ],
+  "workload": {
+    "arrival": "poisson",
+    "offered_rate_per_second": 2.0,
+    "warmup_seconds": 5,
+    "measure_seconds": 15,
+    "drain_seconds": 5,
+    "payload_sizes": [
+      256,
+      1024
+    ],
+    "payload_mix": [
+      0.5,
+      0.5
+    ],
+    "max_in_flight": 4,
+    "history_page_limit": 100,
+    "fetch_retry_millis": 5,
+    "fetch_timeout_millis": 2000
+  },
+  "seeds": [
+    999
+  ],
+  "analysis": {
+    "p99_min_completions": 10000,
+    "bootstrap_resamples": 2000,
+    "bootstrap_seed": 12345,
+    "percentile_method": "nearest-rank",
+    "per_message_p99": "exploratory"
+  },
+  "resources": {
+    "cpus": 4,
+    "memory_gib": 16,
+    "cpuset": {
+      "db": "0",
+      "api": "1",
+      "edge": "1",
+      "worker": "2",
+      "redis": "2",
+      "generator": "2",
+      "readers": "3"
+    },
+    "unrelated_services": "stopped",
+    "host_qualification": "host/host-qualify.json"
+  },
+  "exclusions": [
+    "no F4 subscription aggregation",
+    "no F5 replica, issuer or broker fault matrix",
+    "no F7 Core integration or F8 durable consumer",
+    "no TLS, mobile client or load balancer",
+    "no wire or schema changes",
+    "no many-room or direct-room fanout",
+    "no Redis durability or PostgreSQL failover"
+  ],
+  "commands": {
+    "analyze": "python3 docs/experiments/f3.1/analysis/analyze.py --run-dir .local/f3.1/runs/f3.1-validation-20261205T204213Z --out .local/f3.1/runs/f3.1-validation-20261205T204213Z/analysis"
+  }
+}

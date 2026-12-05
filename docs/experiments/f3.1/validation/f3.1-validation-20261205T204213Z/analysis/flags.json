@@ -1,0 +1,41 @@
+{
+  "duplicate": [],
+  "errors": [],
+  "extra": [],
+  "fetch_errors": [],
+  "fetch_mismatch": [],
+  "fetch_missing": [],
+  "hint_before_send": [],
+  "missing": [],
+  "recipient_count_mismatch": [],
+  "run_id_mismatch": [],
+  "underpowered": [
+    {
+      "count": 75,
+      "metric": "scheduled_to_body_ns",
+      "minimum": 10000
+    },
+    {
+      "count": 75,
+      "metric": "actual_to_body_ns",
+      "minimum": 10000
+    },
+    {
+      "count": 59,
+      "metric": "hint_to_body_ns",
+      "minimum": 10000
+    },
+    {
+      "count": 59,
+      "metric": "hint_latency_ns",
+      "minimum": 10000
+    },
+    {
+      "count": 25,
+      "metric": "per_message_scheduled_to_all_ns",
+      "minimum": 10000
+    }
+  ],
+  "unknown_room": [],
+  "write_missing_seq": []
+}

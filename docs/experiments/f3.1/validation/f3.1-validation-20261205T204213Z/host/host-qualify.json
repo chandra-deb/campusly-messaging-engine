@@ -1,0 +1,319 @@
+{
+  "hostname": "codespaces-874a57",
+  "platform": "Linux-6.8.0-1070-azure-x86_64-with-glibc2.39",
+  "python": "3.12.16",
+  "utc_started": "2026-12-05T20:40:53Z",
+  "cpu": {
+    "model": [
+      "AMD EPYC 7763 64-Core Processor"
+    ],
+    "logical_cpus": 4,
+    "hypervisor_flag": true,
+    "systemd_detect_virt": null,
+    "governors": [],
+    "thermal_c_max": null,
+    "lscpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           48 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  4\nOn-line CPU(s) list:                     0-3\nVendor ID:                               AuthenticAMD\nModel name:                              AMD EPYC 7763 64-Core Processor\nCPU family:                              25\nModel:                                   1\nThread(s) per core:                      2\nCore(s) per socket:                      2\nSocket(s):                               1\nStepping:                                1\nBogoMIPS:                                4890.85\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good nopl tsc_reliable nonstop_tsc cpuid extd_apicid aperfmperf tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm cmp_legacy svm cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw topoext vmmcall fsgsbase bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves user_shstk clzero xsaveerptr rdpru arat npt nrip_save tsc_scale vmcb_clean flushbyasid decodeassists pausefilter pfthreshold v_vmsave_vmload umip vaes vpclmulqdq rdpid fsrm\nVirtualization:                          AMD-V\nHypervisor vendor:                       Microsoft\nVirtualization type:                     full\nL1d cache:                               64 KiB (2 instances)\nL1i cache:                               64 KiB (2 instances)\nL2 cache:                                1 MiB (2 instances)\nL3 cache:                                32 MiB (1 instance)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-3\nVulnerability Gather data sampling:      Not affected\nVulnerability Indirect target selection: Not affected\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Not affected\nVulnerability Mds:                       Not affected\nVulnerability Meltdown:                  Not affected\nVulnerability Mmio stale data:           Not affected\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Not affected\nVulnerability Spec rstack overflow:      Vulnerable: Safe RET, no microcode\nVulnerability Spec store bypass:         Vulnerable\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Retpolines; STIBP disabled; RSB filling; PBRSB-eIBRS Not affected; BHI Not affected\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Vulnerable: Clear CPU buffers attempted, no microcode\nVulnerability Tsx async abort:           Not affected\nVulnerability Vmscape:                   Not affected"
+  },
+  "memory": {
+    "MemTotal": 16770469888,
+    "MemFree": 3697754112,
+    "MemAvailable": 15446540288,
+    "Buffers": 269443072,
+    "Cached": 11287764992,
+    "SwapCached": 0,
+    "Active": 1822273536,
+    "Inactive": 10368774144,
+    "Active(anon)": 707362816,
+    "Inactive(anon)": 0,
+    "Active(file)": 1114910720,
+    "Inactive(file)": 10368774144,
+    "Unevictable": 31657984,
+    "Mlocked": 28512256,
+    "SwapTotal": 0,
+    "SwapFree": 0,
+    "Zswap": 0,
+    "Zswapped": 0,
+    "Dirty": 85630976,
+    "Writeback": 0,
+    "AnonPages": 665792512,
+    "Mapped": 556400640,
+    "Shmem": 63905792,
+    "KReclaimable": 619323392,
+    "Slab": 748949504,
+    "SReclaimable": 619323392,
+    "SUnreclaim": 129626112,
+    "KernelStack": 7028736,
+    "PageTables": 8146944,
+    "SecPageTables": 0,
+    "NFS_Unstable": 0,
+    "Bounce": 0,
+    "WritebackTmp": 0,
+    "CommitLimit": 8385232896,
+    "Committed_AS": 2688012288,
+    "VmallocTotal": 35184372087808,
+    "VmallocUsed": 40787968,
+    "VmallocChunk": 0,
+    "Percpu": 2506752,
+    "HardwareCorrupted": 0,
+    "AnonHugePages": 0,
+    "ShmemHugePages": 0,
+    "ShmemPmdMapped": 0,
+    "FileHugePages": 0,
+    "FilePmdMapped": 0,
+    "Unaccepted": 0,
+    "HugePages_Total": 0,
+    "HugePages_Free": 0,
+    "HugePages_Rsvd": 0,
+    "HugePages_Surp": 0,
+    "Hugepagesize": 2097152,
+    "Hugetlb": 0,
+    "DirectMap4k": 186580992,
+    "DirectMap2M": 9477029888,
+    "DirectMap1G": 9663676416
+  },
+  "ulimit_nofile": [
+    1024,
+    524288
+  ],
+  "disk": {
+    "path": "/workspaces/campusly-messaging-engine",
+    "total_bytes": 33636024320,
+    "free_bytes": 27705720832,
+    "used_percent": 12.47
+  },
+  "docker": {
+    "docker": "/usr/bin/docker",
+    "compose": "2.40.3",
+    "server_version": "29.10.1-1",
+    "info": {
+      "NCPU": 4,
+      "MemTotal": 16770469888,
+      "DockerRootDir": "/var/lib/docker",
+      "Driver": "overlayfs",
+      "OperatingSystem": "Ubuntu 24.04.3 LTS (containerized)",
+      "KernelVersion": "6.8.0-1070-azure",
+      "ServerVersion": "29.10.1-1"
+    }
+  },
+  "fsync": {
+    "path": "/workspaces/campusly-messaging-engine",
+    "count": 100,
+    "median_ms": 1.669,
+    "p95_ms": 1.758,
+    "max_ms": 2.541
+  },
+  "clock": {
+    "monotonic_ns": 503436580017,
+    "time_ns": 1796503254182193565,
+    "timezone": [
+      "UTC",
+      "UTC"
+    ]
+  },
+  "idle_baseline": {
+    "seconds": 30,
+    "load1_mean": 1.926,
+    "load1_max": 2.468,
+    "busy_percent_mean": 1.758,
+    "steal_percent_mean": 0.0,
+    "steal_percent_max": 0.0,
+    "swap_in_pages": 0,
+    "swap_out_pages": 0,
+    "samples": [
+      {
+        "load1": 2.468,
+        "busy_percent": 1.253,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 2.468,
+        "busy_percent": 0.75,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 2.27,
+        "busy_percent": 5.051,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 2.27,
+        "busy_percent": 0.251,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 2.27,
+        "busy_percent": 0.748,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 2.27,
+        "busy_percent": 0.501,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 2.27,
+        "busy_percent": 0.5,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 2.088,
+        "busy_percent": 0.754,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 2.088,
+        "busy_percent": 0.5,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 2.088,
+        "busy_percent": 1.0,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 2.088,
+        "busy_percent": 10.742,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 2.088,
+        "busy_percent": 4.01,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.92,
+        "busy_percent": 5.051,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.92,
+        "busy_percent": 0.251,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.92,
+        "busy_percent": 3.258,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.92,
+        "busy_percent": 0.251,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.92,
+        "busy_percent": 0.748,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.767,
+        "busy_percent": 0.251,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.767,
+        "busy_percent": 0.5,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.767,
+        "busy_percent": 7.089,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.767,
+        "busy_percent": 0.501,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.767,
+        "busy_percent": 0.752,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.625,
+        "busy_percent": 5.276,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.625,
+        "busy_percent": 0.5,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.625,
+        "busy_percent": 0.251,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.625,
+        "busy_percent": 0.5,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.625,
+        "busy_percent": 0.251,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.495,
+        "busy_percent": 0.251,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.495,
+        "busy_percent": 0.5,
+        "steal_percent": 0.0
+      },
+      {
+        "load1": 1.495,
+        "busy_percent": 0.501,
+        "steal_percent": 0.0
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "docker",
+      "status": "pass",
+      "detail": "server 29.10.1-1, compose 2.40.3"
+    },
+    {
+      "name": "memory",
+      "status": "warn",
+      "detail": "14.4 GiB available"
+    },
+    {
+      "name": "disk",
+      "status": "pass",
+      "detail": "25.8 GiB free"
+    },
+    {
+      "name": "cpu_steal",
+      "status": "pass",
+      "detail": "mean steal 0.00%"
+    },
+    {
+      "name": "idle_load",
+      "status": "warn",
+      "detail": "load1/core 0.48"
+    },
+    {
+      "name": "idle_cpu",
+      "status": "pass",
+      "detail": "mean busy 1.8%"
+    },
+    {
+      "name": "swap",
+      "status": "pass",
+      "detail": "no swap activity during the idle baseline"
+    },
+    {
+      "name": "fsync",
+      "status": "pass",
+      "detail": "median 1.67 ms"
+    }
+  ],
+  "status": "PASS",
+  "utc_finished": "2026-12-05T20:41:24Z"
+}

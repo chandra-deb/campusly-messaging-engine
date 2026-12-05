@@ -1,0 +1,119 @@
+bash scripts/prepare.sh
+docker compose --env-file .local/dev.env -p campusly-messaging-dev up --build -d api worker edge
+#1 [internal] load local bake definitions
+#1 reading from stdin 2.05kB done
+#1 DONE 0.0s
+
+#2 [edge internal] load build definition from Dockerfile
+#2 transferring dockerfile: 119B 0.0s done
+#2 DONE 0.0s
+
+#3 [worker internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [edge internal] load build context
+#4 transferring context: 11.08MB 0.1s done
+#4 transferring context: 11.08MB 0.1s done
+#4 DONE 0.1s
+
+#5 [api 1/1] COPY messaging /messaging
+#5 DONE 0.0s
+
+#6 [edge] exporting to image
+#6 exporting layers
+#6 exporting layers 0.6s done
+#6 exporting manifest sha256:51551b4944527ffb9981558560886f1426eebe3fa9a4e747b6105ab2814d051c 0.0s done
+#6 exporting config sha256:b21fe13d7288e3d042993d9a7c95e53ced00fc561580569ff2237e46827de912 0.0s done
+#6 exporting attestation manifest sha256:6054ee72de0761baa7c91c440008a0b01b269f36d2776c9bb429e9ff099342a6 0.1s done
+#6 exporting manifest list sha256:50ec26fb97f268133e2ea8ebba92bca5259c63c56c046bf2c595bd1f4256175c 0.0s done
+#6 naming to docker.io/library/campusly-messaging-dev-edge:latest
+#6 naming to docker.io/library/campusly-messaging-dev-edge:latest 0.0s done
+#6 unpacking to docker.io/library/campusly-messaging-dev-edge:latest 0.1s done
+#6 DONE 1.0s
+
+#7 [worker] exporting to image
+#7 exporting layers 0.6s done
+#7 exporting manifest sha256:e731f24625a26cfd4fa3fbc109955a48c7d02cb327cc291fd7d1c8802ab06b1c 0.0s done
+#7 exporting config sha256:f63df896b4298ecc65aba7a65288736c37cb3fcce5d82add0a866a85b462b4f6 0.0s done
+#7 exporting attestation manifest sha256:a4f5869b3530193f2367b33232c4fec20400004d35fd2b37ef106384a8fb8ce7 0.1s done
+#7 exporting manifest list sha256:a5cf5ae5bb33efb724fdf2c6a88ef67d9f3dd04c51375c904a3c5dcacb7b47ea 0.0s done
+#7 naming to docker.io/library/campusly-messaging-dev-worker:latest 0.0s done
+#7 unpacking to docker.io/library/campusly-messaging-dev-worker:latest 0.2s done
+#7 DONE 1.0s
+
+#8 [api] exporting to image
+#8 exporting layers 0.6s done
+#8 exporting manifest sha256:f8a79832cac338ccc134bcaf0114663e6e1b737b812b1c9a8972a84797990d07 0.0s done
+#8 exporting config sha256:39963729373af26849daee50d1d000119b5fa4ce6c32d1daf56536e35045f32b 0.0s done
+#8 exporting attestation manifest sha256:527c0224716b56d6a67353f6d8f9e779548d64d02d35e5b1c41faf3c04c89a93 0.1s done
+#8 exporting manifest list sha256:c0998b903b2d87767d5813a3b64d734e6169ece1b60f546ab046e9c59d37781a 0.0s done
+#8 naming to docker.io/library/campusly-messaging-dev-api:latest 0.0s done
+#8 unpacking to docker.io/library/campusly-messaging-dev-api:latest 0.2s done
+#8 DONE 1.0s
+
+#9 [migrate] exporting to image
+#9 exporting layers 0.6s done
+#9 exporting manifest sha256:9193d6bb9ccba79601b5fbd8705980a2be12f25cdae5268da095771feefe73cb 0.0s done
+#9 exporting config sha256:9851bd60c391003d2523bdce82836ad0a1137cc6f93900a3bd2ce606aa744b38 0.0s done
+#9 exporting attestation manifest sha256:63dce68d1f0df150213ad7f5943d6a3de6a4584483a06aa7afffa5463b78d33e 0.0s done
+#9 exporting manifest list sha256:59247c1c063d3923eb5e74fc5cbdfc49d5f33cca0f9e4fe1e436f4995362b38f 0.1s done
+#9 naming to docker.io/library/campusly-messaging-dev-migrate:latest done
+#9 unpacking to docker.io/library/campusly-messaging-dev-migrate:latest 0.2s done
+#9 DONE 1.0s
+
+#10 [edge] resolving provenance for metadata file
+#10 DONE 0.1s
+
+#11 [api] resolving provenance for metadata file
+#11 DONE 0.0s
+
+#12 [worker] resolving provenance for metadata file
+#12 DONE 0.1s
+
+#13 [migrate] resolving provenance for metadata file
+#13 DONE 0.0s
+ campusly-messaging-dev-migrate  Built
+ campusly-messaging-dev-worker  Built
+ campusly-messaging-dev-edge  Built
+ campusly-messaging-dev-api  Built
+ Network campusly-messaging-dev_default  Creating
+ Network campusly-messaging-dev_default  Created
+ Volume campusly-messaging-dev_data  Creating
+ Volume campusly-messaging-dev_data  Created
+ Container campusly-messaging-dev-redis-1  Creating
+ Container campusly-messaging-dev-db-1  Creating
+ Container campusly-messaging-dev-redis-1  Created
+ Container campusly-messaging-dev-db-1  Created
+ Container campusly-messaging-dev-migrate-1  Creating
+ Container campusly-messaging-dev-migrate-1  Created
+ Container campusly-messaging-dev-edge-1  Creating
+ Container campusly-messaging-dev-api-1  Creating
+ Container campusly-messaging-dev-worker-1  Creating
+ Container campusly-messaging-dev-edge-1  Created
+ Container campusly-messaging-dev-api-1  Created
+ Container campusly-messaging-dev-worker-1  Created
+ Container campusly-messaging-dev-redis-1  Starting
+ Container campusly-messaging-dev-db-1  Starting
+ Container campusly-messaging-dev-db-1  Started
+ Container campusly-messaging-dev-db-1  Waiting
+ Container campusly-messaging-dev-redis-1  Started
+ Container campusly-messaging-dev-db-1  Healthy
+ Container campusly-messaging-dev-migrate-1  Starting
+ Container campusly-messaging-dev-migrate-1  Started
+ Container campusly-messaging-dev-redis-1  Waiting
+ Container campusly-messaging-dev-migrate-1  Waiting
+ Container campusly-messaging-dev-migrate-1  Waiting
+ Container campusly-messaging-dev-migrate-1  Waiting
+ Container campusly-messaging-dev-redis-1  Waiting
+ Container campusly-messaging-dev-migrate-1  Exited
+ Container campusly-messaging-dev-migrate-1  Exited
+ Container campusly-messaging-dev-api-1  Starting
+ Container campusly-messaging-dev-migrate-1  Exited
+ Container campusly-messaging-dev-redis-1  Healthy
+ Container campusly-messaging-dev-edge-1  Starting
+ Container campusly-messaging-dev-redis-1  Healthy
+ Container campusly-messaging-dev-worker-1  Starting
+ Container campusly-messaging-dev-worker-1  Started
+ Container campusly-messaging-dev-api-1  Started
+ Container campusly-messaging-dev-edge-1  Started

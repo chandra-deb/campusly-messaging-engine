@@ -1,0 +1,4 @@
+{"v":1,"type":"event","run_id":"f3.1-validation-20261205T204213Z","rep":0,"t_ns":645043664495,"event":"reader_done","detail":{"cursor":32,"last_seq":32,"reader":"human:r01"}}
+{"v":1,"type":"event","run_id":"f3.1-validation-20261205T204213Z","rep":0,"t_ns":645052369399,"event":"reader_done","detail":{"cursor":32,"last_seq":32,"reader":"human:r03"}}
+{"v":1,"type":"event","run_id":"f3.1-validation-20261205T204213Z","rep":0,"t_ns":645052895100,"event":"reader_done","detail":{"cursor":32,"last_seq":32,"reader":"human:r02"}}
+{"v":1,"type":"event","run_id":"f3.1-validation-20261205T204213Z","rep":0,"t_ns":645052956535,"event":"rusage","detail":{"maxrss_kb":9600,"stime_ns":27645000,"utime_ns":39164000}}

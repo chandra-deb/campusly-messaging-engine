@@ -1,0 +1,1477 @@
+{
+  "bootstrap": {
+    "per_message_p99_ns": {
+      "groups": 25,
+      "high": 289607555.0,
+      "low": 266137233.0,
+      "resamples": 2000
+    },
+    "per_recipient_p99_ns": {
+      "groups": 25,
+      "high": 289607555.0,
+      "low": 266137233.0,
+      "resamples": 2000
+    }
+  },
+  "by_hint_before_ack": {
+    "false": {
+      "count": 75,
+      "max": 289607555.0,
+      "mean": 161640358.57333332,
+      "min": 12960311.0,
+      "p50": 179012326.0,
+      "p95": 273426801.0,
+      "p99": 289607555.0,
+      "underpowered": true
+    },
+    "true": {
+      "count": 0,
+      "max": null,
+      "mean": null,
+      "min": null,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "underpowered": true
+    }
+  },
+  "by_payload": {
+    "1024": {
+      "count": 33,
+      "max": 273426801.0,
+      "mean": 161887073.87878788,
+      "min": 24996031.0,
+      "p50": 169099318.0,
+      "p95": 258321737.0,
+      "p99": 273426801.0,
+      "underpowered": true
+    },
+    "256": {
+      "count": 42,
+      "max": 289607555.0,
+      "mean": 161446510.83333334,
+      "min": 12960311.0,
+      "p50": 182200893.0,
+      "p95": 273676700.0,
+      "p99": 289607555.0,
+      "underpowered": true
+    }
+  },
+  "by_phase": {
+    "measure": {
+      "completed": 75,
+      "scheduled_to_body_ns": {
+        "count": 75,
+        "max": 289607555.0,
+        "mean": 161640358.57333332,
+        "min": 12960311.0,
+        "p50": 179012326.0,
+        "p95": 273426801.0,
+        "p99": 289607555.0,
+        "underpowered": true
+      }
+    },
+    "warmup": {
+      "completed": 21,
+      "scheduled_to_body_ns": {
+        "count": 21,
+        "max": 267519668.0,
+        "mean": 127917960.66666667,
+        "min": 14787270.0,
+        "p50": 144662692.0,
+        "p95": 207231473.0,
+        "p99": 267519668.0,
+        "underpowered": true
+      }
+    }
+  },
+  "by_rep": {
+    "0": {
+      "completed": 75,
+      "scheduled_to_body_ns": {
+        "count": 75,
+        "max": 289607555.0,
+        "mean": 161640358.57333332,
+        "min": 12960311.0,
+        "p50": 179012326.0,
+        "p95": 273426801.0,
+        "p99": 289607555.0,
+        "underpowered": true
+      }
+    }
+  },
+  "counts": {
+    "completed": 96,
+    "completed_measure": 75,
+    "duplicate": 0,
+    "errors": 0,
+    "expected_measure": 75,
+    "expected_recipients": 96,
+    "extra": 0,
+    "fetch_attempts": 78,
+    "fetch_errors": 0,
+    "fetch_mismatch": 0,
+    "fetch_missing": 0,
+    "hint_before_ack": 0,
+    "missing": 0,
+    "missing_fetch": 0,
+    "missing_measure": 0,
+    "warmup_completed": 21,
+    "writes": 32,
+    "writes_failed": 0,
+    "writes_http_failed": 0,
+    "writes_sent": 32,
+    "writes_skipped": 0,
+    "writes_skipped_measure": 0,
+    "writes_skipped_warmup": 0
+  },
+  "flags": {
+    "duplicate": [],
+    "errors": [],
+    "extra": [],
+    "fetch_errors": [],
+    "fetch_mismatch": [],
+    "fetch_missing": [],
+    "hint_before_send": [],
+    "missing": [],
+    "recipient_count_mismatch": [],
+    "run_id_mismatch": [],
+    "underpowered": [
+      {
+        "count": 75,
+        "metric": "scheduled_to_body_ns",
+        "minimum": 10000
+      },
+      {
+        "count": 75,
+        "metric": "actual_to_body_ns",
+        "minimum": 10000
+      },
+      {
+        "count": 59,
+        "metric": "hint_to_body_ns",
+        "minimum": 10000
+      },
+      {
+        "count": 59,
+        "metric": "hint_latency_ns",
+        "minimum": 10000
+      },
+      {
+        "count": 25,
+        "metric": "per_message_scheduled_to_all_ns",
+        "minimum": 10000
+      }
+    ],
+    "unknown_room": [],
+    "write_missing_seq": []
+  },
+  "git_sha": "feda33915da3bbff910527887a424f74f5ea3a48",
+  "headroom": {
+    "additional_checks": {
+      "host_qualification_fsync_median_ms": 1.669,
+      "missing_telemetry": [],
+      "pg_non_idle_wait_fraction": 0.0,
+      "reader_socket_losses_or_reconnects": 0,
+      "swap_in_pages": 0.0,
+      "swap_out_pages": 0.0
+    },
+    "container_cpu_per_core": {
+      "api": {
+        "cores": 1,
+        "max": 1.72,
+        "mean": 0.8242857142857142
+      },
+      "db": {
+        "cores": 1,
+        "max": 14.25,
+        "mean": 7.37
+      },
+      "edge": {
+        "cores": 1,
+        "max": 2.53,
+        "mean": 1.2357142857142858
+      },
+      "redis": {
+        "cores": 1,
+        "max": 0.23,
+        "mean": 0.18714285714285714
+      },
+      "worker": {
+        "cores": 1,
+        "max": 0.4,
+        "mean": 0.2942857142857143
+      }
+    },
+    "container_cpu_percent": {
+      "api": {
+        "max": 1.72,
+        "mean": 0.8242857142857142
+      },
+      "db": {
+        "max": 14.25,
+        "mean": 7.37
+      },
+      "edge": {
+        "max": 2.53,
+        "mean": 1.2357142857142858
+      },
+      "redis": {
+        "max": 0.23,
+        "mean": 0.18714285714285714
+      },
+      "worker": {
+        "max": 0.4,
+        "mean": 0.2942857142857143
+      }
+    },
+    "core_utilization_percent": {
+      "core1_api_edge_mean": 2.06,
+      "core2_redis_worker_mean": 0.48142857142857143
+    },
+    "cpu_saturated": false,
+    "cpuset_groups": {
+      "0": {
+        "cores": 1,
+        "max": 14.25,
+        "mean": 7.37,
+        "per_core_mean": 7.37,
+        "roles": [
+          "db"
+        ]
+      },
+      "1": {
+        "cores": 1,
+        "max": 4.25,
+        "mean": 2.06,
+        "per_core_mean": 2.06,
+        "roles": [
+          "api",
+          "edge"
+        ]
+      },
+      "2": {
+        "cores": 1,
+        "max": 0.63,
+        "mean": 0.48142857142857143,
+        "per_core_mean": 0.48142857142857143,
+        "roles": [
+          "redis",
+          "worker"
+        ]
+      }
+    },
+    "generator_lag_ns": {
+      "count": 32,
+      "max": 1087095.0,
+      "mean": 557400.3125,
+      "min": 114637.0,
+      "p50": 481154.0,
+      "p95": 1064902.0,
+      "p99": 1087095.0,
+      "underpowered": false
+    },
+    "harness_rusage": {
+      "generator": {
+        "maxrss_kb": 9216,
+        "stime_ns": 23704000,
+        "utime_ns": 26667000
+      },
+      "readers": {
+        "maxrss_kb": 9600,
+        "stime_ns": 27645000,
+        "utime_ns": 39164000
+      }
+    },
+    "http_failed": 0,
+    "invalid": false,
+    "lag_limit_ns": 10000000,
+    "measure_generator_lag_ns": {
+      "count": 25,
+      "max": 1087095.0,
+      "mean": 569596.16,
+      "min": 125118.0,
+      "p50": 481154.0,
+      "p95": 1064902.0,
+      "p99": 1087095.0,
+      "underpowered": false
+    },
+    "measure_invalid": false,
+    "measure_window_cpu": {
+      "container_cpu_per_core": {
+        "api": {
+          "cores": 1,
+          "max": 1.72,
+          "mean": 0.8242857142857142
+        },
+        "db": {
+          "cores": 1,
+          "max": 14.25,
+          "mean": 7.37
+        },
+        "edge": {
+          "cores": 1,
+          "max": 2.53,
+          "mean": 1.2357142857142858
+        },
+        "redis": {
+          "cores": 1,
+          "max": 0.23,
+          "mean": 0.18714285714285714
+        },
+        "worker": {
+          "cores": 1,
+          "max": 0.4,
+          "mean": 0.2942857142857143
+        }
+      },
+      "container_cpu_percent": {
+        "api": {
+          "max": 1.72,
+          "mean": 0.8242857142857142
+        },
+        "db": {
+          "max": 14.25,
+          "mean": 7.37
+        },
+        "edge": {
+          "max": 2.53,
+          "mean": 1.2357142857142858
+        },
+        "redis": {
+          "max": 0.23,
+          "mean": 0.18714285714285714
+        },
+        "worker": {
+          "max": 0.4,
+          "mean": 0.2942857142857143
+        }
+      },
+      "cpu_saturated": false,
+      "cpuset_groups": {
+        "0": {
+          "cores": 1,
+          "max": 14.25,
+          "mean": 7.37,
+          "per_core_mean": 7.37,
+          "roles": [
+            "db"
+          ]
+        },
+        "1": {
+          "cores": 1,
+          "max": 4.25,
+          "mean": 2.06,
+          "per_core_mean": 2.06,
+          "roles": [
+            "api",
+            "edge"
+          ]
+        },
+        "2": {
+          "cores": 1,
+          "max": 0.63,
+          "mean": 0.48142857142857143,
+          "per_core_mean": 0.48142857142857143,
+          "roles": [
+            "redis",
+            "worker"
+          ]
+        }
+      },
+      "end_ns": 645543270048,
+      "start_ns": 630543270048
+    },
+    "negative_lag": 0,
+    "offered": 32,
+    "policy": "measure-window-v2",
+    "sent": 32,
+    "skipped": 0,
+    "skipped_measure": 0,
+    "skipped_warmup": 0,
+    "whole_run_cpu": {
+      "container_cpu_per_core": {
+        "api": {
+          "cores": 1,
+          "max": 1.72,
+          "mean": 0.7272727272727273
+        },
+        "db": {
+          "cores": 1,
+          "max": 14.25,
+          "mean": 6.726363636363636
+        },
+        "edge": {
+          "cores": 1,
+          "max": 2.53,
+          "mean": 1.0736363636363637
+        },
+        "redis": {
+          "cores": 1,
+          "max": 4.72,
+          "mean": 0.5972727272727272
+        },
+        "worker": {
+          "cores": 1,
+          "max": 0.4,
+          "mean": 0.2818181818181818
+        }
+      },
+      "container_cpu_percent": {
+        "api": {
+          "max": 1.72,
+          "mean": 0.7272727272727273
+        },
+        "db": {
+          "max": 14.25,
+          "mean": 6.726363636363636
+        },
+        "edge": {
+          "max": 2.53,
+          "mean": 1.0736363636363637
+        },
+        "redis": {
+          "max": 4.72,
+          "mean": 0.5972727272727272
+        },
+        "worker": {
+          "max": 0.4,
+          "mean": 0.2818181818181818
+        }
+      },
+      "cpu_saturated": false,
+      "cpuset_groups": {
+        "0": {
+          "cores": 1,
+          "max": 14.25,
+          "mean": 6.726363636363636,
+          "per_core_mean": 6.726363636363636,
+          "roles": [
+            "db"
+          ]
+        },
+        "1": {
+          "cores": 1,
+          "max": 4.25,
+          "mean": 1.800909090909091,
+          "per_core_mean": 1.800909090909091,
+          "roles": [
+            "api",
+            "edge"
+          ]
+        },
+        "2": {
+          "cores": 1,
+          "max": 5.12,
+          "mean": 0.8790909090909089,
+          "per_core_mean": 0.8790909090909089,
+          "roles": [
+            "redis",
+            "worker"
+          ]
+        }
+      }
+    }
+  },
+  "latency": {
+    "actual_to_body_ns": {
+      "count": 75,
+      "max": 289332739,
+      "mean": 161070762.41333333,
+      "min": 11929193,
+      "p50": 178418371,
+      "p95": 272912979,
+      "p99": 289332739,
+      "underpowered": true
+    },
+    "hint_latency_ns": {
+      "count": 59,
+      "max": 282990664,
+      "mean": 169029513.57627118,
+      "min": 23969071,
+      "p50": 179317198,
+      "p95": 270051950,
+      "p99": 282990664,
+      "underpowered": true
+    },
+    "hint_to_body_ns": {
+      "count": 59,
+      "max": 19841607,
+      "mean": 4985181.305084745,
+      "min": 1219626,
+      "p50": 4505788,
+      "p95": 8765838,
+      "p99": 19841607,
+      "underpowered": true
+    },
+    "scheduled_to_body_ns": {
+      "count": 75,
+      "max": 289607555,
+      "mean": 161640358.57333332,
+      "min": 12960311,
+      "p50": 179012326,
+      "p95": 273426801,
+      "p99": 289607555,
+      "underpowered": true
+    }
+  },
+  "manifest_sha256": "f2039f3b84641a40fcec2772da07f9ca3e2ea26802bf653ce24e5c0f0e14045c",
+  "metrics_summary": {
+    "samples": 760,
+    "series": [
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_auth_failures_total",
+        "samples": 11,
+        "source": "api"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_client_errors_total",
+        "samples": 11,
+        "source": "api"
+      },
+      {
+        "container": "",
+        "delta": 238.0,
+        "detail": "",
+        "first": 1.0,
+        "last": 239.0,
+        "max": 239.0,
+        "mean": 115.54545454545455,
+        "min": 1.0,
+        "name": "messaging_requests_total",
+        "samples": 11,
+        "source": "api"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_storage_errors_total",
+        "samples": 11,
+        "source": "api"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 1.0,
+        "last": 1.0,
+        "max": 1.0,
+        "mean": 1.0,
+        "min": 1.0,
+        "name": "collector_start",
+        "samples": 1,
+        "source": "collector"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 1.0,
+        "last": 1.0,
+        "max": 1.0,
+        "mean": 1.0,
+        "min": 1.0,
+        "name": "collector_stop",
+        "samples": 1,
+        "source": "collector"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 1.0,
+        "last": 1.0,
+        "max": 1.0,
+        "mean": 1.0,
+        "min": 1.0,
+        "name": "headroom_policy_v2",
+        "samples": 1,
+        "source": "collector"
+      },
+      {
+        "container": "api",
+        "delta": -0.66,
+        "detail": "",
+        "first": 0.66,
+        "last": 0.0,
+        "max": 1.72,
+        "mean": 0.7272727272727273,
+        "min": 0.0,
+        "name": "container_cpu_percent",
+        "samples": 11,
+        "source": "container"
+      },
+      {
+        "container": "db",
+        "delta": -0.05999999999999961,
+        "detail": "",
+        "first": 5.51,
+        "last": 5.45,
+        "max": 14.25,
+        "mean": 6.726363636363636,
+        "min": 0.46,
+        "name": "container_cpu_percent",
+        "samples": 11,
+        "source": "container"
+      },
+      {
+        "container": "edge",
+        "delta": -1.14,
+        "detail": "",
+        "first": 1.15,
+        "last": 0.01,
+        "max": 2.53,
+        "mean": 1.0736363636363637,
+        "min": 0.0,
+        "name": "container_cpu_percent",
+        "samples": 11,
+        "source": "container"
+      },
+      {
+        "container": "redis",
+        "delta": -4.56,
+        "detail": "",
+        "first": 4.72,
+        "last": 0.16,
+        "max": 4.72,
+        "mean": 0.5972727272727272,
+        "min": 0.15,
+        "name": "container_cpu_percent",
+        "samples": 11,
+        "source": "container"
+      },
+      {
+        "container": "worker",
+        "delta": -0.060000000000000026,
+        "detail": "",
+        "first": 0.27,
+        "last": 0.21,
+        "max": 0.4,
+        "mean": 0.2818181818181818,
+        "min": 0.18,
+        "name": "container_cpu_percent",
+        "samples": 11,
+        "source": "container"
+      },
+      {
+        "container": "api",
+        "delta": 2850030.0,
+        "detail": "",
+        "first": 4170186.0,
+        "last": 7020216.0,
+        "max": 7020216.0,
+        "mean": 5947427.363636363,
+        "min": 4170186.0,
+        "name": "container_mem_bytes",
+        "samples": 11,
+        "source": "container"
+      },
+      {
+        "container": "db",
+        "delta": 7340032.0,
+        "detail": "",
+        "first": 68010639.0,
+        "last": 75350671.0,
+        "max": 78601256.0,
+        "mean": 74300188.45454545,
+        "min": 68010639.0,
+        "name": "container_mem_bytes",
+        "samples": 11,
+        "source": "container"
+      },
+      {
+        "container": "edge",
+        "delta": 2981101.0,
+        "detail": "",
+        "first": 4735369.0,
+        "last": 7716470.0,
+        "max": 7741636.0,
+        "mean": 6790863.545454546,
+        "min": 4735369.0,
+        "name": "container_mem_bytes",
+        "samples": 11,
+        "source": "container"
+      },
+      {
+        "container": "redis",
+        "delta": 52429.0,
+        "detail": "",
+        "first": 17521704.0,
+        "last": 17574133.0,
+        "max": 17584619.0,
+        "mean": 17576039.636363637,
+        "min": 17521704.0,
+        "name": "container_mem_bytes",
+        "samples": 11,
+        "source": "container"
+      },
+      {
+        "container": "worker",
+        "delta": 687866.0,
+        "detail": "",
+        "first": 3948937.0,
+        "last": 4636803.0,
+        "max": 4636803.0,
+        "mean": 4275997.363636363,
+        "min": 3948937.0,
+        "name": "container_mem_bytes",
+        "samples": 11,
+        "source": "container"
+      },
+      {
+        "container": "api",
+        "delta": 0.0,
+        "detail": "",
+        "first": 8.0,
+        "last": 8.0,
+        "max": 8.0,
+        "mean": 8.0,
+        "min": 8.0,
+        "name": "container_pids",
+        "samples": 11,
+        "source": "container"
+      },
+      {
+        "container": "db",
+        "delta": 3.0,
+        "detail": "",
+        "first": 12.0,
+        "last": 15.0,
+        "max": 19.0,
+        "mean": 14.909090909090908,
+        "min": 12.0,
+        "name": "container_pids",
+        "samples": 11,
+        "source": "container"
+      },
+      {
+        "container": "edge",
+        "delta": 0.0,
+        "detail": "",
+        "first": 8.0,
+        "last": 8.0,
+        "max": 8.0,
+        "mean": 8.0,
+        "min": 8.0,
+        "name": "container_pids",
+        "samples": 11,
+        "source": "container"
+      },
+      {
+        "container": "redis",
+        "delta": 0.0,
+        "detail": "",
+        "first": 6.0,
+        "last": 6.0,
+        "max": 6.0,
+        "mean": 6.0,
+        "min": 6.0,
+        "name": "container_pids",
+        "samples": 11,
+        "source": "container"
+      },
+      {
+        "container": "worker",
+        "delta": 0.0,
+        "detail": "",
+        "first": 9.0,
+        "last": 9.0,
+        "max": 9.0,
+        "mean": 9.0,
+        "min": 9.0,
+        "name": "container_pids",
+        "samples": 11,
+        "source": "container"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_ws_admission_failures_total",
+        "samples": 11,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 5.0,
+        "detail": "",
+        "first": 3.0,
+        "last": 8.0,
+        "max": 8.0,
+        "mean": 7.545454545454546,
+        "min": 3.0,
+        "name": "messaging_ws_admissions_total",
+        "samples": 11,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 5.0,
+        "detail": "",
+        "first": 3.0,
+        "last": 8.0,
+        "max": 8.0,
+        "mean": 7.545454545454546,
+        "min": 3.0,
+        "name": "messaging_ws_connections_active",
+        "samples": 11,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_ws_drain_seconds",
+        "samples": 11,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 248.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 248.0,
+        "max": 248.0,
+        "mean": 117.45454545454545,
+        "min": 0.0,
+        "name": "messaging_ws_hints_sent_total",
+        "samples": 11,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 248.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 248.0,
+        "max": 248.0,
+        "mean": 117.81818181818181,
+        "min": 0.0,
+        "name": "messaging_ws_revalidations_total",
+        "samples": 11,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_ws_revocation_closes_total",
+        "samples": 11,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_ws_slow_consumer_closes_total",
+        "samples": 11,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_ws_subscribe_errors_total",
+        "samples": 11,
+        "source": "edge"
+      },
+      {
+        "container": "",
+        "delta": 1.4044999622553043,
+        "detail": "",
+        "first": 10.762800417972832,
+        "last": 12.167300380228136,
+        "max": 14.213197969543147,
+        "mean": 12.490558853769043,
+        "min": 10.762800417972832,
+        "name": "host_cpu_busy_percent",
+        "samples": 10,
+        "source": "host"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "host_cpu_steal_percent",
+        "samples": 10,
+        "source": "host"
+      },
+      {
+        "container": "",
+        "delta": 0.01123046875,
+        "detail": "",
+        "first": 2.15234375,
+        "last": 2.16357421875,
+        "max": 2.46240234375,
+        "mean": 2.2291370738636362,
+        "min": 1.97998046875,
+        "name": "host_load1",
+        "samples": 11,
+        "source": "host"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "host_pswpin",
+        "samples": 11,
+        "source": "host"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "host_pswpout",
+        "samples": 11,
+        "source": "host"
+      },
+      {
+        "container": "db",
+        "delta": 41076.0,
+        "detail": "",
+        "first": 14624.0,
+        "last": 55700.0,
+        "max": 55700.0,
+        "mean": 36314.545454545456,
+        "min": 14624.0,
+        "name": "pg_blks_hit",
+        "samples": 11,
+        "source": "postgres"
+      },
+      {
+        "container": "db",
+        "delta": 50.0,
+        "detail": "",
+        "first": 317.0,
+        "last": 367.0,
+        "max": 367.0,
+        "mean": 347.3636363636364,
+        "min": 317.0,
+        "name": "pg_blks_read",
+        "samples": 11,
+        "source": "postgres"
+      },
+      {
+        "container": "db",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "pg_temp_bytes",
+        "samples": 11,
+        "source": "postgres"
+      },
+      {
+        "container": "db",
+        "delta": 3.0,
+        "detail": "Client|ClientRead",
+        "first": 6.0,
+        "last": 9.0,
+        "max": 9.0,
+        "mean": 8.545454545454545,
+        "min": 6.0,
+        "name": "pg_wait_event",
+        "samples": 11,
+        "source": "postgres"
+      },
+      {
+        "container": "db",
+        "delta": 1160.0,
+        "detail": "",
+        "first": 86.0,
+        "last": 1246.0,
+        "max": 1246.0,
+        "mean": 680.1818181818181,
+        "min": 86.0,
+        "name": "pg_xact_commit",
+        "samples": 11,
+        "source": "postgres"
+      },
+      {
+        "container": "db",
+        "delta": 80.0,
+        "detail": "",
+        "first": 17.0,
+        "last": 97.0,
+        "max": 97.0,
+        "mean": 56.90909090909091,
+        "min": 17.0,
+        "name": "pg_xact_rollback",
+        "samples": 11,
+        "source": "postgres"
+      },
+      {
+        "container": "redis",
+        "delta": -8.0,
+        "detail": "",
+        "first": 10.0,
+        "last": 2.0,
+        "max": 10.0,
+        "mean": 9.272727272727273,
+        "min": 2.0,
+        "name": "redis_connected_clients",
+        "samples": 11,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 1.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 1.0,
+        "max": 3.0,
+        "mean": 1.4545454545454546,
+        "min": 0.0,
+        "name": "redis_instantaneous_ops_per_sec",
+        "samples": 11,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "redis_keyspace_hits",
+        "samples": 11,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "redis_keyspace_misses",
+        "samples": 11,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": -1.0,
+        "detail": "",
+        "first": 1.0,
+        "last": 0.0,
+        "max": 1.0,
+        "mean": 0.9090909090909091,
+        "min": 0.0,
+        "name": "redis_pubsub_channels",
+        "samples": 11,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": -8.0,
+        "detail": "a349db1f-2b30-4266-a1ad-6e58f7c21f4b",
+        "first": 8.0,
+        "last": 0.0,
+        "max": 8.0,
+        "mean": 7.2727272727272725,
+        "min": 0.0,
+        "name": "redis_pubsub_numsub",
+        "samples": 11,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "redis_pubsub_patterns",
+        "samples": 11,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "redis_rejected_connections",
+        "samples": 11,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 91.0,
+        "detail": "",
+        "first": 33.0,
+        "last": 124.0,
+        "max": 124.0,
+        "mean": 79.54545454545455,
+        "min": 33.0,
+        "name": "redis_total_commands_processed",
+        "samples": 11,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 13653.0,
+        "detail": "",
+        "first": 2590.0,
+        "last": 16243.0,
+        "max": 16243.0,
+        "mean": 9749.454545454546,
+        "min": 2590.0,
+        "name": "redis_total_net_input_bytes",
+        "samples": 11,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 140790.0,
+        "detail": "",
+        "first": 3619.0,
+        "last": 144409.0,
+        "max": 144409.0,
+        "mean": 77067.18181818182,
+        "min": 3619.0,
+        "name": "redis_total_net_output_bytes",
+        "samples": 11,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 26632.0,
+        "detail": "",
+        "first": 900440.0,
+        "last": 927072.0,
+        "max": 949816.0,
+        "mean": 943259.6363636364,
+        "min": 900440.0,
+        "name": "redis_used_memory",
+        "samples": 11,
+        "source": "redis"
+      },
+      {
+        "container": "redis",
+        "delta": 131072.0,
+        "detail": "",
+        "first": 11796480.0,
+        "last": 11927552.0,
+        "max": 11927552.0,
+        "mean": 11915636.363636363,
+        "min": 11796480.0,
+        "name": "redis_used_memory_rss",
+        "samples": 11,
+        "source": "redis"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_active_leases",
+        "samples": 11,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 2.0,
+        "mean": 0.36363636363636365,
+        "min": 0.0,
+        "name": "messaging_outbox_backlog",
+        "samples": 11,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_claim_errors_total",
+        "samples": 11,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 31.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 31.0,
+        "max": 31.0,
+        "mean": 14.727272727272727,
+        "min": 0.0,
+        "name": "messaging_outbox_claims_total",
+        "samples": 11,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_invalid_events_total",
+        "samples": 11,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_lease_recoveries_total",
+        "samples": 11,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_mark_conflicts_total",
+        "samples": 11,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_mark_errors_total",
+        "samples": 11,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.216333,
+        "mean": 0.04284990909090909,
+        "min": 0.0,
+        "name": "messaging_outbox_oldest_unpublished_age_seconds",
+        "samples": 11,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 31.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 31.0,
+        "max": 31.0,
+        "mean": 14.727272727272727,
+        "min": 0.0,
+        "name": "messaging_outbox_publish_attempts_total",
+        "samples": 11,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_publish_errors_total",
+        "samples": 11,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 31.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 31.0,
+        "max": 31.0,
+        "mean": 14.727272727272727,
+        "min": 0.0,
+        "name": "messaging_outbox_publish_success_total",
+        "samples": 11,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 31.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 31.0,
+        "max": 31.0,
+        "mean": 14.727272727272727,
+        "min": 0.0,
+        "name": "messaging_outbox_published_total",
+        "samples": 11,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_retries_scheduled_total",
+        "samples": 11,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_retry_errors_total",
+        "samples": 11,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_storage_errors_total",
+        "samples": 11,
+        "source": "worker"
+      },
+      {
+        "container": "",
+        "delta": 0.0,
+        "detail": "",
+        "first": 0.0,
+        "last": 0.0,
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0,
+        "name": "messaging_outbox_zero_subscriber_publishes_total",
+        "samples": 11,
+        "source": "worker"
+      }
+    ]
+  },
+  "per_message": {
+    "count": 25,
+    "incomplete": 0,
+    "p99_exploratory": true,
+    "scheduled_to_all_ns": {
+      "count": 25,
+      "max": 289607555.0,
+      "mean": 178122252.92,
+      "min": 48811854.0,
+      "p50": 184952137.0,
+      "p95": 273676700.0,
+      "p99": 289607555.0,
+      "underpowered": true
+    }
+  },
+  "run_id": "f3.1-validation-20261205T204213Z",
+  "schema_version": 1
+}

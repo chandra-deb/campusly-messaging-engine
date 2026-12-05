@@ -110,6 +110,16 @@ that completes it. `test_analysis.py` also deletes and duplicates a recipient
 record and a fetch record to prove the analysis reports them instead of
 smoothing them.
 
+## Post-acceptance validation
+
+[`validation/f3.1-validation-20261205T204213Z`](validation/f3.1-validation-20261205T204213Z/)
+is a tiny functional validation of the corrected harness on the Codespace, not
+a baseline: 3 Go readers, 2 sends/s, 15 s measure, zero before-send/ACK flags,
+one fetch row per request, pinned collector/parity and `measure-window-v2`
+headroom. Its p99 is underpowered; see the
+[validation README](validation/README.md). The original 20-reader cells remain
+the measured baseline.
+
 ## Measured runs
 
 **Do not run these without the owner's explicit approval.** The script refuses

@@ -7,15 +7,17 @@ MILESTONE ACCEPTANCE, TEACH-BACK AND ACADEMIC REVIEW PENDING.** Measurement code
 `d5196c5` (one-core cells, pilots and smoke) and `a6cae93` (two-core resource
 cell and per-core CPU accounting); evidence and analysis freeze `ba58673`; full
 record in the [F3.1 evidence](../engineering/evidence/F3.1.md). The owner
-authorized merge/tag on 6 December 2026. The merge is `c08ac4c`; the annotated
-tag `f3.1-verified` points at `283ceac`; `origin/main` is `14984ee`; main and
-tag were pushed to origin on 6 December 2026. An independent Gemini 4 Neon
+authorized merge/tag on 6 December 2026. The original baseline merge is
+`c08ac4c`; the annotated tag `f3.1-verified` points at `283ceac`; the original
+push left `origin/main` at `14984ee`. The audit remediation is pushed at
+`feda339` with `f3.1-audited`. An independent Gemini 4 Neon
 (xhigh) audit and GPT-6.2 Sol cross-check corrected pilot-derived Cell B
 figures, an invalid per-message bootstrap interval and a batch-trigger
 instrumentation limitation; the complete-body headline stands. The audit
-remediation is owner-accepted and merged to local `main` at `87eb86e`; the
-annotated tag `f3.1-audited` records the corrected baseline, `f3.1-verified`
-remains at `283ceac`, and the remediation is not pushed.
+remediation is owner-accepted, merged at `87eb86e` and pushed at `feda339`;
+the annotated tag `f3.1-audited` is at `feda339`, `f3.1-verified` remains at
+`283ceac`, and a post-acceptance functional validation run exercised the
+corrected harness without moving the tag.
 
 Earlier chapters ended at a mechanism: a durable message, an outbox row, a
 metadata-only hint, an authenticated socket. This chapter asks the next
@@ -316,10 +318,11 @@ skips. The `send→hint` / `hint→body` split is a batch-trigger diagnostic, no
 per-message decomposition; the complete-body interval stands. No comparison
 against Core or historical B0 is made. The F3.1 engine code is unchanged; the
 task branch was pushed for Codespace execution, and main and tag were then
-pushed. The owner authorized merge/tag on 6 December 2026; the merge is
-`c08ac4c`, the annotated tag `f3.1-verified` points at `283ceac`, and
-`origin/main` is `14984ee`. Milestone acceptance, teach-back and academic review
-remain separate and pending.
+pushed. The owner authorized the original merge/tag on 6 December 2026; the
+original baseline merge is `c08ac4c`, the annotated tag `f3.1-verified` points
+at `283ceac`, and the original push left `origin/main` at `14984ee`. The audit
+remediation is pushed at `feda339` with `f3.1-audited`. Milestone acceptance,
+teach-back and academic review remain separate and pending.
 
 **Read next:** the [F3.1 evidence](../engineering/evidence/F3.1.md), the
 [blog](../blogs/hint-is-not-the-body.md), the [living report](../reports/standalone-messaging.md),
