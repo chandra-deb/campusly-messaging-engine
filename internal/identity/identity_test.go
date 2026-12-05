@@ -298,3 +298,40 @@ func TestLoad(t *testing.T) {
 		}
 	})
 }
+
+func TestVerifyAtBoundaries(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := Verifier{"issuer", "demo", map[string]ed25519.PublicKey{"key": pub}}
+	iat := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	exp := iat.Add(MaxLifetime)
+	raw := signCredential(t, priv, "key", Claims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer: "issuer", Audience: jwt.ClaimStrings{Audience}, Subject: "123",
+			IssuedAt: jwt.NewNumericDate(iat), ExpiresAt: jwt.NewNumericDate(exp),
+		},
+		App: "demo", Kind: "human",
+	})
+	for _, tc := range []struct {
+		name  string
+		now   time.Time
+		valid bool
+	}{
+		{"before iat leeway", iat.Add(-ClockLeeway - time.Nanosecond), false},
+		{"at iat leeway", iat.Add(-ClockLeeway), true},
+		{"before expiry", exp.Add(-time.Nanosecond), true},
+		{"at expiry", exp, true},
+		{"before expiry cutoff", exp.Add(ClockLeeway - time.Nanosecond), true},
+		{"at expiry cutoff", exp.Add(ClockLeeway), false},
+		{"after expiry cutoff", exp.Add(ClockLeeway + time.Nanosecond), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			claims, err := v.VerifyAt(raw, tc.now)
+			if (err == nil) != tc.valid || (claims != nil) != tc.valid {
+				t.Fatalf("VerifyAt(%s) error = %v, want valid %v", tc.now, err, tc.valid)
+			}
+		})
+	}
+}
