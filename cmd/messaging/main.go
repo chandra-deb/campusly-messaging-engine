@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/signal"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"campusly.dev/messaging/internal/broker"
+	"campusly.dev/messaging/internal/edge"
 	"campusly.dev/messaging/internal/httpapi"
 	"campusly.dev/messaging/internal/identity"
 	"campusly.dev/messaging/internal/outbox"
@@ -34,6 +36,10 @@ const (
 	defaultWorkerMaxOpenConns = 4
 	defaultWorkerMaxIdleConns = 2
 	defaultWorkerListenAddr   = "127.0.0.1:8091"
+	defaultEdgeMaxOpenConns   = 12
+	defaultEdgeMaxIdleConns   = 4
+	defaultEdgeWSListenAddr   = "127.0.0.1:8092"
+	defaultEdgeOpsListenAddr  = "127.0.0.1:8093"
 )
 
 var appIDPattern = regexp.MustCompile("^[A-Za-z0-9._-]{1,128}$")
@@ -61,6 +67,17 @@ type workerConfig struct {
 	listenAddr string
 	redis      broker.RedisConfig
 	outbox     outbox.Config
+}
+
+type edgeConfig struct {
+	wsListenAddr       string
+	opsListenAddr      string
+	redis              broker.RedisConfig
+	edge               edge.Config
+	issuer             string
+	publicKeysFile     string
+	brokerPingInterval time.Duration
+	brokerPongTimeout  time.Duration
 }
 
 func validateDSN(dsn string) error {
@@ -170,6 +187,148 @@ func parseWorkerConfig(getenv func(string) string) (workerConfig, error) {
 		return workerConfig{}, configErr("invalid outbox worker configuration")
 	}
 	return workerConfig{listenAddr: listenAddr, redis: redisCfg, outbox: outboxCfg}, nil
+}
+
+// canonicalListenHost lowercases the host and canonicalizes IP literals so
+// equal bind addresses compare equal. An empty, 0.0.0.0 or :: host means every
+// interface. Resolution-dependent DNS aliases are deliberately not compared.
+func canonicalListenHost(host string) (string, bool) {
+	host = strings.ToLower(host)
+	if host == "" {
+		return "", true
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ip = ip.Unmap()
+		if ip.IsUnspecified() {
+			return "", true
+		}
+		return ip.String(), false
+	}
+	return strings.TrimSuffix(host, "."), false
+}
+
+func listenAddrsConflict(first, second string) bool {
+	firstHost, firstPort, firstErr := net.SplitHostPort(first)
+	secondHost, secondPort, secondErr := net.SplitHostPort(second)
+	if firstErr != nil || secondErr != nil || firstPort != secondPort {
+		return false
+	}
+	firstKey, firstWildcard := canonicalListenHost(firstHost)
+	secondKey, secondWildcard := canonicalListenHost(secondHost)
+	return firstWildcard || secondWildcard || firstKey == secondKey
+}
+
+func parseEdgeConfig(getenv func(string) string) (edgeConfig, error) {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	wsListenAddr := getenv("WS_LISTEN_ADDR")
+	if wsListenAddr == "" {
+		wsListenAddr = defaultEdgeWSListenAddr
+	}
+	if err := validateListenAddr(wsListenAddr); err != nil {
+		return edgeConfig{}, err
+	}
+	opsListenAddr := getenv("OPS_LISTEN_ADDR")
+	if opsListenAddr == "" {
+		opsListenAddr = defaultEdgeOpsListenAddr
+	}
+	if err := validateListenAddr(opsListenAddr); err != nil {
+		return edgeConfig{}, err
+	}
+	if listenAddrsConflict(wsListenAddr, opsListenAddr) {
+		return edgeConfig{}, configErr("invalid edge listen addresses")
+	}
+
+	redisCfg, err := broker.ParseRedisURL(getenv("REDIS_URL"))
+	if err != nil {
+		return edgeConfig{}, configErr("invalid messaging redis URL")
+	}
+
+	app := getenv("APP_ID")
+	if !appIDPattern.MatchString(app) {
+		return edgeConfig{}, configErr("invalid messaging app ID")
+	}
+	edgeCfg := edge.DefaultConfig(app)
+	origins, err := edge.ParseAllowedOrigins(getenv("WS_ALLOWED_ORIGINS"))
+	if err != nil {
+		return edgeConfig{}, configErr("invalid WS_ALLOWED_ORIGINS")
+	}
+	edgeCfg.AllowedOrigins = origins
+	for _, override := range []struct {
+		env    string
+		target *int
+	}{
+		{"WS_MAX_CONNECTIONS", &edgeCfg.MaxConnections},
+		{"WS_MAX_PENDING_ADMISSIONS", &edgeCfg.MaxPendingAdmissions},
+		{"WS_MAX_QUEUE_HINTS", &edgeCfg.MaxQueueHints},
+		{"WS_MAX_QUEUE_BYTES", &edgeCfg.MaxQueueBytes},
+	} {
+		raw := getenv(override.env)
+		if raw == "" {
+			continue
+		}
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			return edgeConfig{}, configErr("invalid " + override.env)
+		}
+		*override.target = v
+	}
+	for _, override := range []struct {
+		env    string
+		target *time.Duration
+	}{
+		{"WS_ADMISSION_TIMEOUT", &edgeCfg.AdmissionTimeout},
+		{"WS_REVALIDATION_INTERVAL", &edgeCfg.RevalidationInterval},
+		{"WS_REVALIDATION_TIMEOUT", &edgeCfg.RevalidationTimeout},
+		{"WS_SUBSCRIBE_TIMEOUT", &edgeCfg.SubscribeTimeout},
+		{"WS_WRITE_TIMEOUT", &edgeCfg.WriteTimeout},
+		{"WS_PING_INTERVAL", &edgeCfg.PingInterval},
+		{"WS_PONG_TIMEOUT", &edgeCfg.PongTimeout},
+		{"WS_DRAIN_TIMEOUT", &edgeCfg.DrainTimeout},
+		{"WS_READY_TIMEOUT", &edgeCfg.ReadyTimeout},
+	} {
+		raw := getenv(override.env)
+		if raw == "" {
+			continue
+		}
+		d, err := time.ParseDuration(raw)
+		if err != nil {
+			return edgeConfig{}, configErr("invalid " + override.env)
+		}
+		*override.target = d
+	}
+	if err := edgeCfg.Validate(); err != nil {
+		return edgeConfig{}, configErr("invalid edge configuration")
+	}
+
+	brokerPingInterval := 15 * time.Second
+	if raw := getenv("WS_BROKER_PING_INTERVAL"); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d < 100*time.Millisecond || d > 5*time.Minute {
+			return edgeConfig{}, configErr("invalid WS_BROKER_PING_INTERVAL")
+		}
+		brokerPingInterval = d
+	}
+	brokerPongTimeout := 5 * time.Second
+	if raw := getenv("WS_BROKER_PONG_TIMEOUT"); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d < 100*time.Millisecond || d > 60*time.Second {
+			return edgeConfig{}, configErr("invalid WS_BROKER_PONG_TIMEOUT")
+		}
+		brokerPongTimeout = d
+	}
+
+	return edgeConfig{
+		wsListenAddr:       wsListenAddr,
+		opsListenAddr:      opsListenAddr,
+		redis:              redisCfg,
+		edge:               edgeCfg,
+		issuer:             getenv("TOKEN_ISSUER"),
+		publicKeysFile:     getenv("PUBLIC_KEYS_FILE"),
+		brokerPingInterval: brokerPingInterval,
+		brokerPongTimeout:  brokerPongTimeout,
+	}, nil
 }
 
 func validateListenAddr(addr string) error {
@@ -345,15 +504,140 @@ func runWorker(ctx context.Context, db *sql.DB, getenv func(string) string) erro
 	}
 }
 
+type edgeSubscriber struct {
+	client       *broker.RedisClient
+	pingInterval time.Duration
+	pongTimeout  time.Duration
+}
+
+var _ edge.Subscriber = edgeSubscriber{}
+
+func (s edgeSubscriber) Subscribe(ctx context.Context, channel string) (broker.Subscription, error) {
+	return s.client.SubscribeWithKeepalive(ctx, channel, s.pingInterval, s.pongTimeout)
+}
+
+func (s edgeSubscriber) CheckSubscribe(ctx context.Context, app string) error {
+	return s.client.CheckSubscribe(ctx, app)
+}
+
+func runEdge(ctx context.Context, db *sql.DB, getenv func(string) string) error {
+	ecfg, err := parseEdgeConfig(getenv)
+	if err != nil {
+		return err
+	}
+
+	auth, err := identity.Load(ecfg.issuer, ecfg.edge.App, ecfg.publicKeysFile)
+	if err != nil {
+		return configErr("invalid verification configuration")
+	}
+
+	startupCtx, startupCancel := context.WithTimeout(ctx, 10*time.Second)
+	err = migrations.CheckCompatibility(startupCtx, db)
+	startupCancel()
+	if err != nil {
+		return &opError{reason: "database compatibility check failed", err: err}
+	}
+
+	redisClient, err := broker.NewRedisClient(ecfg.redis)
+	if err != nil {
+		return &opError{reason: "redis client initialization failed", err: err}
+	}
+	defer redisClient.Close()
+
+	srvEngine, err := edge.New(ecfg.edge, auth, storage.Store{DB: db}, edgeSubscriber{
+		client:       redisClient,
+		pingInterval: ecfg.brokerPingInterval,
+		pongTimeout:  ecfg.brokerPongTimeout,
+	}, func(ctx context.Context) error {
+		return migrations.CheckCompatibility(ctx, db)
+	})
+	if err != nil {
+		return &opError{reason: "edge initialization failed", err: err}
+	}
+
+	// Long-lived hijacked WebSockets manage their own per-frame deadlines, so
+	// the WS server has no overall read or write timeout; ReadHeaderTimeout
+	// still bounds slowloris handshakes.
+	wsSrv := &http.Server{
+		Addr:              ecfg.wsListenAddr,
+		Handler:           srvEngine.WSHandler(),
+		ReadHeaderTimeout: 3 * time.Second,
+		MaxHeaderBytes:    16384,
+		IdleTimeout:       45 * time.Second,
+	}
+	opsSrv := &http.Server{
+		Addr:              ecfg.opsListenAddr,
+		Handler:           srvEngine.OpsHandler(),
+		ReadHeaderTimeout: 3 * time.Second,
+		ReadTimeout:       8 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       45 * time.Second,
+		MaxHeaderBytes:    16384,
+	}
+
+	wsListener, err := net.Listen("tcp", ecfg.wsListenAddr)
+	if err != nil {
+		return &opError{reason: "edge websocket listen failed", err: err}
+	}
+	opsListener, err := net.Listen("tcp", ecfg.opsListenAddr)
+	if err != nil {
+		_ = wsListener.Close()
+		return &opError{reason: "edge operations listen failed", err: err}
+	}
+
+	wsDone := make(chan error, 1)
+	opsDone := make(chan error, 1)
+	go func() { wsDone <- wsSrv.Serve(wsListener) }()
+	go func() { opsDone <- opsSrv.Serve(opsListener) }()
+	slog.Info("messaging edge listening", "ws_address", ecfg.wsListenAddr, "ops_address", ecfg.opsListenAddr)
+
+	var wsErr, opsErr error
+	select {
+	case <-ctx.Done():
+	case wsErr = <-wsDone:
+	case opsErr = <-opsDone:
+	}
+
+	wsShutCtx, wsShutCancel := context.WithTimeout(context.Background(), 2*time.Second)
+	_ = wsSrv.Shutdown(wsShutCtx)
+	wsShutCancel()
+
+	drainCtx, drainCancel := context.WithTimeout(context.Background(), ecfg.edge.DrainTimeout+time.Second)
+	drainErr := srvEngine.Drain(drainCtx)
+	drainCancel()
+
+	// Close operations last so /readyz and /metrics stay observable through
+	// the drain, including the recorded messaging_ws_drain_seconds gauge.
+	opsShutCtx, opsShutCancel := context.WithTimeout(context.Background(), 2*time.Second)
+	opsShutdownErr := opsSrv.Shutdown(opsShutCtx)
+	opsShutCancel()
+
+	switch {
+	case wsErr != nil && !errors.Is(wsErr, http.ErrServerClosed):
+		return &opError{reason: "edge websocket server failed", err: wsErr}
+	case opsErr != nil && !errors.Is(opsErr, http.ErrServerClosed):
+		return &opError{reason: "edge operations server failed", err: opsErr}
+	case drainErr != nil:
+		return &opError{reason: "edge drain failed", err: drainErr}
+	case opsShutdownErr != nil:
+		return &opError{reason: "edge operations shutdown failed", err: opsShutdownErr}
+	}
+	return nil
+}
+
 func run() error {
 	dsn := os.Getenv("DATABASE_URL")
 	if err := validateDSN(dsn); err != nil {
 		return err
 	}
 	workerMode := len(os.Args) == 2 && os.Args[1] == "worker"
+	edgeMode := len(os.Args) == 2 && os.Args[1] == "edge"
 	defaultOpen, defaultIdle := defaultMaxOpenConns, defaultMaxIdleConns
-	if workerMode {
+	switch {
+	case workerMode:
 		defaultOpen, defaultIdle = defaultWorkerMaxOpenConns, defaultWorkerMaxIdleConns
+	case edgeMode:
+		defaultOpen, defaultIdle = defaultEdgeMaxOpenConns, defaultEdgeMaxIdleConns
 	}
 	poolCfg, err := parsePoolConfigWithDefaults(os.Getenv, defaultOpen, defaultIdle)
 	if err != nil {
@@ -374,6 +658,9 @@ func run() error {
 
 	if workerMode {
 		return runWorker(ctx, db, os.Getenv)
+	}
+	if edgeMode {
+		return runEdge(ctx, db, os.Getenv)
 	}
 	if len(os.Args) == 2 && os.Args[1] == "migrate" {
 		t, cancel := context.WithTimeout(ctx, 30*time.Second)
