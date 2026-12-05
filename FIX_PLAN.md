@@ -108,4 +108,4 @@ These require milestone authority or owner decisions and are deliberately exclud
 
 - Every sub-agent runs build and tests in its own worktree before reporting: `gofmt -l` (empty output), `go vet ./...`, `go test -race -count=1 ./...`, `go build ./...`; WS2 additionally runs `make verify`.
 - **Two-strike escalation:** if any Flash sub-agent fails verification twice, the work is re-delegated to GPT-6.2 Sol.
-- After all workstreams merge, a final read-only regression check with DeepSeek V4.1 Flash or GLM-5.3 Flash re-runs the full verification suite on the integrated result and confirms no workstream broke another's seam.
+- After all workstreams merge, a final read-only regression check with DeepSeek V4.1 Flash 1017 re-runs the full verification suite on the integrated result and confirms no workstream broke another's seam.
