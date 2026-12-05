@@ -161,6 +161,53 @@ class HandComputableFixtureTest(unittest.TestCase):
             self.assertIn("<svg", svg)
             self.assertIn("n=4", svg)
 
+    def test_per_message_bootstrap_uses_slowest_recipient_per_message(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run = copy_fixture(tmp)
+            manifest_path = run / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            readers = [f"human:r{index}" for index in range(20)]
+            manifest["rooms"][0]["readers"] = readers
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            write = read_jsonl(run / "writes.jsonl")[0]
+            recipient = read_jsonl(run / "recipients.jsonl")[0]
+            write_jsonl(run / "writes.jsonl", [
+                {**write, "seq": seq, "client_key": f"fixture-{seq}", "recipients": len(readers)}
+                for seq in range(1, 101)
+            ])
+            write_jsonl(run / "recipients.jsonl", [
+                {**recipient, "seq": seq, "recipient": reader, "hint_ns": None, "fetch_count": 0,
+                 "applied_ns": 1100 if seq > 95 and reader == readers[0] else 1010}
+                for seq in range(1, 101) for reader in readers
+            ])
+            (run / "fetches.jsonl").unlink()
+            summary = analyze.analyze(run)
+            point = summary["per_message"]["scheduled_to_all_ns"]["p99"]
+            message_ci = summary["bootstrap"]["per_message_p99_ns"]
+            recipient_ci = summary["bootstrap"]["per_recipient_p99_ns"]
+            self.assertEqual(point, 100)
+            self.assertLessEqual(message_ci["low"], point)
+            self.assertGreaterEqual(message_ci["high"], point)
+            self.assertNotEqual(message_ci, recipient_ci)
+
+    def test_one_request_is_joined_to_target_and_piggybacked_completion(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run = copy_fixture(tmp)
+            fetches = read_jsonl(run / "fetches.jsonl")
+            write_jsonl(run / "fetches.jsonl", [
+                *[record for record in fetches if record["recipient"] != "human:r1"],
+                {**fetches[2], "after": 0, "messages": 2, "applied_through": 2},
+            ])
+            recipients = read_jsonl(run / "recipients.jsonl")
+            recipients[0].update(hint_ns=None, applied_ns=2025)
+            write_jsonl(run / "recipients.jsonl", recipients)
+            summary = analyze.analyze(run)
+            self.assertEqual(summary["counts"]["fetch_attempts"], 4)
+            self.assertEqual(summary["counts"]["fetch_mismatch"], 0)
+            self.assertEqual(summary["counts"]["fetch_missing"], 0)
+            self.assertEqual(summary["counts"]["errors"], 0)
+            self.assertEqual(summary["latency"]["hint_latency_ns"]["count"], 3)
+
     def test_hint_before_ack_and_missing_fetch_rows(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"
@@ -282,6 +329,76 @@ class HandComputableFixtureTest(unittest.TestCase):
             self.assertEqual(db["cores"], 1)
             self.assertEqual(db["mean"], 160.0)
             self.assertTrue(summary["headroom"]["cpu_saturated"])
+
+    def test_measure_window_headroom_and_legacy_compatibility(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run = copy_fixture(tmp)
+            base = {"v": 1, "run_id": "fixture-hand-computable", "rep": 0}
+            generator_event = {
+                **base, "type": "event", "t_ns": 0, "event": "run_start",
+                "detail": {"warmup_end_ns": 10, "measure_end_ns": 40},
+            }
+            write_jsonl(run / "generator-events.jsonl", [generator_event])
+            reader_event = {**generator_event, "event": "rusage", "t_ns": 50, "detail": {}}
+            write_jsonl(run / "reader-events.jsonl", [reader_event])
+            manifest_path = run / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["host"] = {"fsync": {"median_ms": 2.0}}
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            metrics_path = run / "metrics.jsonl"
+
+            def metric(t, source, name, value, *, container="", detail=""):
+                return {**base, "type": "metric", "t_ns": t, "source": source, "name": name,
+                        "value": value, "container": container, "detail": detail}
+
+            metrics = [
+                metric(t, "container", "container_cpu_percent", cpu, container="db")
+                for t, cpu in ((0, 150), (10, 60), (20, 80), (40, 150))
+            ] + [
+                metric(15, "postgres", "pg_wait_event", 1, detail="Lock|tuple"),
+                metric(15, "postgres", "pg_wait_event", 8, detail="Client|ClientRead"),
+                metric(15, "postgres", "pg_wait_event", 1, detail="none|none"),
+                *[metric(t, "host", name, 2) for t in (10, 30) for name in ("host_pswpin", "host_pswpout")],
+            ]
+            write_jsonl(metrics_path, metrics)
+            legacy = analyze.analyze(run)["headroom"]
+            self.assertEqual(legacy["policy"], "legacy-v1")
+            self.assertTrue(legacy["measure_invalid"])
+            self.assertEqual(legacy["container_cpu_per_core"]["db"]["mean"], 110.0)
+            metrics.append(metric(0, "collector", "headroom_policy_v2", 1))
+            write_jsonl(metrics_path, metrics)
+            strict = analyze.analyze(run)["headroom"]
+            self.assertEqual(strict["policy"], "measure-window-v2")
+            cpu = strict["measure_window_cpu"]["container_cpu_per_core"]["db"]
+            self.assertEqual(cpu["mean"], 70.0)
+            self.assertEqual(cpu["max"], 80.0)
+            self.assertEqual(strict["container_cpu_per_core"]["db"], cpu)
+            self.assertEqual(strict["additional_checks"]["pg_non_idle_wait_fraction"], 0.10)
+            self.assertFalse(strict["measure_invalid"])
+
+            for name, replacement in (
+                ("cpu", metric(15, "container", "container_cpu_percent", 150, container="db")),
+                ("wait", metric(15, "postgres", "pg_wait_event", 1, detail="Lock|transactionid")),
+                ("swap", metric(39, "host", "host_pswpout", 3)),
+            ):
+                with self.subTest(breach=name):
+                    write_jsonl(metrics_path, [*metrics, replacement])
+                    self.assertTrue(analyze.analyze(run)["headroom"]["measure_invalid"])
+
+            write_jsonl(metrics_path, metrics)
+            for name in ("reader_socket_error", "socket_reconnect"):
+                with self.subTest(event=name):
+                    write_jsonl(run / "reader-events.jsonl", [reader_event, {**reader_event, "event": name}])
+                    self.assertTrue(analyze.analyze(run)["headroom"]["measure_invalid"])
+            write_jsonl(run / "reader-events.jsonl", [reader_event])
+            manifest["host"]["fsync"]["median_ms"] = 2.1
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.assertTrue(analyze.analyze(run)["headroom"]["measure_invalid"])
+            for name in ("host_pswpin", "host_pswpout"):
+                metrics = [record for record in metrics if record["name"] != name]
+            write_jsonl(metrics_path, metrics)
+            checks = analyze.analyze(run)["headroom"]["additional_checks"]
+            self.assertEqual(checks["missing_telemetry"], ["swap_in_pages", "swap_out_pages"])
 
 
 class NegativeRecordTest(unittest.TestCase):

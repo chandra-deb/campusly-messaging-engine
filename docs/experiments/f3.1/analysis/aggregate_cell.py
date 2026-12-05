@@ -9,9 +9,17 @@ across repetitions and the measure-window validity flags.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import statistics
+from html import escape
 from pathlib import Path
+
+SCRIPT = "docs/experiments/f3.1/analysis/aggregate_cell.py"
+CELL_TITLES = {
+    "f3.1-baseline-": "F3.1 Cell A · constrained baseline",
+    "f3.1-b2c-": "F3.1 Cell B · resource sensitivity",
+}
 
 
 def load(path: Path) -> dict:
@@ -34,11 +42,12 @@ def summary_stats(values: list[float]) -> dict:
     }
 
 
-def write_svg(reps: list[dict], path: Path) -> None:
-    width, height = 820, 400
+def write_svg(reps: list[dict], path: Path, title: str, provenance: list[str]) -> None:
+    width, chart_height = 820, 400
     left, right, top, bottom = 70, 30, 55, 70
     plot_w = width - left - right
-    plot_h = height - top - bottom
+    plot_h = chart_height - top - bottom
+    height = chart_height + 20 + 16 * len(provenance)
     values = [rep["p99_ns"] for rep in reps if rep["p99_ns"] is not None]
     y_max = max(values) * 1.08 if values else 1.0
     colors = ("#2563eb", "#059669", "#d97706")
@@ -83,12 +92,17 @@ def write_svg(reps: list[dict], path: Path) -> None:
         f'<rect x="{left + 140}" y="28" width="12" height="12" fill="{colors[2]}"/>'
         f'<text x="{left + 158}" y="38" font-family="sans-serif" font-size="11">p99</text>'
     )
+    footer = "".join(
+        f'<text x="{left}" y="{chart_height + 16 * (index + 1)}" '
+        f'font-family="monospace" font-size="11" fill="#374151">{escape(line)}</text>'
+        for index, line in enumerate(provenance)
+    )
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
         f'viewBox="0 0 {width} {height}">'
         f'<rect width="100%" height="100%" fill="white"/>'
         f'<text x="{left}" y="20" font-family="sans-serif" font-size="16" '
-        f'font-weight="600">F3.1 baseline cell: scheduled send to body by repetition</text>'
+        f'font-weight="600">{escape(title)} · scheduled send to body</text>'
         + legend
         + "".join(ticks)
         + f'<line x1="{left}" y1="{top}" x2="{left}" y2="{top + plot_h}" '
@@ -96,12 +110,13 @@ def write_svg(reps: list[dict], path: Path) -> None:
         + f'<line x1="{left}" y1="{top + plot_h}" x2="{left + plot_w}" '
         f'y2="{top + plot_h}" stroke="#111827"/>'
         + "".join(groups)
-        + f'<text x="{left + plot_w / 2}" y="{height - 20}" text-anchor="middle" '
+        + f'<text x="{left + plot_w / 2}" y="{chart_height - 20}" text-anchor="middle" '
         f'font-family="sans-serif" font-size="12">repetition (seed order)</text>'
         + f'<text x="18" y="{top + plot_h / 2}" text-anchor="middle" '
         f'font-family="sans-serif" font-size="12" transform="rotate(-90 18 {top + plot_h / 2})">'
         f'latency (ms)</text>'
-        "</svg>\n"
+        + footer
+        + "</svg>\n"
     )
     path.write_text(svg, encoding="utf-8")
 
@@ -111,6 +126,8 @@ def main() -> int:
     parser.add_argument("--runs-dir", required=True, type=Path)
     parser.add_argument("--prefix", default="f3.1-baseline-")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--title", help="cell title shown above the chart")
+    parser.add_argument("--cell-manifest", type=Path, help="cell manifest containing the archive provenance")
     args = parser.parse_args()
 
     run_dirs = sorted(
@@ -125,8 +142,14 @@ def main() -> int:
         raise SystemExit(f"no matching run directories under {args.runs_dir}")
 
     reps = []
+    run_manifests = {}
+    git_shas = set()
     for run_dir in run_dirs:
-        manifest = load(run_dir / "manifest.json")
+        manifest_bytes = (run_dir / "manifest.json").read_bytes()
+        manifest = json.loads(manifest_bytes)
+        run_manifests[manifest["run_id"]] = hashlib.sha256(manifest_bytes).hexdigest()
+        if manifest.get("git_sha"):
+            git_shas.add(manifest["git_sha"])
         summary = load(run_dir / "analysis" / "summary.json")
         parity_path = run_dir / "analysis" / "parity.json"
         parity = load(parity_path) if parity_path.is_file() else {}
@@ -172,6 +195,27 @@ def main() -> int:
         }
         reps.append(rep)
     reps.sort(key=lambda item: (item["seed"] if item["seed"] is not None else 0, item["run_id"]))
+
+    provenance = ["Runs " + ", ".join(rep["run_id"] for rep in reps)]
+    provenance.extend(f"Git SHA {sha}" for sha in sorted(git_shas))
+    cell_path = args.cell_manifest or (
+        Path(__file__).resolve().parents[1] / "cells" / f"{args.prefix}cell" / "manifest.json"
+    )
+    matched_manifest = False
+    if cell_path.is_file():
+        cell_bytes = cell_path.read_bytes()
+        cell_manifest = json.loads(cell_bytes)
+        expected_manifests = {run["run_id"]: run["manifest_sha256"] for run in cell_manifest["runs"]}
+        if expected_manifests == run_manifests:
+            matched_manifest = True
+            provenance.append(f"Cell manifest SHA-256 {hashlib.sha256(cell_bytes).hexdigest()}")
+            if archive_path := (cell_manifest.get("archive") or {}).get("path"):
+                provenance.append(f"Archive {archive_path}")
+    if not matched_manifest:
+        if args.cell_manifest:
+            parser.error("--cell-manifest does not match the input run manifests")
+        provenance.extend(f"{run_id} manifest SHA-256 {sha}" for run_id, sha in sorted(run_manifests.items()))
+    provenance.append(f"Generated by {SCRIPT}")
 
     measure_valid = [
         rep
@@ -235,7 +279,8 @@ def main() -> int:
         f"accepted: {cell['accepted']}"
     )
     (args.out / "cell.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    write_svg(reps, args.out / "cell.svg")
+    title = args.title or CELL_TITLES.get(args.prefix, args.prefix.rstrip("-"))
+    write_svg(reps, args.out / "cell.svg", title, provenance)
     print("\n".join(lines))
     print(f"outputs: {args.out}")
     return 0

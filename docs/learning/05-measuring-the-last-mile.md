@@ -2,13 +2,17 @@
 
 **Complete-body availability, generator headroom and the database limit**
 
-Status: **F3.1 MEASURED, VERIFIED, OWNER-AUTHORIZED FOR MERGE/TAG, AND MERGED
-LOCALLY.** Measurement code `d5196c5` (one-core cells, pilots and smoke) and
-`a6cae93` (two-core resource cell and per-core CPU accounting); evidence and
-analysis freeze `ba58673`; full record in the [F3.1 evidence](../engineering/evidence/F3.1.md).
-The owner authorized merge/tag on 6 December 2026. The merge is `c08ac4c`;
-the annotated tag `f3.1-verified` points at `283ceac`; main and tag were pushed
-to origin on 6 December 2026; teach-back remains separate and pending.
+Status: **F3.1 MEASURED, VERIFIED, OWNER-AUTHORIZED, MERGED AND PUSHED;
+MILESTONE ACCEPTANCE, TEACH-BACK AND ACADEMIC REVIEW PENDING.** Measurement code
+`d5196c5` (one-core cells, pilots and smoke) and `a6cae93` (two-core resource
+cell and per-core CPU accounting); evidence and analysis freeze `ba58673`; full
+record in the [F3.1 evidence](../engineering/evidence/F3.1.md). The owner
+authorized merge/tag on 6 December 2026. The merge is `c08ac4c`; the annotated
+tag `f3.1-verified` points at `283ceac`; `origin/main` is `14984ee`; main and
+tag were pushed to origin on 6 December 2026. An independent Gemini 4 Neon
+(xhigh) audit and GPT-6.2 Sol cross-check corrected pilot-derived Cell B
+figures, an invalid per-message bootstrap interval and a batch-trigger
+instrumentation limitation; the complete-body headline stands.
 
 Earlier chapters ended at a mechanism: a durable message, an outbox row, a
 metadata-only hint, an authenticated socket. This chapter asks the next
@@ -20,10 +24,14 @@ question, the one a reader actually cares about:
 
 The short answer is uncomfortable and useful. A hint is not a body. At 20
 readers, the database — not the socket, not Redis, not the worker — was the
-first limit. The median wait sat in the hint path, while the HTTP history fetch
-was cheap at the median and grew a tail under database contention. A 20/20
-one-core run saturated the database and is preserved as invalid; giving
-PostgreSQL a second core made the same 20/20 load stable and faster.
+first limit. The complete-body median was 245 ms in the one-core 10/s cell and
+187 ms in the two-core 20/s cell. A batch-trigger diagnostic initially put the
+median in the worker/hint path, but an audit found that the reader stamped one
+hint onto every message in a multi-message fetch, so that split is not a clean
+per-message decomposition; the end-to-end wait is the defensible result, and
+the history fetch still grew a tail under database contention. A 20/20 one-core
+run saturated the database and is preserved as invalid; giving PostgreSQL a
+second core made the same 20/20 load stable and faster.
 
 ## The reader who had nothing
 
@@ -144,23 +152,33 @@ completed; there were no missing, duplicate, extra or wrong-body records, and
 the Python parity records agreed. Cell A has one warmup-only skipped offer in
 repetition 501; every measured window has zero skips. The per-recipient p99 is
 powered; the per-message “all readers finished” p99 is exploratory because each
-repetition has only ~1.2k–2.4k messages. The cell figures are committed under
-[Cell A](../experiments/f3.1/cells/f3.1-baseline-cell/cell.md) and
+repetition has only 1,160–2,433 messages (5,930 total in Cell A, 11,942 in Cell
+B) and repetitions are not pooled. The archived per-message bootstrap interval
+was invalid; corrected intervals are in the F3.1 evidence. The cell figures are
+committed under [Cell A](../experiments/f3.1/cells/f3.1-baseline-cell/cell.md) and
 [Cell B](../experiments/f3.1/cells/f3.1-b2c-cell/cell.md).
 
 Three findings carry into the report:
 
-1. **The database is the first limit.** At 20/20 with one core it used 90.6% of
-   that core; 220 measured offers were skipped and p99 reached 1.03 s. At 20/10
-   one core it used 62.9% and p99 was 619 ms. At 20/20 with two cores it used
-   48.7% per core and p99 was 474 ms.
-2. **The hint is not the body.** Send→hint p50 was ~194 ms in Cell A and ~157 ms
-   in Cell B; hint→body p50 was ~16 ms and ~9 ms. Under database contention the
-   fetch tail grows: hint→body p99 ~231 ms in Cell A and ~142 ms in Cell B.
-3. **Resource allocation, not connection tuning, is the lever.** The database
-   buffer hit ratio was 99.985%, temp bytes were zero, and waits were dominated
-   by client-idle time with small tuple/transaction-id lock waits and negligible
-   WAL/IO waits. The database executed roughly 1,125–1,279 transactions/s. More
+1. **The database is the first limit.** At 20/20 with one core the preserved
+   pilot used 90.6% of that core; 220 measured offers were skipped and p99
+   reached 1.03 s. At 20/10 one core Cell A used 62.9% (whole-run average; 63.9%
+   measure-window median) and p99 was 619 ms. At 20/20 with two cores Cell B
+   used 50.1% per core (49.4–52.0%) and about 1.00 cores in total; p99 was
+   474 ms.
+2. **The hint is not the body.** The complete-body median is 245 ms in Cell A
+   and 187 ms in Cell B. The batch-trigger diagnostic reports send→hint p50
+   194.5/160.7 ms and hint→body p50 16.2/9.4 ms, with hint→body p99
+   230.9/148.4 ms. It is **not** a clean per-message split: 70.4%/80.7% of
+   completions piggyback on a multi-message fetch, and the triggering hint was
+   stamped on every message in the batch. The end-to-end wait and the
+   history-fetch tail stand; the exact median attribution does not.
+3. **Resource allocation, not connection tuning, is the lever.** The accepted
+   cells' buffer hit ratios were 99.91–99.96% (A) and 99.81–99.90% (B); the
+   99.985% figure belongs to the saturated pilot. Temp bytes were zero, and the
+   accepted cells' waits were dominated by client-idle time with 0.5–4.2%
+   non-idle samples and small tuple/transaction-id lock counts. Measure-window
+   transaction rates were about 689–715/s (A) and 1,238–1,294/s (B). More
    connection slots or a larger `shared_buffers` would not remove that work.
 
 The two-core cell is a **resource-sensitivity operating point**, not a clean
@@ -192,22 +210,22 @@ Start at the command line and follow one scheduled write and one reader.
 | --- | --- |
 | [cmd/f3load/main.go](../../cmd/f3load/main.go) | `send` and `read` subcommands; the harness is a separate client binary, not the engine. |
 | [internal/f3/clock_linux.go:21](../../internal/f3/clock_linux.go#L21) | `clock_gettime(CLOCK_MONOTONIC)` in nanoseconds; the one host clock. |
-| [internal/f3/records.go:16](../../internal/f3/records.go#L16) | Write/fetch/recipient/event records and the JSONL writer. |
+| [internal/f3/records.go:13](../../internal/f3/records.go#L13) | Write/fetch/recipient/event records and the JSONL writer. |
 | [internal/f3/send.go:27](../../internal/f3/send.go#L27) | `RunSend`: Poisson/fixed schedule, bounded in-flight pool, skipped-offer records, run events and `send.done`. |
 | [internal/f3/send.go:182](../../internal/f3/send.go#L182) | `sendOne`: the HTTP send, ACK time, canonical `seq`/message ID, body hash. |
 | [internal/f3/read.go:46](../../internal/f3/read.go#L46) | `RunRead`: one WebSocket reader per identity, readiness, drain. |
 | [internal/f3/read.go:135](../../internal/f3/read.go#L135) | `readerLoop`: dedicated read goroutine, `ready`, hint handling, ticker-based `send.done` check. |
-| [internal/f3/read.go:340](../../internal/f3/read.go#L340) | `catchUp`: contiguous apply, retry after an empty page, fetch/recipient records. |
-| [internal/f3/read.go:453](../../internal/f3/read.go#L453) | `fetchHistory`: authorized `GET ...?after=<cursor>&limit=`. |
+| [internal/f3/read.go:341](../../internal/f3/read.go#L341) | `catchUp`: contiguous apply, retry after an empty page, fetch/recipient records. |
+| [internal/f3/read.go:435](../../internal/f3/read.go#L435) | `fetchHistory`: authorized `GET ...?after=<cursor>&limit=`. |
 | [scripts/f3.1/prepare_run.py:121](../../scripts/f3.1/prepare_run.py#L121) | Provisioning, tokens, private config, public manifest and cpuset/max-in-flight input. |
 | [scripts/f3.1/run_pilot.sh:13](../../scripts/f3.1/run_pilot.sh#L13) | The measurement approval guard; no timed run starts without `F3_MEASUREMENT_APPROVED=1`. |
-| [scripts/f3.1/run_pilot.sh:130](../../scripts/f3.1/run_pilot.sh#L130) | Cpuset application; [line 168](../../scripts/f3.1/run_pilot.sh#L168) collector, [180](../../scripts/f3.1/run_pilot.sh#L180) readers, [195](../../scripts/f3.1/run_pilot.sh#L195) parity, [211](../../scripts/f3.1/run_pilot.sh#L211) generator. |
-| [scripts/f3.1/collect_metrics.py:157](../../scripts/f3.1/collect_metrics.py#L157) | PostgreSQL wait/transaction sampling; [line 227](../../scripts/f3.1/collect_metrics.py#L227) Redis `INFO`/`PUBSUB`, [line 294](../../scripts/f3.1/collect_metrics.py#L294) the loop. |
+| [scripts/f3.1/run_pilot.sh:146](../../scripts/f3.1/run_pilot.sh#L146) | Cpuset application; [line 179](../../scripts/f3.1/run_pilot.sh#L179) collector, [194](../../scripts/f3.1/run_pilot.sh#L194) readers, [209](../../scripts/f3.1/run_pilot.sh#L209) parity, [228](../../scripts/f3.1/run_pilot.sh#L228) generator. |
+| [scripts/f3.1/collect_metrics.py:205](../../scripts/f3.1/collect_metrics.py#L205) | PostgreSQL wait/transaction sampling; [line 236](../../scripts/f3.1/collect_metrics.py#L236) Redis `INFO`/`PUBSUB`, [line 303](../../scripts/f3.1/collect_metrics.py#L303) the loop. |
 | [scripts/f3.1/parity_syncers.py:32](../../scripts/f3.1/parity_syncers.py#L32) | Five reference `RoomSyncer` clients; readiness, catch-up, records. |
-| [docs/experiments/f3.1/analysis/analyze.py:318](../experiments/f3.1/analysis/analyze.py#L318) | The join, flags, percentiles, per-core CPU and headroom. |
-| [docs/experiments/f3.1/analysis/analyze.py:139](../experiments/f3.1/analysis/analyze.py#L139) | Nearest-rank percentiles; [line 186](../experiments/f3.1/analysis/analyze.py#L186) message-cluster bootstrap. |
-| [docs/experiments/f3.1/analysis/aggregate_cell.py:109](../experiments/f3.1/analysis/aggregate_cell.py#L109) | Cell medians/ranges and figure; no pooled deliveries. |
-| [docs/experiments/f3.1/analysis/test_analysis.py:45](../experiments/f3.1/analysis/test_analysis.py#L45) | Hand-computable fixture; [line 288](../experiments/f3.1/analysis/test_analysis.py#L288) deleted/duplicated/extra/malformed negative tests. |
+| [docs/experiments/f3.1/analysis/analyze.py:429](../experiments/f3.1/analysis/analyze.py#L429) | The join, flags, percentiles, per-core CPU and headroom; [line 382](../experiments/f3.1/analysis/analyze.py#L382) measure-window extraction. |
+| [docs/experiments/f3.1/analysis/analyze.py:140](../experiments/f3.1/analysis/analyze.py#L140) | Nearest-rank percentiles; [line 187](../experiments/f3.1/analysis/analyze.py#L187) message-cluster bootstrap. |
+| [docs/experiments/f3.1/analysis/aggregate_cell.py:124](../experiments/f3.1/analysis/aggregate_cell.py#L124) | Cell medians/ranges and figure; no pooled deliveries; [line 45](../experiments/f3.1/analysis/aggregate_cell.py#L45) SVG provenance. |
+| [docs/experiments/f3.1/analysis/test_analysis.py:46](../experiments/f3.1/analysis/test_analysis.py#L46) | Hand-computable fixture; [line 405](../experiments/f3.1/analysis/test_analysis.py#L405) deleted/duplicated/extra/malformed negative tests. |
 | [compose.yaml:56](../../compose.yaml#L56) | The lab-only read-only Redis `monitor` ACL user; [scripts/prepare.sh:19](../../scripts/prepare.sh#L19) its password. |
 
 The harness lives in `internal/f3` but the production `messaging` binary does
@@ -234,10 +252,15 @@ collector; the engine paths, schema and wire contract are unchanged.
    and `invalid=True`; in Cell A find the rep 501 `skipped_warmup=1`,
    `invalid=True`, `measure_invalid=False`; in Cell B find zero skips and
    `DB/core` about 50%. Explain why the first p99 is not a baseline.
-5. **Watch the hint vs body split.** In Cell A's `summary.json`, compare
-   `hint_latency_ns` and `hint_to_body_ns` at p50 and p99. Which interval
-   dominates the median? Which interval grows at the tail? Does the answer
-   change between Cell A and Cell B?
+5. **Audit the hint vs body split.** In Cell A's `summary.json`, compare
+   `hint_latency_ns` and `hint_to_body_ns` at p50 and p99. Then inspect the raw
+   recipients: group by `(recipient, hint_ns)` and find how many messages share
+   one hint timestamp. Why are 70.4% of Cell A and 80.7% of Cell B completions
+   piggybacked? Why do 3,512/4,704 `hint_before_send` flags appear, and why
+   can the archive not identify which sequence triggered each fetch? Compare the
+   unique-timestamp and lowest-sequence proxies in the errata. Explain why the
+   end-to-end `scheduled_to_body_ns` stands while the sub-interval split does
+   not. This is the drill that would have caught the defect before publication.
 6. **Run a tiny smoke only with approval.** Use the guarded command from
    [the experiment README](../experiments/f3.1/README.md) at 5 readers and
    5 sends/s. Inspect `readers.ready`, `send.done`, `readers.done`, the cell
@@ -249,14 +272,16 @@ collector; the engine paths, schema and wire contract are unchanged.
    reader may not have a body. The measured end point includes the authorized
    HTTP fetch and contiguous application; the hint is a diagnostic interval.
 2. **Why is the database the bottleneck?** At 20 readers the database executed
-   about 1,125–1,279 transactions/s for sends, per-dispatch membership checks
-   and history reads. During the one-core 20/20 attempt it used 90.6% of its
-   pinned core; the buffer hit ratio was 99.985% and there was almost no I/O, so
-   the limit was CPU/transaction scheduling, not memory or connection slots.
+   about 689–715 transactions/s in Cell A and 1,238–1,294/s in Cell B for sends,
+   per-dispatch membership checks and history reads. During the one-core 20/20
+   attempt it used 90.6% of its pinned core; the accepted cells' buffer hit
+   ratios were 99.81–99.96% and there was almost no I/O, so the limit was
+   CPU/transaction scheduling, not memory or connection slots.
 3. **Why did two cores help if total database CPU stayed near one core?** The
    work is concurrent backends. One pinned core left no scheduling headroom, so
    backends queued; two cores let independent queries make progress and removed
-   the queueing tail. The second core did not halve the work.
+   the queueing tail. The second core did not halve the work: Cell B used about
+   1.00 cores in total.
 4. **What is the strongest counterargument?** The two cells differ in rate,
    cores, service placement and generator in-flight cap. Cell B is an operating
    point, not a single-variable causal proof. A one-core 20/20 cell with in-flight
@@ -275,17 +300,23 @@ collector; the engine paths, schema and wire contract are unchanged.
 
 ## Limits and status
 
-These results are one 4-vCPU Codespace, loopback TCP, one
+These results are one Codespace with four logical CPUs (two physical cores ×
+two SMT threads), 15.6 GiB usable RAM (memory check `warn`), loopback TCP, one
 API/worker/edge/PostgreSQL/Redis, synthetic identities and bodies, and no TLS,
 mobile client, load balancer, replica, issuer outage, broker partition or crash
-matrix. The 20/20 one-core pilot is an invalid saturation observation. The
-per-recipient p99 is powered per repetition; the per-message p99 is exploratory.
-Cell A has one warmup-only skip; every measured window has zero skips. No
-comparison against Core or historical B0 is made. The F3.1 engine code is
-unchanged; the task branch was pushed only for Codespace execution. The owner
-authorized merge/tag on 6 December 2026; the merge is `c08ac4c`, the annotated
-tag `f3.1-verified` points at `283ceac`, and main and tag were pushed to origin.
-Teach-back remains separate and pending.
+matrix. The collector and Python parity clients were unpinned. The 20/20
+one-core pilot is an invalid saturation observation. The per-recipient p99 is
+powered per repetition; the per-message p99 is exploratory, and the archived
+per-message bootstrap interval is invalid (corrected intervals are in the
+evidence). Cell A has one warmup-only skip; every measured window has zero
+skips. The `send→hint` / `hint→body` split is a batch-trigger diagnostic, not a
+per-message decomposition; the complete-body interval stands. No comparison
+against Core or historical B0 is made. The F3.1 engine code is unchanged; the
+task branch was pushed for Codespace execution, and main and tag were then
+pushed. The owner authorized merge/tag on 6 December 2026; the merge is
+`c08ac4c`, the annotated tag `f3.1-verified` points at `283ceac`, and
+`origin/main` is `14984ee`. Milestone acceptance, teach-back and academic review
+remain separate and pending.
 
 **Read next:** the [F3.1 evidence](../engineering/evidence/F3.1.md), the
 [blog](../blogs/hint-is-not-the-body.md), the [living report](../reports/standalone-messaging.md),

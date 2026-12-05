@@ -30,7 +30,7 @@ The chapters are teaching material, not a substitute for the evidence files. Eve
 | F1.2 | 2 | Public structural discovery, single-use invitations, and keyed idempotent group provisioning at revision `cbdfa9f` | [F1.2.md](../engineering/evidence/F1.2.md) | Locally verified; acceptance recorded separately |
 | F2.1 | 3 | Separate `messaging worker`, schema v4 leases, token-fenced publication, metadata-only Hint v1, Redis ACL hardening, singleflight metrics, and bounded drain at revision `3658167` | [F2.1.md](../engineering/evidence/F2.1.md), evidence commit `b36e1a3`, tag `f2.1-verified` at `2c9b08e` | Locally verified; acceptance recorded separately |
 | F2.2 | 4 | Authenticated WebSocket edge, six-step admission, Hint v1 fanout, per-dispatch and idle-sweep revocation, credential expiry, bounded backpressure, read-only Redis ACL, graceful drain, and client catch-up at revision `b506005` | [F2.2.md](../engineering/evidence/F2.2.md), raw excerpts `6cd5db6`, `F2.2.md` typo fix `6c520e9` | Owner accepted on 5 December 2026; merged at `0c43aec`; tag `f2.2-verified` at the final evidence/handoff baseline |
-| F3.1 | 5 | Parity table, hand-computable fixture, deleted/duplicated-record tests, Go open-loop generator and readers, 5 Python parity syncers, one-clock instrumentation, generator headroom, a 5/5 measure-valid 20/10 one-core cell and a 5/5 valid 20/20 two-core resource cell; one preserved 20/20 one-core saturation failure | [F3.1.md](../engineering/evidence/F3.1.md), archive `f3.1-evidence-20261206.tar.gz`, gate `ba58673` | Owner authorized merge/tag; merged at `c08ac4c`; tag `f3.1-verified` at `283ceac`; main and tag pushed; teach-back separate |
+| F3.1 | 5 | Parity table, hand-computable fixture, deleted/duplicated-record tests, Go open-loop generator and readers, 5 Python parity syncers, one-clock instrumentation, generator headroom, a 5/5 measure-valid 20/10 one-core cell and a 5/5 valid 20/20 two-core resource cell; one preserved 20/20 one-core saturation failure | [F3.1.md](../engineering/evidence/F3.1.md), archive `f3.1-evidence-20261206.tar.gz`, gate `ba58673` | Owner authorized merge/tag; merged and pushed at `c08ac4c`; tag `f3.1-verified` at `283ceac`; `origin/main` `14984ee`; audit corrections recorded; milestone acceptance, teach-back and academic review pending |
 | F4–F8 | — | Aggregation, fault isolation, report freeze, Core integration, and durable acknowledged consumers | [roadmap.md](../engineering/roadmap.md) | Separate authorization and scope |
 
 Chapter 3 is pinned to the F2.1 revision `3658167`; its statements that F2.2 is "proposed" describe that checkout, not the F2.2 branch. Chapter 4 is the F2.2 chapter and supersedes that status. Chapter 5 is the F3.1 measurement chapter; it uses the F2.2 edge but does not add engine features.
@@ -123,7 +123,7 @@ Chapter 5 follows a sender's `200`, a hint that arrives before the ACK, a first 
 3. The fixture has a hint before the sender ACK and a first fetch that returns an empty page. What should the analysis do in each case, and what must it never do with a missing record?
 4. At 20 readers and 20 sends/s on one PostgreSQL core, the database is 90.6% busy and 220 measured offers are skipped. Why is the p99 invalid, and which two things would you change first?
 5. The two-core cell reaches p99 474 ms. Which other variables changed with the second core, and what cell would isolate the database effect?
-6. Why did connection-pool or `shared_buffers` tuning not address the bottleneck? What did the 99.985% buffer hit ratio and the transaction rate tell you?
+6. Why did connection-pool or `shared_buffers` tuning not address the bottleneck? What did the accepted cells' 99.81–99.96% buffer hit ratios and measure-window transaction rates tell you, and why is the saturated pilot's 99.985% not a Cell B figure?
 7. What would falsify the database-bottleneck interpretation, and what is the next experiment for F4?
 
 [Read Chapter 5: Measuring the Last Mile →](05-measuring-the-last-mile.md)
@@ -195,12 +195,14 @@ These terms are used throughout Chapter 4. The earlier glossaries still apply.
 - [Chapter 2: Invitations, Discovery & Idempotent Provisioning](02-invitations-discovery-and-idempotent-provisioning.md)
 - [Chapter 3: Outbox Worker, Leases & Redis Hints](03-outbox-worker-and-redis-hints.md)
 - [Chapter 4: Live Transport, WebSocket Edge & Reconnect](04-live-transport-and-websocket-edge.md)
+- [Chapter 5: Measuring the Last Mile](05-measuring-the-last-mile.md)
 - [F2.1 local verification evidence](../engineering/evidence/F2.1.md)
 - [F2.2 local verification evidence](../engineering/evidence/F2.2.md)
+- [F3.1 local verification evidence](../engineering/evidence/F3.1.md)
 - [Outbox delivery decision](../decisions/outbox-delivery.md)
 - [Live transport decision](../decisions/live-transport.md)
 - [Messaging v1 contract](../contracts/protocol.md)
 - [Standalone messaging report](../reports/standalone-messaging.md)
 - [Roadmap](../engineering/roadmap.md)
 
-Owner comprehension and acceptance remain pending until the owner can explain the paths and limitations of each verified milestone. F2.1 is locally verified at `3658167` with evidence commit `b36e1a3` and tag `f2.1-verified` at `2c9b08e`. F2.2 is locally verified at `b506005` with raw evidence excerpts at `6cd5db6` (`F2.2.md` `12/4` pool-default prose fix at `6c520e9`); it is **not merged to `main`** and **not tagged `f2.2-verified`**, and **owner acceptance is required**. F3–F8 remain separately authorized and out of scope for these chapters.
+Owner comprehension and acceptance remain pending until the owner can explain the paths and limitations of each verified milestone. F2.1 is locally verified at `3658167` with evidence commit `b36e1a3` and tag `f2.1-verified` at `2c9b08e`. F2.2 is locally verified at `b506005` with raw evidence excerpts at `6cd5db6` (`F2.2.md` `12/4` pool-default prose fix at `6c520e9`); it is **merged to `main` at `0c43aec`**, **tagged `f2.2-verified` at `3f3e24f`**, and **owner accepted on 5 December 2026**; teach-back remains separate. F3.1 is measured at `d5196c5`/`a6cae93`, frozen at `ba58673`, merged and pushed at `c08ac4c` with tag `f3.1-verified` at `283ceac`; milestone acceptance, teach-back and academic review are pending. F4–F8 remain separately authorized and out of scope for these chapters.

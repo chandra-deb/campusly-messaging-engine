@@ -2,7 +2,7 @@
 
 A sender gets `200`. The message is durably committed. A hint goes to Redis, an edge socket writes a seven-field frame, and the phone buzzes. It looks delivered.
 
-Then the reader opens the conversation and the message is not there yet. The hint told the client to look; the body still has to be fetched over HTTP, authorized against current membership, and applied in sequence. In the F3.1 measurements, that last mile took longer than the buzz. At the median, the wait was in the **hint path**, not in the history fetch. At the tail, the history fetch grew into a second cost. And at a modest 20 sends/s with one database core, the whole path fell over not because the socket was slow, but because the database was busy.
+Then the reader opens the conversation and the message is not there yet. The hint told the client to look; the body still has to be fetched over HTTP, authorized against current membership, and applied in sequence. In the F3.1 measurements, that last mile took much longer than the sender ACK: the complete-body median was 245 ms in the one-core 10/s cell and 187 ms in the two-core 20/s cell. A batch-trigger diagnostic initially suggested the worker poll and hint path carried most of the median, but an audit found that the reader stamped one hint onto every message in a multi-message fetch; that sub-interval is not a clean per-message decomposition. The end-to-end wait is the defensible number, and at a modest 20 sends/s with one database core the whole path fell over not because the socket was slow, but because the database was busy.
 
 This is the story of a measurement that started with a simple rule: **a hint is not a body, and a sender ACK is not delivery.** It ended with a two-cell baseline, a preserved failure, and a resource finding that is more useful than a single “fast” number.
 
@@ -31,30 +31,30 @@ Five independent repetitions per accepted cell, 20 Go readers plus 5 Python `Roo
 | B, resource sensitivity | 20 + 5 parity | 20/s | 2 | 187 ms | 384 ms | 474 ms | 50.1% | 0 |
 | Preserved pilot | 20 + 5 parity | 20/s | 1 | 386 ms | 834 ms | 1.03 s | 90.6% | 220 |
 
-All 118,600 measured bodies in Cell A and all 238,840 in Cell B completed; there were no missing, duplicated, extra or wrong-body records, and the Python parity subset agreed. The per-recipient p99 is powered at 23,200–48,660 completions per repetition. The per-message “all readers finished” p99 is exploratory because it has only about 1.2k–2.4k messages per repetition.
+All 118,600 measured bodies in Cell A and all 238,840 in Cell B completed; there were no missing, duplicated, extra or wrong-body records, and the Python parity subset agreed. The per-recipient p99 is powered at 23,200–48,660 completions per repetition. The per-message “all readers finished” p99 is exploratory: Cell A has 5,930 messages across five repetitions (1,160–1,209 each) and Cell B 11,942 (2,334–2,433 each), and repetitions are not pooled. The archived per-message bootstrap interval was invalid; the corrected intervals are in the F3.1 evidence.
 
-## The first surprise: the doorbell is the slow part
+## The first surprise: the batch trigger, not the individual hint
 
-The common assumption is that the history fetch is the expensive part and the socket hint is nearly free. At this scale it was the other way around:
+The common assumption is that the history fetch is the expensive part and the socket hint is nearly free. The raw diagnostic at first looked like the other way around:
 
 | Cell | Send → hint p50 | Hint → body p50 | Hint → body p99 |
 | --- | --- | --- | --- |
-| A | ~194 ms | ~16 ms | ~231 ms |
-| B | ~157 ms | ~9 ms | ~142 ms |
+| A | ~195 ms | ~16 ms | ~231 ms |
+| B | ~161 ms | ~9 ms | ~148 ms |
 
-The hint path includes the worker claim, the Redis publish, the edge's per-dispatch membership check and the socket write. The history fetch is a small read at the median. A hint-only benchmark would have missed both the real median and the tail: the body fetch is cheap until the database is contended, and then its p99 becomes hundreds of milliseconds.
+That table is a **batch-trigger diagnostic**, not a per-message decomposition. The worker polls every 250 ms, so hints arrive in waves; 95–96% of Cell A completions and 98.5–98.6% of Cell B completions fetched more than one message, and 70.4%/80.7% piggybacked on an earlier message's hint. The reader stamped the triggering hint's timestamp on every message in the batch, which even produced 3,512/4,704 negative `send→hint` values. The hint path still includes the worker claim, the Redis publish, the edge's per-dispatch membership check and the socket write; the history fetch is still a small read at the median and a tail under database contention. But the audit showed that the clean per-message split was an instrumentation artifact.
 
-That does not make the hint the delivery. It makes the hint the first cost on the path to delivery, and it says where to look when the reader is slow.
+That does not make the hint the delivery. It makes the hint part of the path, and it says the measurement needed one more bug fix before the decomposition could be trusted. The complete-body interval did not have that defect.
 
 ## The second surprise: the database is the line
 
 At 20 sends/s with one pinned PostgreSQL core, the database ran at **90.6% mean / 103.6% max**. The generator's in-flight cap filled, 220 measured offers were skipped, and the per-recipient p99 reached **1.03 s**. That run is not a service result: a saturated generator and database cannot answer “how fast is the service?” It is preserved as an invalid saturation observation.
 
-Lowering to 10 sends/s on the same one-core topology made the database 62.9% mean, met every measured offer and produced a 619 ms p99. Giving PostgreSQL a second core at 20 sends/s made it 48.7% per core, met every offer and produced a 474 ms p99.
+Lowering to 10 sends/s on the same one-core topology made the database 62.9% mean, met every measured offer and produced a 619 ms p99. Giving PostgreSQL a second core at 20 sends/s made it 50.1% per core (49.4–52.0%), met every offer and produced a 474 ms p99.
 
-The tempting fix was PostgreSQL connection tuning. The data says no: the buffer hit ratio was **99.985%**, temp bytes were zero, and the wait profile was dominated by client-idle time with only small tuple/transaction-id lock waits and negligible WAL/IO waits. The database executed roughly 1,125–1,279 transactions/s. More connection slots would add concurrency to a busy core, not remove the query/transaction cost. The lever was resource allocation and query rate: a second core gave the database scheduling headroom, and the lower rate reduced the query count.
+The tempting fix was PostgreSQL connection tuning. The data says no: the accepted cells' buffer hit ratios were 99.91–99.96% (A) and 99.81–99.90% (B); the 99.985% figure belongs to the saturated one-core pilot. Temp bytes were zero, and the accepted cells' wait profile was dominated by client-idle time with only 0.5–4.2% non-idle samples and small tuple/transaction-id lock counts; the saturated pilot separately recorded 16.2% non-idle and 80.2% of active backends on tuple/transaction-id locks. Measure-window transaction rates were about 689–715/s in Cell A and 1,238–1,294/s in Cell B. More connection slots would add concurrency to a busy core, not remove the query/transaction cost. The lever was resource allocation and query rate: a second core gave the database scheduling headroom, and the lower rate reduced the query count.
 
-The second core did not halve the work. The two-core cell used about 0.97 cores of total database CPU — roughly the same work as the one-core 20/20 attempt — but spread over two cores, so concurrent backends could make progress instead of queueing. That is why the p99 fell even though the total CPU was similar.
+The second core did not halve the work. The two-core cell used about 1.00 cores of total database CPU (0.99–1.04) — roughly the same work as the one-core 20/20 attempt — but spread over two cores, so concurrent backends could make progress instead of queueing. That is why the p99 fell even though the total CPU was similar.
 
 ## Why the two-core cell is not a clean causal proof
 
@@ -70,13 +70,13 @@ The 20/20 one-core run is kept in the evidence archive with its 287 skipped offe
 
 The F2.2 edge added three candidate costs: one Redis subscription per socket, one membership query per dispatch, and one HTTP history fetch per reader. At 20 readers plus 5 parity readers, the edge and Redis stayed cheap relative to PostgreSQL. The database membership checks and history reads were the first limit. That changes the F4 question: subscription aggregation may reduce broker subscriptions and hint copies, but it may not move the reader-visible p99 unless it also reduces database work. A membership cache or change feed, or batching the history read, is a different decision with its own consistency and revocation consequences. F4 should test whether aggregation reaches the reader, not only whether it lowers broker traffic.
 
-The 50-reader cell, queue saturation, replica/issuer/broker faults and a Core or historical-B0 comparison remain open. The two accepted cells are a bounded A2 baseline, not a general throughput claim. They were measured on one 4-vCPU Codespace over loopback with synthetic identities and bodies; a different host may differ.
+The 50-reader cell, queue saturation, replica/issuer/broker faults and a Core or historical-B0 comparison remain open. The two accepted cells are a bounded A2 baseline, not a general throughput claim. They were measured on one Codespace with four logical CPUs (two physical cores × two SMT threads) over loopback with synthetic identities and bodies; the collector and parity clients were unpinned, and a different host may differ.
 
 ## The lesson
 
 Measure the last mile, not the doorbell. A hint is a wake-up signal; the body is the authorization and the fetch. At this scale the database, not the socket, was the line, and the cheapest way to make the line move was to give it more breathing room and reduce the number of queries — not to buy more connection slots.
 
-**The one-sentence version:** at 10 sends/s one PostgreSQL core delivered every measured body at p99 619 ms; at 20 sends/s the one-core cell saturated and is invalid, while two cores delivered every measured body at p99 474 ms — and the hint path, not the history walk, dominated the median.
+**The one-sentence version:** at 10 sends/s one PostgreSQL core delivered every measured body at p99 619 ms; at 20 sends/s the one-core cell saturated and is invalid, while two cores delivered every measured body at p99 474 ms. The batch-trigger diagnostic pointed at the worker/hint path, but the audit showed that a clean per-message split was not measured; the complete-body wait is the result.
 
 ---
 

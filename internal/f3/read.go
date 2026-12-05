@@ -188,6 +188,7 @@ func readerLoop(
 
 	type readResult struct {
 		payload []byte
+		readNS  int64
 		err     error
 	}
 	reads := make(chan readResult, 64)
@@ -196,8 +197,9 @@ func readerLoop(
 	go func() {
 		for {
 			_, payload, err := conn.ReadMessage()
+			readNS := MonotonicNS()
 			select {
-			case reads <- readResult{payload: payload, err: err}:
+			case reads <- readResult{payload: payload, readNS: readNS, err: err}:
 			case <-readDone:
 				return
 			}
@@ -230,7 +232,7 @@ func readerLoop(
 		}
 		applied, err := catchUp(
 			ctx, cfg, reader, client, done.LastSeq, 0, &cursor, attempts,
-			recipients, fetches, events,
+			recipients, fetches,
 		)
 		completed.Add(int64(applied))
 		if err != nil {
@@ -289,10 +291,9 @@ func readerLoop(
 			if envelope.Hint.Seq <= cursor {
 				continue
 			}
-			hintNS := MonotonicNS()
 			applied, err := catchUp(
-				ctx, cfg, reader, client, envelope.Hint.Seq, hintNS, &cursor, attempts,
-				recipients, fetches, events,
+				ctx, cfg, reader, client, envelope.Hint.Seq, result.readNS, &cursor, attempts,
+				recipients, fetches,
 			)
 			completed.Add(int64(applied))
 			if err != nil {
@@ -346,7 +347,7 @@ func catchUp(
 	hintNS int64,
 	cursor *int64,
 	attempts map[int64]int,
-	recipients, fetches, events *RecordWriter,
+	recipients, fetches *RecordWriter,
 ) (int, error) {
 	if target <= *cursor {
 		return 0, nil
@@ -365,84 +366,65 @@ func catchUp(
 		fetchStart := MonotonicNS()
 		messages, status, err := fetchHistory(ctx, client, cfg, reader, after, cfg.Workload.HistoryPageLimit)
 		fetchEnd := MonotonicNS()
-		if err != nil || status != http.StatusOK {
-			attempts[target]++
-			if writeErr := fetches.Write(FetchRecord{
-				V: SchemaVersion, Type: "fetch", RunID: cfg.RunID, Rep: cfg.Rep,
-				RoomID: cfg.RoomID, Seq: target, Recipient: reader.ID,
-				Attempt: attempts[target], After: after, StartNS: fetchStart, EndNS: fetchEnd,
-				Status: status, Pages: 0, Messages: 0, MaxSeq: after,
-				Error: errorCategory(err),
-			}); writeErr != nil {
-				return appliedTotal, writeErr
-			}
-			if time.Now().After(deadline) {
-				return appliedTotal, fmt.Errorf("fetch timeout for seq %d", target)
-			}
-			if err := sleepContext(ctx, retry); err != nil {
-				return appliedTotal, err
-			}
-			continue
+		attempts[target]++
+		fetch := FetchRecord{
+			V: SchemaVersion, Type: "fetch", RunID: cfg.RunID, Rep: cfg.Rep,
+			RoomID: cfg.RoomID, Seq: target, Recipient: reader.ID,
+			Attempt: attempts[target], After: after, StartNS: fetchStart, EndNS: fetchEnd,
+			Status: status, MaxSeq: after, Messages: len(messages),
+			AppliedThrough: cursor,
 		}
-		maxSeq := after
+		if err != nil {
+			fetch.Error = errorCategory(err)
+		} else {
+			fetch.Pages = 1
+		}
+		var applyErr error
 		for _, message := range messages {
-			if message.Seq > maxSeq {
-				maxSeq = message.Seq
-			}
+			fetch.MaxSeq = max(fetch.MaxSeq, message.Seq)
 		}
-		applied := 0
 		for _, message := range messages {
 			if message.Seq != *cursor+1 {
 				continue
 			}
 			appliedAt := MonotonicNS()
 			*cursor = message.Seq
-			attempts[message.Seq]++
+			appliedTotal++
+			fetchCount := attempts[message.Seq]
 			var hint *int64
-			if hintNS > 0 {
-				value := hintNS
-				hint = &value
+			if message.Seq != target {
+				fetchCount++ // The request that applied this body targeted another sequence.
+			} else if hintNS > 0 {
+				hint = &hintNS
 			}
-			if err := recipients.Write(RecipientRecord{
+			delete(attempts, message.Seq)
+			applyErr = recipients.Write(RecipientRecord{
 				V: SchemaVersion, Type: "recipient", RunID: cfg.RunID, Rep: cfg.Rep,
 				RoomID: cfg.RoomID, Seq: message.Seq, Recipient: reader.ID,
 				HintNS: hint, AppliedNS: &appliedAt, Status: "ok",
-				FetchCount: attempts[message.Seq],
-			}); err != nil {
-				return appliedTotal, err
+				FetchCount: fetchCount,
+			})
+			if applyErr != nil {
+				break
 			}
-			if err := fetches.Write(FetchRecord{
-				V: SchemaVersion, Type: "fetch", RunID: cfg.RunID, Rep: cfg.Rep,
-				RoomID: cfg.RoomID, Seq: message.Seq, Recipient: reader.ID,
-				Attempt: attempts[message.Seq], After: after, StartNS: fetchStart, EndNS: fetchEnd,
-				Status: status, Pages: 1, Messages: len(messages), MaxSeq: maxSeq,
-			}); err != nil {
-				return appliedTotal, err
-			}
-			applied++
-			appliedTotal++
+		}
+		if err == nil && *cursor == after {
+			fetch.Error = "not_visible"
+		}
+		if err := fetches.Write(fetch); err != nil {
+			return appliedTotal, err
+		}
+		if applyErr != nil {
+			return appliedTotal, applyErr
 		}
 		if target <= *cursor {
 			return appliedTotal, nil
 		}
-		if len(messages) == cfg.Workload.HistoryPageLimit {
-			continue
-		}
-		if applied > 0 {
-			continue
-		}
-		attempts[target]++
-		if err := fetches.Write(FetchRecord{
-			V: SchemaVersion, Type: "fetch", RunID: cfg.RunID, Rep: cfg.Rep,
-			RoomID: cfg.RoomID, Seq: target, Recipient: reader.ID,
-			Attempt: attempts[target], After: after, StartNS: fetchStart, EndNS: fetchEnd,
-			Status: status, Pages: 1, Messages: len(messages), MaxSeq: maxSeq,
-			Error: "not_visible",
-		}); err != nil {
-			return appliedTotal, err
-		}
 		if time.Now().After(deadline) {
 			return appliedTotal, fmt.Errorf("fetch timeout for seq %d", target)
+		}
+		if *cursor > after {
+			continue
 		}
 		if err := sleepContext(ctx, retry); err != nil {
 			return appliedTotal, err

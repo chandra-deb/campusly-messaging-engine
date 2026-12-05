@@ -34,6 +34,8 @@ WORKER_CPUSET="${WORKER_CPUSET:-2}"
 REDIS_CPUSET="${REDIS_CPUSET:-2}"
 GENERATOR_CPUSET="${GENERATOR_CPUSET:-2}"
 READER_CPUSET="${READER_CPUSET:-3}"
+COLLECTOR_CPUSET="${COLLECTOR_CPUSET:-}"
+PARITY_CPUSET="${PARITY_CPUSET:-}"
 MAX_IN_FLIGHT="${MAX_IN_FLIGHT:-8}"
 
 if [[ -e "$RUN_DIR" ]]; then
@@ -56,6 +58,11 @@ if (( $(nproc) < 4 )); then
   echo "F3.1 core pinning needs at least 4 logical CPUs; found $(nproc)." >&2
   exit 2
 fi
+for cpuset in "$COLLECTOR_CPUSET" "$PARITY_CPUSET"; do
+  if [[ -n "$cpuset" ]]; then
+    taskset -c "$cpuset" true
+  fi
+done
 
 if [[ -n "$(git status --porcelain)" ]]; then
   echo "Working tree is dirty. Commit the harness before a measured run." >&2
@@ -75,7 +82,11 @@ printf '%s\n' "$0 $*" > "$RUN_DIR/run/command.txt"
   echo "run_id=$RUN_ID"
   echo "readers=$READERS rate=$RATE warmup=$WARMUP measure=$MEASURE drain=$DRAIN seed=$SEED rep=$REP"
   echo "cpuset db=$DB_CPUSET api=$API_CPUSET edge=$EDGE_CPUSET worker=$WORKER_CPUSET redis=$REDIS_CPUSET generator=$GENERATOR_CPUSET readers=$READER_CPUSET max_in_flight=$MAX_IN_FLIGHT"
+  echo "collector_cpuset=${COLLECTOR_CPUSET:-unpinned} parity_cpuset=${PARITY_CPUSET:-unpinned}"
   echo "nproc=$(nproc)"
+  go version
+  lscpu
+  lscpu --extended=CPU,CORE,SOCKET
   free -h || true
   docker version --format '{{.Server.Version}}' || true
   docker compose version || true
@@ -165,15 +176,18 @@ python3 scripts/f3.1/prepare_run.py \
   --compose-project "$COMPOSE_PROJECT_NAME"
 
 echo "== start the metrics collector =="
-python3 scripts/f3.1/collect_metrics.py \
+collector=(python3 scripts/f3.1/collect_metrics.py \
   --run-dir "$RUN_DIR" \
   --project "$COMPOSE_PROJECT_NAME" \
   --interval 1 \
   --stop-file "$RUN_DIR/run/collector.stop" \
   --api-base "http://127.0.0.1:$API_PORT" \
   --worker-base "http://127.0.0.1:$WORKER_PORT" \
-  --edge-base "http://127.0.0.1:$EDGE_OPS_PORT" \
-  > "$RUN_DIR/logs/collector.log" 2>&1 &
+  --edge-base "http://127.0.0.1:$EDGE_OPS_PORT")
+if [[ -n "$COLLECTOR_CPUSET" ]]; then
+  collector=(taskset -c "$COLLECTOR_CPUSET" "${collector[@]}")
+fi
+"${collector[@]}" > "$RUN_DIR/logs/collector.log" 2>&1 &
 COLLECTOR_PID=$!
 
 echo "== start readers (core $READER_CPUSET) =="
@@ -192,10 +206,13 @@ fi
 echo "readers ready"
 
 echo "== start Python parity syncers =="
-python3 scripts/f3.1/parity_syncers.py \
+parity=(python3 scripts/f3.1/parity_syncers.py \
   --config "$PRIVATE_DIR/run.json" \
-  --run-dir "$RUN_DIR" \
-  > "$RUN_DIR/logs/parity.log" 2>&1 &
+  --run-dir "$RUN_DIR")
+if [[ -n "$PARITY_CPUSET" ]]; then
+  parity=(taskset -c "$PARITY_CPUSET" "${parity[@]}")
+fi
+"${parity[@]}" > "$RUN_DIR/logs/parity.log" 2>&1 &
 PARITY_PID=$!
 for _ in $(seq 1 120); do
   [[ -f "$RUN_DIR/run/python.ready" ]] && break
@@ -257,14 +274,14 @@ fi
 
 if [[ -n "$COLLECTOR_PID" ]]; then
   touch "$RUN_DIR/run/collector.stop"
-  wait "$COLLECTOR_PID" || true
+  wait "$COLLECTOR_PID" || STATUS=1
   COLLECTOR_PID=""
 fi
 
 echo "== analyze =="
 python3 docs/experiments/f3.1/analysis/analyze.py \
   --run-dir "$RUN_DIR" \
-  --out "$RUN_DIR/analysis" || STATUS=1
+  --out "$RUN_DIR/analysis" --strict-headroom || STATUS=1
 
 echo "== check Python parity =="
 python3 scripts/f3.1/check_parity.py --run-dir "$RUN_DIR" || STATUS=1
