@@ -1,0 +1,17 @@
+go vet ./...
+go test -race -count=1 ./...
+ok  	campusly.dev/messaging/cmd/devissuer	1.172s
+ok  	campusly.dev/messaging/cmd/messaging	1.209s
+ok  	campusly.dev/messaging/internal/broker	2.650s
+ok  	campusly.dev/messaging/internal/edge	6.544s
+ok  	campusly.dev/messaging/internal/httpapi	1.805s
+ok  	campusly.dev/messaging/internal/identity	1.236s
+ok  	campusly.dev/messaging/internal/outbox	1.623s
+ok  	campusly.dev/messaging/internal/storage	1.138s
+ok  	campusly.dev/messaging/migrations	1.025s
+python3 -B -m unittest tests/test_sdk.py
+...............................................................
+----------------------------------------------------------------------
+Ran 63 tests in 8.370s
+
+OK

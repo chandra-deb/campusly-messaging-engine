@@ -4,9 +4,13 @@ info:
   version: 1.0.0
   description: >-
     Versioned HTTP client contract for the app-scoped messaging API. F2.1 adds a separate outbox
-    worker subcommand that publishes metadata-only hints to Redis; it is not part of this HTTP
-    contract, and the API itself remains independent of Redis. The API and worker require schema
-    v4 in F2.1. WebSockets and acknowledged durable consumers are not part of this document.
+    worker subcommand that publishes metadata-only hints to Redis. F2.2 adds a separate messaging
+    edge process with a WebSocket hint listener (GET /v1/ws on its own listener) that delivers
+    read-only Hint v1 wake-up signals, plus operational /healthz, /readyz and /metrics endpoints
+    on its own operations listener; neither is part of this HTTP document. HTTP /v1 remains
+    independent of Redis in F2.2, and GET /v1/conversations/{id}/messages?after=<cursor> remains
+    the sole source of message bodies and canonical order. The API, worker and edge require schema
+    v4; acknowledged durable consumers are not part of this document.
 security: [{ bearer: [] }]
 paths:
   /v1/conversations:

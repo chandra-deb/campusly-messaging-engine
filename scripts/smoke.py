@@ -8,7 +8,7 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sdk/python"))
-from messaging import Client
+from messaging import Client, RoomSyncer
 
 
 def _valid_port(port):
@@ -49,6 +49,18 @@ def worker_host_port():
 
 
 WORKER_BASE = "http://127.0.0.1:" + worker_host_port()
+
+
+def edge_ws_host_port():
+    return _service_port("MESSAGING_EDGE_WS_PORT", "edge", 8092, "18096")
+
+
+def edge_ops_host_port():
+    return _service_port("MESSAGING_EDGE_OPS_PORT", "edge", 8093, "18097")
+
+
+EDGE_OPS_BASE = "http://127.0.0.1:" + edge_ops_host_port()
+EDGE_WS_URL = "ws://127.0.0.1:" + edge_ws_host_port() + "/v1/ws"
 
 
 def token(kind, subject, scope):
@@ -115,3 +127,16 @@ if __name__ == "__main__":
     ready(WORKER_BASE, label="outbox worker")
     wait_for_outbox()
     print("PASS outbox worker publish")
+    ready(EDGE_OPS_BASE, label="websocket edge")
+    syncer = RoomSyncer(reader, EDGE_WS_URL, room, cursor=1, timeout=15.0)
+    try:
+        syncer.start()
+        sent2 = agent.send(room, "smoke-2", "Synthetic live hint")
+        assert sent2["seq"] == 2
+        syncer.wait_for_seq(2, timeout=15.0, reconnect=False)
+        assert syncer.max_hint_seq >= 2
+        assert syncer.messages[-1] == sent2
+        assert syncer.cursor == 2
+    finally:
+        syncer.close()
+    print("PASS edge live hint and history sync")

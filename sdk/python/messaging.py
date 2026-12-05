@@ -1,8 +1,58 @@
 """Synchronous v1 reference client. Obtain a messaging token for each request."""
+import base64
+import collections
+from datetime import datetime
+import hashlib
 import json
+import os
+import random
+import re
+import select
+import socket
+import ssl
+import struct
+import threading
+import time
 from urllib.error import HTTPError
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
+
+WS_CLOSE_NORMAL = 1000
+WS_CLOSE_SERVICE_RESTART = 1012
+WS_CLOSE_AUTH_FAILED = 4401
+WS_CLOSE_NOT_AUTHORIZED = 4403
+WS_CLOSE_ADMISSION_INVALID = 4408
+WS_CLOSE_SLOW_CONSUMER = 4409
+WS_CLOSE_CONNECTION_LIMIT = 4429
+WS_CLOSE_UNAVAILABLE = 4503
+
+_WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+_OPCODE_CONTINUATION = 0x0
+_OPCODE_TEXT = 0x1
+_OPCODE_BINARY = 0x2
+_OPCODE_CLOSE = 0x8
+_OPCODE_PING = 0x9
+_OPCODE_PONG = 0xA
+_RESERVED_CLOSE_CODES = frozenset((1005, 1006, 1015))
+_MAX_MESSAGE_BYTES = 64 * 1024 * 1024
+_MAX_HANDSHAKE_BYTES = 64 * 1024
+_HINT_FIELDS = {"schema_version", "event_id", "event_type", "app",
+                "conversation_id", "seq", "created_at"}
+_LOWER_UUID_RE = re.compile(r"\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z")
+_APP_RE = re.compile(r"\A[A-Za-z0-9._-]{1,128}\Z")
+_CREATED_AT_RE = re.compile(r"\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z\Z")
+_MAX_INT64 = (1 << 63) - 1
+
+
+def _strict_json_object(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise ValueError(f"duplicate JSON key: {key}")
+        out[key] = value
+    return out
+
+Frame = collections.namedtuple("Frame", ("fin", "opcode", "payload"))
 
 
 class MessagingError(Exception):
@@ -115,3 +165,1019 @@ class Client:
     def history(self, room, after=0, limit=50):
         query = urlencode(dict(after=after, limit=limit))
         return self.request("GET", self.path(room) + "/messages?" + query)["messages"]
+
+
+class WebSocketError(Exception):
+    """Transport, upgrade or RFC 6455 protocol failure."""
+
+    def __init__(self, message, *, status=None, headers=None, body=None):
+        super().__init__(message)
+        self.status = status
+        self.headers = headers if headers is not None else {}
+        self.body = body
+
+
+class WebSocketClosed(WebSocketError):
+    """The peer sent an RFC 6455 Close frame."""
+
+    def __init__(self, code, reason="", *, status=None, headers=None, body=None):
+        super().__init__(f"websocket closed: {code} {reason}".strip(),
+                         status=status, headers=headers, body=body)
+        self.code = code
+        self.reason = reason
+
+
+class SyncGapError(Exception):
+    """Canonical history is not contiguous with the local cursor."""
+
+
+def _host_header(host, port, default_port):
+    literal = f"[{host}]" if ":" in host else host
+    return literal if port == default_port else f"{literal}:{port}"
+
+
+def _parse_response(head):
+    lines = head.decode("iso-8859-1").split("\r\n")
+    if not lines or not lines[0]:
+        raise WebSocketError("empty HTTP upgrade response")
+    parts = lines[0].split(" ", 2)
+    if len(parts) < 2 or not parts[1].isdigit():
+        raise WebSocketError("malformed HTTP status line")
+    version, status = parts[0], int(parts[1])
+    headers = {}
+    for line in lines[1:]:
+        if not line:
+            continue
+        name, separator, value = line.partition(":")
+        if not separator:
+            raise WebSocketError("malformed HTTP upgrade header")
+        headers[name.strip().lower()] = value.strip()
+    return version, status, headers
+
+
+class WebSocketConnection:
+    """Minimal client-side RFC 6455 connection over a plain or TLS socket."""
+
+    @classmethod
+    def connect(cls, url, *, headers=None, origin=None, timeout=10.0,
+                rcvbuf=None, ssl_context=None, auto_pong=True):
+        parts = urlsplit(url)
+        if parts.scheme not in ("ws", "wss"):
+            raise WebSocketError("websocket URL must use ws:// or wss://")
+        if not parts.hostname:
+            raise WebSocketError("websocket URL has no host")
+        host = parts.hostname
+        secure = parts.scheme == "wss"
+        port = parts.port or (443 if secure else 80)
+        path = parts.path or "/"
+        if parts.query:
+            path += "?" + parts.query
+        elif "?" in url.split("#", 1)[0]:
+            # Preserve a bare trailing "?"; the edge rejects every query,
+            # including an empty one, with 400 invalid_request.
+            path += "?"
+
+        sock = None
+        last_error = None
+        try:
+            addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except OSError as error:
+            raise WebSocketError(f"websocket connect failed: {error}") from error
+        for family, socktype, proto, _, address in addresses:
+            try:
+                candidate = socket.socket(family, socktype, proto)
+            except OSError as error:
+                last_error = error
+                continue
+            try:
+                # Set the receive window before connect so a deterministic
+                # slow-consumer test can shrink it before the handshake.
+                if rcvbuf is not None:
+                    candidate.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, int(rcvbuf))
+                candidate.settimeout(timeout)
+                candidate.connect(address)
+            except OSError as error:
+                last_error = error
+                candidate.close()
+                continue
+            sock = candidate
+            break
+        if sock is None:
+            raise WebSocketError(f"websocket connect failed: {last_error}") from last_error
+
+        try:
+            if secure:
+                context = ssl_context if ssl_context is not None else ssl.create_default_context()
+                sock = context.wrap_socket(sock, server_hostname=host)
+
+            key = base64.b64encode(os.urandom(16)).decode("ascii")
+            request = {
+                "Host": _host_header(host, port, 443 if secure else 80),
+                "Upgrade": "websocket",
+                "Connection": "Upgrade",
+                "Sec-WebSocket-Key": key,
+                "Sec-WebSocket-Version": "13",
+            }
+            if origin is not None:
+                request["Origin"] = origin
+            if headers:
+                request.update({str(name): str(value) for name, value in dict(headers).items()})
+            raw = f"GET {path} HTTP/1.1\r\n"
+            raw += "".join(f"{name}: {value}\r\n" for name, value in request.items())
+            raw += "\r\n"
+            sock.sendall(raw.encode("iso-8859-1"))
+
+            collected = bytearray()
+            while b"\r\n\r\n" not in collected:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    raise WebSocketError("connection closed during websocket handshake")
+                collected.extend(chunk)
+                if len(collected) > _MAX_HANDSHAKE_BYTES:
+                    raise WebSocketError("websocket handshake response too large")
+            head, _, remainder = bytes(collected).partition(b"\r\n\r\n")
+            version, status, response_headers = _parse_response(head)
+            if version != "HTTP/1.1" or status != 101:
+                body = _read_error_body(sock, response_headers, remainder, timeout)
+                raise WebSocketError(f"websocket upgrade failed: HTTP {status}",
+                                     status=status, headers=response_headers, body=body)
+
+            upgrade_hdr = response_headers.get("upgrade", "").strip().lower()
+            conn_tokens = {tok.strip().lower() for tok in response_headers.get("connection", "").split(",") if tok.strip()}
+            if upgrade_hdr != "websocket" or "upgrade" not in conn_tokens:
+                raise WebSocketError("missing Upgrade or Connection header in 101 response")
+
+            expected = base64.b64encode(
+                hashlib.sha1((key + _WS_GUID).encode("ascii")).digest()).decode("ascii")
+            if response_headers.get("sec-websocket-accept") != expected:
+                raise WebSocketError("invalid Sec-WebSocket-Accept")
+
+            sock.settimeout(None)
+            return cls(sock, url=url, response_headers=response_headers,
+                       buffered=remainder, auto_pong=auto_pong)
+        except WebSocketError:
+            try:
+                sock.close()
+            except OSError:
+                pass
+            raise
+        except OSError as error:
+            try:
+                sock.close()
+            except OSError:
+                pass
+            raise WebSocketError(f"websocket handshake failed: {error}") from error
+        except BaseException:
+            try:
+                sock.close()
+            except OSError:
+                pass
+            raise
+
+    def __init__(self, sock, *, url=None, response_headers=None, buffered=b"",
+                 auto_pong=True):
+        self._sock = sock
+        self._raw_sock = sock
+        self.url = url
+        self.response_headers = response_headers or {}
+        self._recv_buffer = bytearray(buffered or b"")
+        self._frag_opcode = None
+        self._frag_payload = bytearray()
+        self._write_lock = threading.Lock()
+        self._closed = False
+        self._close_sent = False
+        self._close_received = False
+        self.auto_pong = auto_pong
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+        return False
+
+    # -- outbound frames -------------------------------------------------
+
+    @staticmethod
+    def _encode_frame(opcode, payload, fin=True):
+        payload = bytes(payload)
+        if opcode & 0x8 and len(payload) > 125:
+            raise ValueError("control frame payload exceeds 125 bytes")
+        first = (0x80 if fin else 0x00) | (opcode & 0x0F)
+        length = len(payload)
+        if length < 126:
+            header = bytes((first, 0x80 | length))
+        elif length < 65536:
+            header = bytes((first, 0x80 | 126)) + struct.pack("!H", length)
+        else:
+            header = bytes((first, 0x80 | 127)) + struct.pack("!Q", length)
+        mask = os.urandom(4)
+        masked = bytes(byte ^ mask[index & 3] for index, byte in enumerate(payload))
+        return header + mask + masked
+
+    def send_raw_frame(self, opcode, payload=b"", fin=True):
+        if isinstance(payload, str):
+            payload = payload.encode("utf-8")
+        frame = self._encode_frame(opcode, payload, fin)
+        with self._write_lock:
+            sock = self._sock
+            if self._closed or sock is None:
+                raise WebSocketError("websocket is closed")
+            try:
+                sock.sendall(frame)
+            except OSError as error:
+                raise WebSocketError(f"websocket send failed: {error}") from error
+
+    def send_text(self, text):
+        self.send_raw_frame(_OPCODE_TEXT, text.encode("utf-8"))
+
+    def send_binary(self, data):
+        self.send_raw_frame(_OPCODE_BINARY, data)
+
+    def send_ping(self, payload=b""):
+        self.send_raw_frame(_OPCODE_PING, payload)
+
+    def send_pong(self, payload=b""):
+        self.send_raw_frame(_OPCODE_PONG, payload)
+
+    def close(self, code=WS_CLOSE_NORMAL, reason=""):
+        reason_bytes = reason.encode("utf-8") if isinstance(reason, str) else bytes(reason)
+        if len(reason_bytes) > 123:
+            raise ValueError("close reason exceeds 123 bytes")
+        if code is not None:
+            code_int = int(code)
+            if code_int < 1000 or code_int >= 5000 or code_int in _RESERVED_CLOSE_CODES:
+                raise ValueError(f"invalid wire close code: {code_int}")
+            payload = struct.pack("!H", code_int) + reason_bytes
+        else:
+            if reason_bytes:
+                raise ValueError("close reason requires a close code")
+            payload = b""
+        # Bounded acquisition avoids hanging forever if another thread is stuck
+        # in sendall() on a stalled TCP socket; tearing down _raw_sock wakes both
+        # without clearing _sock out from under an active _write_lock holder.
+        acquired = self._write_lock.acquire(timeout=0.2)
+        if acquired:
+            try:
+                sock = self._sock
+                self._sock = None
+                self._raw_sock = None
+                was_closed = self._closed
+                self._closed = True
+                if not was_closed and sock is not None:
+                    self._close_sent = True
+                    try:
+                        # Best-effort Close frame without mutating shared
+                        # settimeout() on SSL sockets or blocking on a full buffer.
+                        if not isinstance(sock, ssl.SSLSocket):
+                            _, writable, _ = select.select([], [sock], [], 0.1)
+                            if writable:
+                                sock.send(self._encode_frame(_OPCODE_CLOSE, payload),
+                                          getattr(socket, "MSG_DONTWAIT", 0))
+                        else:
+                            sock.settimeout(0.2)
+                            sock.sendall(self._encode_frame(_OPCODE_CLOSE, payload))
+                    except (OSError, ValueError):
+                        pass
+            finally:
+                self._write_lock.release()
+        else:
+            self._closed = True
+            sock = self._raw_sock
+            self._raw_sock = None
+        if sock is not None:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+    # -- inbound frames --------------------------------------------------
+
+    def _ensure_buffered(self, size, deadline):
+        while len(self._recv_buffer) < size:
+            sock = self._sock
+            if sock is None:
+                raise WebSocketError("websocket is closed")
+            try:
+                if deadline is not None:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError("websocket receive timed out")
+                    sock.settimeout(remaining)
+                else:
+                    sock.settimeout(None)
+                chunk = sock.recv(65536)
+            except TimeoutError:
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise
+                continue
+            except OSError as error:
+                raise WebSocketError(f"websocket receive failed: {error}") from error
+            if not chunk:
+                raise WebSocketError("connection closed unexpectedly")
+            self._recv_buffer.extend(chunk)
+
+    def recv_raw_frame(self, timeout=None):
+        """Return the next wire frame without fragment assembly or control handling."""
+        deadline = None if timeout is None else time.monotonic() + timeout
+        self._ensure_buffered(2, deadline)
+        first, second = self._recv_buffer[0], self._recv_buffer[1]
+        fin = bool(first & 0x80)
+        opcode = first & 0x0F
+        if first & 0x70:
+            self._abort("websocket frame uses reserved bits")
+        if second & 0x80:
+            self._abort("server frames must not be masked")
+        length = second & 0x7F
+        if opcode not in (_OPCODE_CONTINUATION, _OPCODE_TEXT, _OPCODE_BINARY,
+                          _OPCODE_CLOSE, _OPCODE_PING, _OPCODE_PONG):
+            self._abort(f"unknown websocket opcode {opcode}")
+        if opcode & 0x8 and (not fin or length > 125):
+            self._abort("invalid websocket control frame")
+        header_len = 2
+        if length == 126:
+            header_len = 4
+            self._ensure_buffered(header_len, deadline)
+            length = struct.unpack("!H", self._recv_buffer[2:4])[0]
+        elif length == 127:
+            header_len = 10
+            self._ensure_buffered(header_len, deadline)
+            length = struct.unpack("!Q", self._recv_buffer[2:10])[0]
+            if length & (1 << 63):
+                self._abort("invalid 64-bit websocket frame length")
+        if length > _MAX_MESSAGE_BYTES:
+            self._abort("websocket frame exceeds the message limit")
+        total = header_len + length
+        self._ensure_buffered(total, deadline)
+        payload = bytes(self._recv_buffer[header_len:total]) if length else b""
+        del self._recv_buffer[:total]
+        return Frame(fin, opcode, payload)
+
+    def recv_frame(self, timeout=None):
+        """Return the next complete data message, handling control frames."""
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while True:
+            remaining = None if deadline is None else deadline - time.monotonic()
+            if remaining is not None and remaining <= 0:
+                raise TimeoutError("websocket receive timed out")
+            frame = self.recv_raw_frame(remaining)
+            if frame.opcode == _OPCODE_CLOSE:
+                self._handle_close(frame.payload)
+            if frame.opcode == _OPCODE_PING:
+                if self.auto_pong:
+                    self.send_pong(frame.payload)
+                continue
+            if frame.opcode == _OPCODE_PONG:
+                continue
+            if frame.opcode in (_OPCODE_TEXT, _OPCODE_BINARY):
+                if self._frag_opcode is not None:
+                    self._abort("new data frame during a fragmented message")
+                if frame.fin:
+                    return frame
+                if len(frame.payload) > _MAX_MESSAGE_BYTES:
+                    self._abort("websocket message exceeds the message limit")
+                self._frag_opcode = frame.opcode
+                self._frag_payload = bytearray(frame.payload)
+            elif frame.opcode == _OPCODE_CONTINUATION:
+                if self._frag_opcode is None:
+                    self._abort("unexpected continuation frame")
+                if len(self._frag_payload) + len(frame.payload) > _MAX_MESSAGE_BYTES:
+                    self._frag_opcode = None
+                    self._frag_payload = bytearray()
+                    self._abort("websocket message exceeds the message limit")
+                self._frag_payload.extend(frame.payload)
+                if frame.fin:
+                    opcode = self._frag_opcode
+                    assembled = bytes(self._frag_payload)
+                    self._frag_opcode = None
+                    self._frag_payload = bytearray()
+                    return Frame(True, opcode, assembled)
+
+    def recv_text(self, timeout=None):
+        frame = self.recv_frame(timeout)
+        if frame.opcode != _OPCODE_TEXT:
+            raise WebSocketError("expected a websocket text frame")
+        try:
+            return frame.payload.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise WebSocketError("websocket text frame is not valid UTF-8") from error
+
+    def _handle_close(self, payload):
+        if len(payload) == 1:
+            self._abort("invalid websocket close payload")
+        code = 1005
+        reason = ""
+        if payload:
+            code = struct.unpack("!H", payload[:2])[0]
+            try:
+                reason = payload[2:].decode("utf-8")
+            except UnicodeDecodeError:
+                self._abort("invalid UTF-8 in websocket close reason")
+        self._close_received = True
+        was_closed = self._closed
+        if not payload:
+            reply_code = WS_CLOSE_NORMAL
+            reply_reason = ""
+        elif code < 1000 or code >= 5000 or code in _RESERVED_CLOSE_CODES:
+            reply_code = 1002
+            reply_reason = ""
+        else:
+            reply_code = code
+            reply_reason = reason if len(reason.encode("utf-8")) <= 123 else ""
+        self.close(code=reply_code, reason=reply_reason)
+        if was_closed:
+            self._shutdown_socket()
+        raise WebSocketClosed(code, reason)
+
+    def _abort(self, message):
+        try:
+            if not self._closed:
+                self.close(1002, "protocol error")
+        except (OSError, ValueError, WebSocketError):
+            pass
+        raise WebSocketError(message)
+
+    def _shutdown_socket(self):
+        sock = self._sock
+        self._sock = None
+        if sock is not None:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+
+def _read_error_body(sock, headers, remainder, timeout):
+    """Read a bounded upgrade-error body; never let a keep-alive stall the caller."""
+    amount = 0
+    try:
+        amount = int(headers.get("content-length", "0"))
+    except ValueError:
+        amount = 0
+    amount = max(0, min(amount, 1024 * 1024))
+    body = bytearray(remainder[:amount]) if amount else bytearray(remainder[:1024 * 1024])
+    if amount and len(body) >= amount:
+        return bytes(body[:amount])
+    try:
+        sock.settimeout(min(timeout, 1.0) if timeout else 1.0)
+        while (len(body) < amount) if amount else (len(body) < _MAX_HANDSHAKE_BYTES):
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            body.extend(chunk)
+    except OSError:
+        pass
+    return bytes(body[:amount] if amount else body)
+
+
+class LiveSubscription:
+    """One authenticated `(app, conversation)` socket; hints only, never bodies."""
+
+    def __init__(self, connection, conversation_id=None):
+        self.ws = connection
+        self.connection = connection
+        self.conversation_id = (
+            conversation_id.lower() if isinstance(conversation_id, str) else None
+        )
+
+    @classmethod
+    def open(cls, ws_url, credential, conversation_id, *, origin=None,
+             timeout=10.0, rcvbuf=None, auto_pong=True):
+        ws = WebSocketConnection.connect(
+            ws_url, origin=origin, timeout=timeout, rcvbuf=rcvbuf,
+            auto_pong=auto_pong)
+        subscription = cls(ws, conversation_id=conversation_id)
+        try:
+            frame = json.dumps({"type": "auth", "credential": credential,
+                                "conversation_id": conversation_id},
+                               separators=(",", ":"))
+            ws.send_text(frame)
+            while True:
+                try:
+                    raw = ws.recv_text(timeout=timeout)
+                except TimeoutError as error:
+                    raise WebSocketError("websocket ready timed out") from error
+                try:
+                    data = json.loads(raw, object_pairs_hook=_strict_json_object)
+                except ValueError as error:
+                    raise WebSocketError("server sent invalid JSON before ready") from error
+                if not isinstance(data, dict):
+                    raise WebSocketError("server sent a non-object frame before ready")
+                kind = data.get("type")
+                if kind == "ready":
+                    if set(data) != {"type"}:
+                        raise WebSocketError("malformed ready frame")
+                    return subscription
+                if kind == "hint":
+                    raise WebSocketError("server sent a hint before ready")
+                raise WebSocketError("unexpected server frame before ready")
+        except BaseException:
+            ws.close()
+            raise
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+        return False
+
+    def recv_hint(self, timeout=None):
+        raw = self.ws.recv_text(timeout)
+        try:
+            data = json.loads(raw, object_pairs_hook=_strict_json_object)
+        except ValueError as error:
+            raise WebSocketError("server sent invalid hint JSON") from error
+        if not isinstance(data, dict) or set(data) != {"type", "hint"} or data.get("type") != "hint":
+            raise WebSocketError("unexpected server frame type")
+        hint = data.get("hint")
+        if not isinstance(hint, dict) or set(hint) != _HINT_FIELDS:
+            raise WebSocketError("malformed hint frame")
+        if (not isinstance(hint["schema_version"], int)
+                or isinstance(hint["schema_version"], bool)
+                or hint["schema_version"] != 1):
+            raise WebSocketError("unsupported hint schema_version")
+        if (not isinstance(hint["event_id"], str)
+                or not _LOWER_UUID_RE.match(hint["event_id"])):
+            raise WebSocketError("malformed hint event_id")
+        if hint["event_type"] != "message.created.v1":
+            raise WebSocketError("unsupported hint event_type")
+        if not isinstance(hint["app"], str) or not _APP_RE.match(hint["app"]):
+            raise WebSocketError("malformed hint app")
+        if (not isinstance(hint["conversation_id"], str)
+                or not _LOWER_UUID_RE.match(hint["conversation_id"])):
+            raise WebSocketError("malformed hint conversation_id")
+        if (self.conversation_id is not None
+                and hint["conversation_id"] != self.conversation_id):
+            raise WebSocketError("hint conversation_id mismatch")
+        if (not isinstance(hint["created_at"], str)
+                or not _CREATED_AT_RE.match(hint["created_at"])):
+            raise WebSocketError("malformed hint created_at")
+        try:
+            datetime.strptime(hint["created_at"], "%Y-%m-%dT%H:%M:%S.%fZ")
+        except ValueError as error:
+            raise WebSocketError("invalid hint created_at") from error
+        if (not isinstance(hint["seq"], int) or isinstance(hint["seq"], bool)
+                or hint["seq"] < 1 or hint["seq"] > _MAX_INT64):
+            raise WebSocketError("malformed hint seq")
+        return hint
+
+    def close(self, code=WS_CLOSE_NORMAL, reason=""):
+        self.ws.close(code, reason)
+
+
+class RoomSyncer:
+    """Client-owned reconnect and contiguous history catch-up for one room."""
+
+    def __init__(self, http_client, ws_url, conversation_id, *, token_provider=None,
+                 cursor=0, page_limit=50, origin=None, on_message=None,
+                 backoff_base=0.1, backoff_max=2.0, max_empty_retries=3,
+                 timeout=10.0):
+        self.http = http_client
+        self.ws_url = ws_url
+        self.conversation_id = conversation_id
+        self.token_provider = token_provider if token_provider is not None else http_client.token
+        self.cursor = int(cursor)
+        self.page_limit = int(page_limit)
+        self.origin = origin
+        self.on_message = on_message
+        self.backoff_base = float(backoff_base)
+        self.backoff_max = float(backoff_max)
+        self.max_empty_retries = int(max_empty_retries)
+        self.timeout = float(timeout)
+
+        self.messages = []
+        self.seen_event_ids = set()
+        self._event_order = collections.deque()
+        self._event_capacity = 256
+        self.seen_message_ids = set()
+        self.pending_sender_acks = {}
+        self.max_hint_seq = self.cursor
+
+        self._state_lock = threading.RLock()
+        self._cond = threading.Condition(self._state_lock)
+        self._sync_lock = threading.RLock()
+        self._ws = None
+        self._reader_thread = None
+        self._reader_stop = None
+        self._active_token = None
+        self._expired_token = None
+        self._terminal = None
+        self._conn_gen = 0
+        self._delivering = False
+        self._stopping = False
+        self._started = False
+
+    # -- lifecycle -------------------------------------------------------
+
+    def __enter__(self):
+        return self.start()
+
+    def __exit__(self, *exc):
+        self.close()
+        return False
+
+    def start(self):
+        with self._sync_lock:
+            if self._stopping:
+                raise WebSocketError("room syncer is closed")
+            self._open_connection(renew=False)
+            try:
+                self.catch_up()
+            except BaseException:
+                self.close()
+                raise
+            return self
+
+    def connect_and_sync(self):
+        return self.start()
+
+    def close(self):
+        with self._sync_lock:
+            with self._cond:
+                self._stopping = True
+                self._cond.notify_all()
+            self._stop_reader()
+
+    # -- WebSocket reader ------------------------------------------------
+
+    def _open_connection(self, *, renew, timeout=None):
+        token = self.token_provider()
+        with self._cond:
+            expired = self._expired_token
+        if renew and expired is not None and token == expired:
+            error = WebSocketClosed(WS_CLOSE_AUTH_FAILED, "authentication failed")
+            error.stale_token = True
+            raise error
+        self._stop_reader()
+        connect_timeout = self.timeout if timeout is None else min(self.timeout, timeout)
+        try:
+            ws = LiveSubscription.open(
+                self.ws_url, token, self.conversation_id, origin=self.origin,
+                timeout=connect_timeout)
+        except WebSocketClosed as error:
+            if error.code == WS_CLOSE_AUTH_FAILED:
+                with self._cond:
+                    self._expired_token = token
+                    self._active_token = token
+                    self._terminal = error
+            raise
+        with self._cond:
+            self._ws = ws
+            self._active_token = token
+            self._terminal = None
+            self._conn_gen += 1
+            self._started = True
+            stop = threading.Event()
+            self._reader_stop = stop
+            reader = threading.Thread(
+                target=self._read_hints, args=(ws, stop),
+                name="room-syncer-reader", daemon=True)
+            self._reader_thread = reader
+        reader.start()
+
+    def _stop_reader(self):
+        with self._cond:
+            ws, stop, reader = self._ws, self._reader_stop, self._reader_thread
+            self._ws = None
+            self._reader_stop = None
+            self._reader_thread = None
+        if stop is not None:
+            stop.set()
+        if ws is not None:
+            try:
+                ws.close()
+            except (OSError, WebSocketError):
+                pass
+        if reader is not None and reader is not threading.current_thread():
+            reader.join(timeout=5.0)
+        with self._cond:
+            self._cond.notify_all()
+
+    def _read_hints(self, ws, stop):
+        try:
+            while not stop.is_set():
+                try:
+                    hint = ws.recv_hint()
+                except TimeoutError:
+                    continue
+                except WebSocketClosed as error:
+                    self._record_terminal(ws, stop, error)
+                    return
+                except WebSocketError as error:
+                    self._record_terminal(ws, stop, error)
+                    return
+                except OSError as error:
+                    self._record_terminal(ws, stop, WebSocketError(str(error)))
+                    return
+                self._on_hint(hint)
+        except BaseException as error:  # malformed hint or unexpected reader failure
+            self._record_terminal(ws, stop, WebSocketError(f"room syncer reader failed: {error}"))
+
+    def _record_terminal(self, ws, stop, error):
+        with self._cond:
+            if self._ws is ws and not stop.is_set() and not self._stopping:
+                if isinstance(error, WebSocketClosed) and error.code == WS_CLOSE_AUTH_FAILED:
+                    self._expired_token = self._active_token
+                if self._terminal is None:
+                    self._terminal = error
+                self._cond.notify_all()
+
+    def _on_hint(self, hint):
+        event_id = hint.get("event_id")
+        seq = hint.get("seq")
+        if not isinstance(event_id, str) or not event_id:
+            raise WebSocketError("hint has no event_id")
+        if not isinstance(seq, int) or isinstance(seq, bool) or seq < 1:
+            raise WebSocketError("hint has no positive seq")
+        with self._cond:
+            if event_id in self.seen_event_ids:
+                return False
+            self._remember_event_locked(event_id)
+            if seq > self.max_hint_seq:
+                self.max_hint_seq = seq
+            if seq > self.cursor:
+                self._cond.notify_all()
+            return True
+
+    def _remember_event_locked(self, event_id):
+        if len(self._event_order) >= self._event_capacity:
+            oldest = self._event_order.popleft()
+            self.seen_event_ids.discard(oldest)
+        self._event_order.append(event_id)
+        self.seen_event_ids.add(event_id)
+
+    # -- catch-up --------------------------------------------------------
+
+    def catch_up(self):
+        with self._sync_lock:
+            if self._delivering:
+                raise RuntimeError("reentrant RoomSyncer call from on_message")
+            retries = 0
+            while True:
+                before = self.cursor
+                page = self._history_page()
+                if not page:
+                    with self._cond:
+                        hint_ahead = self.max_hint_seq > self.cursor
+                    if not hint_ahead:
+                        return
+                    if retries >= self.max_empty_retries:
+                        with self._cond:
+                            cursor, high = self.cursor, self.max_hint_seq
+                        raise SyncGapError(
+                            f"history stayed empty below hint seq {high} "
+                            f"after {retries} retries (cursor {cursor})")
+                    retries += 1
+                    time.sleep(0.05)
+                    continue
+                for message in page:
+                    self._apply_history_message(message)
+                with self._cond:
+                    hint_ahead = self.max_hint_seq > self.cursor
+                if len(page) < self.page_limit and not hint_ahead:
+                    return
+                if self.cursor > before:
+                    retries = 0
+                    continue
+                # A repeating page with no new seq cannot eventually satisfy
+                # the observed hint high-water mark.
+                if retries >= self.max_empty_retries:
+                    with self._cond:
+                        cursor, high = self.cursor, self.max_hint_seq
+                    raise SyncGapError(
+                        f"history stalled below hint seq {high} "
+                        f"after {retries} retries (cursor {cursor})")
+                retries += 1
+                time.sleep(0.05)
+
+    def _history_page(self):
+        with self._cond:
+            after = self.cursor
+        page = self.http.history(self.conversation_id, after=after,
+                                 limit=self.page_limit)
+        if page is None:
+            return []
+        if not isinstance(page, list):
+            raise SyncGapError("history did not return a message list")
+        return page
+
+    @staticmethod
+    def _message_seq(message):
+        if not isinstance(message, dict):
+            raise SyncGapError("history contained a non-object message")
+        seq = message.get("seq")
+        if not isinstance(seq, int) or isinstance(seq, bool) or seq < 1:
+            raise SyncGapError("history message has no positive seq")
+        return seq
+
+    def _apply_history_message(self, message):
+        seq = self._message_seq(message)
+        with self._cond:
+            if seq <= self.cursor:
+                return False
+            if seq != self.cursor + 1:
+                raise SyncGapError(
+                    f"history gap: cursor {self.cursor}, received seq {seq}")
+        return self._apply_contiguous(message)
+
+    def _apply_contiguous(self, message):
+        """Deliver and advance one contiguous message at a time.
+
+        on_message runs before advancing cursor or popping buffered sender ACKs
+        so a callback failure never skips or loses an undelivered sequence.
+        """
+        advanced = self._commit_one(message)
+        if not advanced:
+            return False
+        while True:
+            with self._cond:
+                pending = self.pending_sender_acks.get(self.cursor + 1)
+            if pending is None:
+                break
+            self._commit_one(pending, pop_pending=True)
+        return True
+
+    def _commit_one(self, message, *, pop_pending=False):
+        seq = self._message_seq(message)
+        message_id = message.get("id")
+        with self._cond:
+            if seq <= self.cursor:
+                self.pending_sender_acks.pop(seq, None)
+                return False
+            if seq != self.cursor + 1:
+                return False
+            if isinstance(message_id, str) and message_id in self.seen_message_ids:
+                self.pending_sender_acks.pop(seq, None)
+                return False
+        if self.on_message is not None:
+            self._delivering = True
+            try:
+                self.on_message(message)
+            finally:
+                self._delivering = False
+        with self._cond:
+            if seq != self.cursor + 1:
+                return False
+            if isinstance(message_id, str):
+                if message_id in self.seen_message_ids:
+                    self.pending_sender_acks.pop(seq, None)
+                    return False
+                self.seen_message_ids.add(message_id)
+            self.messages.append(message)
+            self.cursor = seq
+            # Always discard any buffered sender ACK for a sequence that just committed.
+            self.pending_sender_acks.pop(seq, None)
+            self._cond.notify_all()
+        return True
+
+    # -- sender ACK ------------------------------------------------------
+
+    def record_sent_message(self, message):
+        seq = self._message_seq(message)
+        with self._sync_lock:
+            if self._delivering:
+                raise RuntimeError("reentrant RoomSyncer call from on_message")
+            with self._cond:
+                if seq <= self.cursor:
+                    self.pending_sender_acks.pop(seq, None)
+                    return False
+                immediate = seq == self.cursor + 1
+                if not immediate:
+                    # A concurrent sender may own the missing seq; never jump.
+                    self.pending_sender_acks[seq] = message
+            if immediate:
+                return self._apply_contiguous(message)
+            self.catch_up()
+            with self._cond:
+                pending = seq in self.pending_sender_acks
+            return not pending
+
+    # -- public wait helper ----------------------------------------------
+
+    def wait_for_seq(self, target_seq, timeout=10.0, reconnect=True):
+        target = int(target_seq)
+        deadline = time.monotonic() + float(timeout)
+        with self._sync_lock:
+            with self._cond:
+                if self.cursor >= target:
+                    return
+            if not self._started and not self._stopping:
+                try:
+                    self.start()
+                except WebSocketError as error:
+                    if not self._retryable(error, reconnect):
+                        raise
+                    with self._cond:
+                        if self._terminal is None:
+                            self._terminal = error
+                        self._cond.notify_all()
+        attempt = 0
+        while True:
+            terminal = None
+            hint_ahead = False
+            conn_gen = 0
+            with self._cond:
+                while self.cursor < target:
+                    if self._stopping:
+                        raise WebSocketError("room syncer is closed")
+                    terminal = self._terminal
+                    hint_ahead = self.max_hint_seq > self.cursor
+                    conn_gen = self._conn_gen
+                    if terminal is not None or hint_ahead:
+                        break
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError(
+                            f"timed out waiting for seq {target} "
+                            f"(cursor {self.cursor})")
+                    # Do not hold the sync lock while parked: close() and a
+                    # new catch-up must stay able to make progress.
+                    self._cond.wait(remaining)
+                if self.cursor >= target:
+                    return
+                terminal = self._terminal
+                hint_ahead = self.max_hint_seq > self.cursor
+                conn_gen = self._conn_gen
+
+            if hint_ahead and terminal is None:
+                with self._sync_lock:
+                    with self._cond:
+                        if self.cursor >= target:
+                            return
+                        still_ahead = self.max_hint_seq > self.cursor
+                    if still_ahead:
+                        self.catch_up()
+                continue
+            if terminal is None:
+                continue
+            if not self._retryable(terminal, reconnect):
+                raise terminal
+
+            reconnected = False
+            while True:
+                cap = min(self.backoff_max,
+                          self.backoff_base * (2 ** min(attempt, 30)))
+                delay = random.uniform(cap / 2.0, cap)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or delay >= remaining:
+                    if remaining > 0:
+                        time.sleep(remaining)
+                    raise TimeoutError(
+                        f"timed out reconnecting for seq {target}")
+                time.sleep(delay)
+                attempt += 1
+                try:
+                    with self._sync_lock:
+                        if self._stopping:
+                            raise WebSocketError("room syncer is closed")
+                        with self._cond:
+                            if self.cursor >= target:
+                                return
+                            if self._conn_gen != conn_gen or self._terminal is not terminal:
+                                break
+                        open_budget = deadline - time.monotonic()
+                        if open_budget <= 0:
+                            raise TimeoutError(
+                                f"timed out reconnecting for seq {target}")
+                        self._open_connection(renew=True, timeout=open_budget)
+                        reconnected = True
+                    break
+                except WebSocketClosed as error:
+                    if self._stopping:
+                        raise WebSocketError("room syncer is closed")
+                    if not self._retryable(error, reconnect):
+                        raise
+                    if getattr(error, "stale_token", False):
+                        raise
+                except (WebSocketError, TimeoutError):
+                    if self._stopping:
+                        raise WebSocketError("room syncer is closed")
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(
+                            f"timed out reconnecting for seq {target}")
+            attempt = 0
+            if reconnected:
+                with self._sync_lock:
+                    with self._cond:
+                        if self.cursor >= target:
+                            return
+                    self.catch_up()
+
+    @staticmethod
+    def _retryable(error, reconnect):
+        if not reconnect:
+            return False
+        if isinstance(error, WebSocketClosed):
+            return error.code in (WS_CLOSE_AUTH_FAILED, WS_CLOSE_SERVICE_RESTART,
+                                  WS_CLOSE_SLOW_CONSUMER, WS_CLOSE_CONNECTION_LIMIT,
+                                  WS_CLOSE_UNAVAILABLE)
+        return True

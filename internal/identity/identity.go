@@ -80,6 +80,11 @@ func Load(issuer, app, file string) (*Verifier, error) {
 	return v, nil
 }
 func (v *Verifier) Verify(raw string) (*Claims, error) {
+	return v.VerifyAt(raw, time.Now())
+}
+
+// VerifyAt applies the credential policy at a single caller-supplied instant.
+func (v *Verifier) VerifyAt(raw string, now time.Time) (*Claims, error) {
 	c := new(Claims)
 	_, err := jwt.ParseWithClaims(raw, c, func(t *jwt.Token) (any, error) {
 		kid, _ := t.Header["kid"].(string)
@@ -88,7 +93,8 @@ func (v *Verifier) Verify(raw string) (*Claims, error) {
 			return nil, errors.New("untrusted credential")
 		}
 		return key, nil
-	}, jwt.WithValidMethods([]string{"EdDSA"}), jwt.WithLeeway(ClockLeeway), jwt.WithExpirationRequired(), jwt.WithIssuer(v.issuer), jwt.WithAudience(Audience), jwt.WithIssuedAt())
+	}, jwt.WithValidMethods([]string{"EdDSA"}), jwt.WithLeeway(ClockLeeway), jwt.WithExpirationRequired(), jwt.WithIssuer(v.issuer), jwt.WithAudience(Audience), jwt.WithIssuedAt(),
+		jwt.WithTimeFunc(func() time.Time { return now }))
 	if err != nil || len(c.Audience) != 1 || c.Audience[0] != Audience || c.App != v.app || !c.Principal().Valid() || c.IssuedAt == nil || c.ExpiresAt == nil ||
 		!c.ExpiresAt.After(c.IssuedAt.Time) || c.ExpiresAt.Sub(c.IssuedAt.Time) > MaxLifetime {
 		return nil, errors.New("invalid messaging credential")

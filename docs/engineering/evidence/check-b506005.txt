@@ -1,0 +1,244 @@
+--- PASS: TestInit (0.01s)
+--- PASS: TestTokenDefault (0.00s)
+--- PASS: TestTokenFlags (0.00s)
+--- PASS: TestRunErrors (0.00s)
+PASS
+ok  	campusly.dev/messaging/cmd/devissuer	1.044s
+--- PASS: TestValidateDSN (0.00s)
+--- PASS: TestParsePoolConfig (0.00s)
+--- PASS: TestValidateListenAddr (0.00s)
+--- PASS: TestErrorCategoryAndSanitization (0.00s)
+--- PASS: TestErrorLogAttrsStructuredAndSanitized (0.00s)
+--- PASS: TestParsePoolConfigWithDefaults (0.00s)
+--- PASS: TestParseWorkerConfig (0.00s)
+--- PASS: TestWaitWorker (0.02s)
+--- PASS: TestErrorCategoryBrokerErrors (0.00s)
+--- PASS: TestErrorLogAttrsBrokerSanitized (0.00s)
+--- PASS: TestParseEdgeConfigDefaults (0.00s)
+--- PASS: TestParseEdgeConfigOverrides (0.00s)
+--- PASS: TestParseEdgeConfigBoundaryValues (0.00s)
+--- PASS: TestParseEdgeConfigInvalidRedisURL (0.00s)
+--- PASS: TestParseEdgeConfigInvalidAppID (0.00s)
+--- PASS: TestParseEdgeConfigInvalidListenAddrs (0.00s)
+--- PASS: TestParseEdgeConfigConflictingListenAddrs (0.00s)
+--- PASS: TestParseEdgeConfigInvalidAllowedOrigins (0.01s)
+--- PASS: TestParseEdgeConfigInvalidIntegerEnv (0.01s)
+--- PASS: TestParseEdgeConfigInvalidDurationEnv (0.00s)
+--- PASS: TestParseEdgeConfigInvalidBrokerKeepalive (0.00s)
+--- PASS: TestEdgePoolDefaults (0.00s)
+--- PASS: TestEdgeSubcommandDispatch (0.00s)
+PASS
+ok  	campusly.dev/messaging/cmd/messaging	1.198s
+--- PASS: TestHint (0.00s)
+--- PASS: TestParseRedisURL (0.00s)
+--- PASS: TestCategories (0.00s)
+--- PASS: TestReplyBoundsAndFraming (0.00s)
+--- PASS: TestPublishAndPool (0.01s)
+--- PASS: TestRedisErrorsDiscardConnection (0.05s)
+--- PASS: TestStaleSocketRetriesOnlyOnce (0.03s)
+--- PASS: TestInterruptedReadDiscardsConnection (0.16s)
+--- PASS: TestTLSAndConcurrentCalls (0.11s)
+--- PASS: TestDecodeHint (0.03s)
+--- PASS: TestSubscribeDedicatedConnection (0.01s)
+--- PASS: TestPubsubErrors (0.02s)
+--- PASS: TestPubsubArrayLimits (0.00s)
+--- PASS: TestSubscribedKeepalive (0.47s)
+--- PASS: TestSubscriptionInterrupted (0.01s)
+--- PASS: TestCheckSubscribe (0.02s)
+--- PASS: TestKeepaliveBlockedWrite (0.15s)
+PASS
+ok  	campusly.dev/messaging/internal/broker	2.124s
+--- PASS: TestConfigAndOriginParsing (0.00s)
+--- PASS: TestUpgradeValidation (0.02s)
+--- PASS: TestAuthFrames (0.14s)
+--- PASS: TestAdmissionChecks (0.01s)
+--- PASS: TestAdmissionDependenciesHaveTimeouts (0.21s)
+--- PASS: TestHintsBufferedBeforeReady (0.00s)
+--- PASS: TestUnexpectedClientFrames (0.01s)
+--- PASS: TestLiveCredentialExpiry (0.40s)
+--- PASS: TestTerminalEventsCancelDispatch (0.51s)
+--- PASS: TestCredentialExpiresDuringAdmission (0.00s)
+--- PASS: TestMembershipRevocationAndDispatchFailure (0.01s)
+--- PASS: TestIdleSweepAnchoredToAdmissionCheckStart (0.00s)
+--- PASS: TestDeduplicationWindow (0.13s)
+--- PASS: TestHintValidation (0.01s)
+--- PASS: TestQueueOverflowCancelsMembershipCheck (0.01s)
+--- PASS: TestHintWriteTimeout (0.10s)
+--- PASS: TestSweepAfterStalledWrite (0.00s)
+--- PASS: TestConnectionAndPendingAdmissionCaps (0.04s)
+--- PASS: TestHeartbeat (0.71s)
+--- PASS: TestDrain (0.01s)
+--- PASS: TestDrainForceClosesInFlightWrite (0.50s)
+--- PASS: TestDrainBoundedWhenStoreIgnoresCancel (1.50s)
+--- PASS: TestOpsReadinessAndMetrics (0.00s)
+--- PASS: TestReadinessTimeoutBoundsWaiters (0.10s)
+--- PASS: TestReadyWriteFailureIsAdmissionFailure (0.10s)
+--- PASS: TestInFlightHintCountsAgainstQueueBounds (0.01s)
+--- PASS: TestExpiryClampedWriteDoesNotCountSlowConsumer (0.15s)
+--- PASS: TestCanonicalOriginPortStrictnessAndClaimDefenseInDepth (0.00s)
+PASS
+ok  	campusly.dev/messaging/internal/edge	5.722s
+--- PASS: TestAuthAndPathValidation (0.01s)
+--- PASS: TestBodyValidation (0.01s)
+--- PASS: TestHistoryQueryValidation (0.02s)
+--- PASS: TestErrorMappingAndSanitizedLogging (0.01s)
+--- PASS: TestJSON404And405Responses (0.00s)
+--- PASS: TestOperationalEndpointsAndMetrics (0.00s)
+--- PASS: TestMemberLifecycleAuthMatrix (0.02s)
+--- PASS: TestMemberLifecycleBodyValidation (0.03s)
+--- PASS: TestMemberLifecycleErrorMappingAndLogging (0.01s)
+--- PASS: TestMemberLifecycleWrongMethods (0.00s)
+--- PASS: TestNilStoreValidatesBeforeStorageError (0.02s)
+--- PASS: TestStrictJSONKeysContentTypeAndRolePresence (0.02s)
+--- PASS: TestLeaveHTTP11FramingAndKeepAliveReuse (0.01s)
+--- PASS: TestProvisionClientKeyAndCreator (0.02s)
+--- PASS: TestDiscover (0.03s)
+--- PASS: TestInvitationHappyPaths (0.01s)
+--- PASS: TestInvitationAuthScopeAndUUIDValidation (0.07s)
+--- PASS: TestInvitationEmptyBody (0.03s)
+--- PASS: TestCreateInvitationStrictJSON (0.03s)
+--- PASS: TestInvitationErrorMappingAndCounters (0.06s)
+--- PASS: TestInvitationPrivacyLogging (0.01s)
+--- PASS: TestNewRoutesWrongMethods (0.00s)
+--- PASS: TestInvitationNilStore (0.02s)
+--- PASS: TestCanonicalRedirectNoStoreAndMultiContentType (0.01s)
+PASS
+ok  	campusly.dev/messaging/internal/httpapi	1.479s
+--- PASS: TestTrustBoundary (0.02s)
+--- PASS: TestStrictSingleAudience (0.01s)
+--- PASS: TestClockLeeway (0.01s)
+--- PASS: TestClaimsAllows (0.00s)
+--- PASS: TestLoad (0.01s)
+--- PASS: TestVerifyAtBoundaries (0.01s)
+PASS
+ok  	campusly.dev/messaging/internal/identity	1.084s
+--- PASS: TestConfig (0.00s)
+--- PASS: TestRetryDelay (0.00s)
+--- PASS: TestAcceptedHintAndLeaseRecovery (0.00s)
+--- PASS: TestMarkAfterSuccessfulPublish (0.20s)
+--- PASS: TestMarkPhaseExhausted (0.10s)
+--- PASS: TestBrokerFailureCooldownAndRecovery (0.09s)
+--- PASS: TestReleaseFailureAndLogPrivacy (0.00s)
+--- PASS: TestClaimFailureAndEmptyQueue (0.03s)
+--- PASS: TestSkipPublishAndRelease (0.02s)
+--- PASS: TestCancelWithClaimInHand (0.00s)
+--- PASS: TestDrainWhilePublishing (0.01s)
+--- PASS: TestHTTPAndMetrics (0.00s)
+--- PASS: TestConcurrentMetricsAndCallerCancellation (0.01s)
+--- PASS: TestStatsTimeout (0.05s)
+--- PASS: TestStatsCallerTimeoutWhenDriverHangs (0.10s)
+--- PASS: TestPublishBudgetCappedByRemainingLease (0.00s)
+PASS
+ok  	campusly.dev/messaging/internal/outbox	1.640s
+--- PASS: TestIsMember (0.00s)
+--- PASS: TestOutboxValidation (0.00s)
+--- PASS: TestOutboxNilDB (0.00s)
+--- PASS: TestClaimOutboxEvent (0.00s)
+--- PASS: TestMarkOutboxPublished (0.00s)
+--- PASS: TestReleaseOutboxForRetry (0.00s)
+--- PASS: TestOutboxStats (0.00s)
+--- PASS: TestCreateValidation (0.00s)
+--- PASS: TestSeedMemberUnmarshalJSON (0.00s)
+--- PASS: TestSendValidation (0.00s)
+--- PASS: TestSendMembershipAndReplay (0.00s)
+--- PASS: TestCreateDirect (0.00s)
+--- PASS: TestCreateGroupBatchesMembers (0.00s)
+--- PASS: TestJoin (0.00s)
+--- PASS: TestLeave (0.00s)
+--- PASS: TestRemoveMember (0.00s)
+--- PASS: TestSetMemberRole (0.00s)
+--- PASS: TestMembershipWriteDBErrors (0.01s)
+--- PASS: TestKeyedCreateValidation (0.00s)
+--- PASS: TestKeyedCreate (0.00s)
+--- PASS: TestPageCursorValidation (0.00s)
+--- PASS: TestDiscoverPages (0.00s)
+--- PASS: TestInvitationValidation (0.00s)
+--- PASS: TestCreateInvitation (0.00s)
+--- PASS: TestRevokeInvitation (0.00s)
+--- PASS: TestAcceptInvitation (0.01s)
+--- PASS: TestDeclineInvitation (0.01s)
+--- PASS: TestInvitationWriteDBErrors (0.01s)
+--- PASS: TestListRoomInvitations (0.00s)
+--- PASS: TestListIncomingInvitations (0.00s)
+--- PASS: TestListInvitationValidation (0.00s)
+PASS
+ok  	campusly.dev/messaging/internal/storage	1.102s
+--- PASS: TestRegistryOrderAndChecksums (0.00s)
+--- PASS: TestApplyFreshAndIdempotent (0.00s)
+--- PASS: TestApplyUpgradeFromVersion1 (0.00s)
+--- PASS: TestApplyUpgradeFromVersion2Or3 (0.00s)
+--- PASS: TestApplyMigrationFailureRollsBack (0.00s)
+--- PASS: TestApplyChecksumMismatch (0.00s)
+--- PASS: TestApplyUnsupportedSchema (0.00s)
+--- PASS: TestCheckCompatibility (0.00s)
+PASS
+ok  	campusly.dev/messaging/migrations	1.024s
+=== go test -race -count=10 ./internal/broker ./internal/edge ===
+ok  	campusly.dev/messaging/internal/broker	11.580s
+ok  	campusly.dev/messaging/internal/edge	49.186s
+test_empty_body_returns_invitation_and_quotes_id (tests.test_sdk.AcceptInvitationTest.test_empty_body_returns_invitation_and_quotes_id) ... ok
+test_create_edge_subjects_stay_in_body (tests.test_sdk.CreateInvitationTest.test_create_edge_subjects_stay_in_body) ... ok
+test_create_transmits_ttl_seconds_including_zero (tests.test_sdk.CreateInvitationTest.test_create_transmits_ttl_seconds_including_zero) ... ok
+test_create_without_ttl_and_returns_invitation (tests.test_sdk.CreateInvitationTest.test_create_without_ttl_and_returns_invitation) ... ok
+test_empty_body_204_and_quotes_id (tests.test_sdk.DeclineInvitationTest.test_empty_body_204_and_quotes_id) ... ok
+test_discover_admission_without_cursor_omits_cursor (tests.test_sdk.DiscoverTest.test_discover_admission_without_cursor_omits_cursor) ... ok
+test_discover_cursor_admission_and_url_encoding (tests.test_sdk.DiscoverTest.test_discover_cursor_admission_and_url_encoding) ... ok
+test_discover_defaults_and_returns_full_envelope (tests.test_sdk.DiscoverTest.test_discover_defaults_and_returns_full_envelope) ... ok
+test_http_error_decodes_into_messaging_error (tests.test_sdk.ErrorTest.test_http_error_decodes_into_messaging_error) ... ok
+test_malformed_error_body_falls_back_to_http_error (tests.test_sdk.ErrorTest.test_malformed_error_body_falls_back_to_http_error) ... ok
+test_network_urlerror_is_not_wrapped (tests.test_sdk.ErrorTest.test_network_urlerror_is_not_wrapped) ... ok
+test_new_invitation_error_codes (tests.test_sdk.ErrorTest.test_new_invitation_error_codes) ... ok
+test_leave_posts_to_leave_and_returns_none_on_204 (tests.test_sdk.LeaveTest.test_leave_posts_to_leave_and_returns_none_on_204) ... ok
+test_default_and_cursor_pages (tests.test_sdk.ListInvitationsTest.test_default_and_cursor_pages) ... ok
+test_default_and_cursor_pages_with_room_quoting (tests.test_sdk.ListRoomInvitationsTest.test_default_and_cursor_pages_with_room_quoting) ... ok
+test_close_codes_propagate_before_ready (tests.test_sdk.LiveSubscriptionTest.test_close_codes_propagate_before_ready) ... ok
+test_exact_auth_frame_ready_and_hint (tests.test_sdk.LiveSubscriptionTest.test_exact_auth_frame_ready_and_hint) ... ok
+test_invalid_hint_shape_is_rejected (tests.test_sdk.LiveSubscriptionTest.test_invalid_hint_shape_is_rejected) ... ok
+test_ready_frame_is_required (tests.test_sdk.LiveSubscriptionTest.test_ready_frame_is_required) ... ok
+test_provision_client_key_none_k1_and_empty (tests.test_sdk.ProvisionTest.test_provision_client_key_none_k1_and_empty) ... ok
+test_provision_f0_format_and_group_role (tests.test_sdk.ProvisionTest.test_provision_f0_format_and_group_role) ... ok
+test_remove_member_edge_subjects_stay_in_body (tests.test_sdk.RemoveMemberTest.test_remove_member_edge_subjects_stay_in_body) ... ok
+test_remove_member_exact_body_and_kind (tests.test_sdk.RemoveMemberTest.test_remove_member_exact_body_and_kind) ... ok
+test_empty_body_204_and_both_path_segments_quoted (tests.test_sdk.RevokeInvitationTest.test_empty_body_204_and_both_path_segments_quoted) ... ok
+test_auth_failure_with_unchanged_token_stops (tests.test_sdk.RoomSyncerTest.test_auth_failure_with_unchanged_token_stops) ... ok
+test_callback_failure_preserves_cursor_and_buffered_sender_ack (tests.test_sdk.RoomSyncerTest.test_callback_failure_preserves_cursor_and_buffered_sender_ack) ... ok
+test_close_does_not_hang_when_write_lock_held (tests.test_sdk.RoomSyncerTest.test_close_does_not_hang_when_write_lock_held) ... ok
+test_close_interrupts_a_waiting_consumer (tests.test_sdk.RoomSyncerTest.test_close_interrupts_a_waiting_consumer) ... ok
+test_close_joins_the_reader_thread (tests.test_sdk.RoomSyncerTest.test_close_joins_the_reader_thread) ... ok
+test_duplicate_event_ids_are_deduplicated (tests.test_sdk.RoomSyncerTest.test_duplicate_event_ids_are_deduplicated) ... ok
+test_duplicate_json_keys_and_int64_overflow_rejected (tests.test_sdk.RoomSyncerTest.test_duplicate_json_keys_and_int64_overflow_rejected) ... ok
+test_empty_history_below_hint_exhausts_retries (tests.test_sdk.RoomSyncerTest.test_empty_history_below_hint_exhausts_retries) ... ok
+test_history_gap_raises_sync_gap_error (tests.test_sdk.RoomSyncerTest.test_history_gap_raises_sync_gap_error) ... ok
+test_history_stall_below_hint_high_water_raises (tests.test_sdk.RoomSyncerTest.test_history_stall_below_hint_high_water_raises) ... ok
+test_initial_catch_up_stops_without_extra_get (tests.test_sdk.RoomSyncerTest.test_initial_catch_up_stops_without_extra_get) ... ok
+test_live_hint_triggers_catch_up_with_one_fetch (tests.test_sdk.RoomSyncerTest.test_live_hint_triggers_catch_up_with_one_fetch) ... ok
+test_not_authorized_and_admission_invalid_are_terminal (tests.test_sdk.RoomSyncerTest.test_not_authorized_and_admission_invalid_are_terminal) ... ok
+test_off_by_one_empty_page_then_hint_fetches_again (tests.test_sdk.RoomSyncerTest.test_off_by_one_empty_page_then_hint_fetches_again) ... ok
+test_out_of_order_hints_apply_contiguously (tests.test_sdk.RoomSyncerTest.test_out_of_order_hints_apply_contiguously) ... ok
+test_ready_timeout_retries_within_reconnect_budget (tests.test_sdk.RoomSyncerTest.test_ready_timeout_retries_within_reconnect_budget) ... ok
+test_real_http_history_server (tests.test_sdk.RoomSyncerTest.test_real_http_history_server) ... ok
+test_reconnect_after_auth_failure_renews_the_token (tests.test_sdk.RoomSyncerTest.test_reconnect_after_auth_failure_renews_the_token) ... ok
+test_reconnect_uses_equal_jitter (tests.test_sdk.RoomSyncerTest.test_reconnect_uses_equal_jitter) ... ok
+test_reconnect_with_fresh_token_for_retryable_codes (tests.test_sdk.RoomSyncerTest.test_reconnect_with_fresh_token_for_retryable_codes) ... ok
+test_reentrant_callback_and_pending_ack_cleared_on_history_commit (tests.test_sdk.RoomSyncerTest.test_reentrant_callback_and_pending_ack_cleared_on_history_commit) ... ok
+test_reserved_close_codes_and_partial_frame_timeout_recovery (tests.test_sdk.RoomSyncerTest.test_reserved_close_codes_and_partial_frame_timeout_recovery) ... ok
+test_sender_ack_buffers_until_the_missing_seq_is_fetched (tests.test_sdk.RoomSyncerTest.test_sender_ack_buffers_until_the_missing_seq_is_fetched) ... ok
+test_sender_hint_before_ack_is_not_duplicated (tests.test_sdk.RoomSyncerTest.test_sender_hint_before_ack_is_not_duplicated) ... ok
+test_strict_ready_and_wrong_room_hint_rejected (tests.test_sdk.RoomSyncerTest.test_strict_ready_and_wrong_room_hint_rejected) ... ok
+test_transport_loss_reconnects (tests.test_sdk.RoomSyncerTest.test_transport_loss_reconnects) ... ok
+test_wait_for_seq_retries_an_initial_restart_close (tests.test_sdk.RoomSyncerTest.test_wait_for_seq_retries_an_initial_restart_close) ... ok
+test_headers_and_url_quoting (tests.test_sdk.SerializationTest.test_headers_and_url_quoting) ... ok
+test_set_member_role_exact_body (tests.test_sdk.SetMemberRoleTest.test_set_member_role_exact_body) ... ok
+test_16_and_64_bit_frame_lengths (tests.test_sdk.WebSocketConnectionTest.test_16_and_64_bit_frame_lengths) ... ok
+test_auto_pong_can_be_disabled_and_sent_manually (tests.test_sdk.WebSocketConnectionTest.test_auto_pong_can_be_disabled_and_sent_manually) ... ok
+test_automatic_ping_pong (tests.test_sdk.WebSocketConnectionTest.test_automatic_ping_pong) ... ok
+test_bare_query_is_preserved_for_server_rejection (tests.test_sdk.WebSocketConnectionTest.test_bare_query_is_preserved_for_server_rejection) ... ok
+test_close_frame_decodes_code_and_reason (tests.test_sdk.WebSocketConnectionTest.test_close_frame_decodes_code_and_reason) ... ok
+test_connect_sends_valid_handshake_and_masks_frames (tests.test_sdk.WebSocketConnectionTest.test_connect_sends_valid_handshake_and_masks_frames) ... ok
+test_context_manager_closes_connection (tests.test_sdk.WebSocketConnectionTest.test_context_manager_closes_connection) ... ok
+test_masked_server_frame_is_rejected (tests.test_sdk.WebSocketConnectionTest.test_masked_server_frame_is_rejected) ... ok
+test_non_101_upgrade_raises_status_headers_body (tests.test_sdk.WebSocketConnectionTest.test_non_101_upgrade_raises_status_headers_body) ... ok
+test_text_binary_fragmented_and_interleaved_ping (tests.test_sdk.WebSocketConnectionTest.test_text_binary_fragmented_and_interleaved_ping) ... ok
+----------------------------------------------------------------------
+Ran 63 tests in 7.588s
+OK

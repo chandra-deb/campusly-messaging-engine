@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"github.com/golang-jwt/jwt/v5"
 	"os"
 	"path/filepath"
@@ -294,6 +295,66 @@ func TestLoad(t *testing.T) {
 		}{{"dev-1", priv}, {"dev-2", otherPriv}} {
 			if _, err := v.Verify(signCredential(t, tc.key, tc.kid, claims())); err != nil {
 				t.Fatalf("Verify() with kid %q error = %v", tc.kid, err)
+			}
+		}
+	})
+}
+
+func TestVerifyAtBoundaries(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := Verifier{"issuer", "demo", map[string]ed25519.PublicKey{"key": pub}}
+	iat := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	exp := iat.Add(MaxLifetime)
+	raw := signCredential(t, priv, "key", Claims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer: "issuer", Audience: jwt.ClaimStrings{Audience}, Subject: "123",
+			IssuedAt: jwt.NewNumericDate(iat), ExpiresAt: jwt.NewNumericDate(exp),
+		},
+		App: "demo", Kind: "human",
+	})
+	for _, tc := range []struct {
+		name  string
+		now   time.Time
+		valid bool
+	}{
+		{"before iat leeway", iat.Add(-ClockLeeway - time.Nanosecond), false},
+		{"at iat leeway", iat.Add(-ClockLeeway), true},
+		{"before expiry", exp.Add(-time.Nanosecond), true},
+		{"at expiry", exp, true},
+		{"before expiry cutoff", exp.Add(ClockLeeway - time.Nanosecond), true},
+		{"at expiry cutoff", exp.Add(ClockLeeway), false},
+		{"after expiry cutoff", exp.Add(ClockLeeway + time.Nanosecond), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			claims, err := v.VerifyAt(raw, tc.now)
+			if (err == nil) != tc.valid || (claims != nil) != tc.valid {
+				t.Fatalf("VerifyAt(%s) error = %v, want valid %v", tc.now, err, tc.valid)
+			}
+		})
+	}
+	t.Run("concurrent", func(t *testing.T) {
+		errs := make(chan error, 16)
+		for i := range 16 {
+			wantValid := i%2 == 0
+			now := exp.Add(ClockLeeway - time.Millisecond)
+			if !wantValid {
+				now = exp.Add(ClockLeeway)
+			}
+			go func(check time.Time, valid bool) {
+				claims, err := v.VerifyAt(raw, check)
+				if (err == nil) != valid || (claims != nil) != valid {
+					errs <- errors.New("unexpected VerifyAt concurrency result")
+					return
+				}
+				errs <- nil
+			}(now, wantValid)
+		}
+		for range 16 {
+			if err := <-errs; err != nil {
+				t.Fatal(err)
 			}
 		}
 	})
