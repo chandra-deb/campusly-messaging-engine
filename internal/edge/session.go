@@ -409,9 +409,6 @@ func (x *session) receiveHints(conversation string) {
 			return
 		}
 		if err != nil {
-			if errors.Is(err, broker.ErrClosed) {
-				return
-			}
 			s.subscribeErrors.Add(1)
 			x.closeSubscription()
 			x.stop(unavailable)
@@ -667,7 +664,7 @@ func (x *session) writeText(conn *websocket.Conn, frame []byte, expiry time.Time
 		effectiveLimit = earlier(effectiveLimit, x.server.drainDeadline)
 	}
 	clamped := effectiveLimit.Before(writeLimit)
-	_ = conn.SetWriteDeadline(time.Now().Add(effectiveLimit.Sub(now)))
+	_ = conn.SetWriteDeadline(x.wallDeadline(effectiveLimit))
 	if err := conn.WriteMessage(websocket.TextMessage, frame); err != nil {
 		var timeout net.Error
 		if hint && !clamped && errors.As(err, &timeout) && timeout.Timeout() &&

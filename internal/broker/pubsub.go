@@ -36,10 +36,12 @@ type redisSubscription struct {
 	closeOnce     sync.Once
 	sockCloseOnce sync.Once
 	closed        chan struct{}
+	failed        chan struct{}
 }
 
 func (s *redisSubscription) closeSocket() {
 	s.sockCloseOnce.Do(func() {
+		close(s.failed)
 		_ = s.sock.Close()
 	})
 }
@@ -61,6 +63,8 @@ func (s *redisSubscription) withContext(ctx context.Context, operation func() er
 	}
 	select {
 	case <-s.closed:
+		return ErrClosed
+	case <-s.failed:
 		return ErrClosed
 	default:
 	}
@@ -180,7 +184,7 @@ func (c *RedisClient) subscribe(ctx context.Context, channel string, interval, t
 	if err != nil {
 		return nil, sanitized(ctx, err)
 	}
-	sub := &redisSubscription{sock: sock, channel: channel, pingInterval: interval, pongTimeout: timeout, closed: make(chan struct{})}
+	sub := &redisSubscription{sock: sock, channel: channel, pingInterval: interval, pongTimeout: timeout, closed: make(chan struct{}), failed: make(chan struct{})}
 	err = sub.withContext(ctx, func() error {
 		deadline, _ := ctx.Deadline()
 		if err := sock.SetDeadline(deadline); err != nil {

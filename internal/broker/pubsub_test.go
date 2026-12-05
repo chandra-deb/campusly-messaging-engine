@@ -403,7 +403,7 @@ func TestKeepaliveBlockedWrite(t *testing.T) {
 			sub := &redisSubscription{
 				sock:    &socket{Conn: conn, r: bufio.NewReader(conn)},
 				channel: testChannel, pingInterval: time.Millisecond, pongTimeout: 150 * time.Millisecond,
-				closed: make(chan struct{}),
+				closed: make(chan struct{}), failed: make(chan struct{}),
 			}
 			defer sub.Close()
 			ctx, cancel := context.WithCancel(t.Context())

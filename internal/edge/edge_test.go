@@ -1026,6 +1026,7 @@ func TestConnectionAndPendingAdmissionCaps(t *testing.T) {
 		c := f.dial(t, nil)
 		authenticate(t, c)
 		wantReady(t, c)
+		waitFor(t, func() bool { return f.server.connectionsActive.Load() == 1 })
 		wantClose(t, f.dial(t, nil), connectionLimit)
 		if f.server.admissionFailures.Load() != 1 || f.server.connectionsActive.Load() != 1 {
 			t.Fatal("connection cap metrics inconsistent")
@@ -1055,6 +1056,7 @@ func TestConnectionAndPendingAdmissionCaps(t *testing.T) {
 		}
 		authenticate(t, pending)
 		wantReady(t, pending)
+		waitFor(t, func() bool { return f.server.connectionsActive.Load() == 1 })
 		next := f.dial(t, nil)
 		if f.server.admissionFailures.Load() != overCapacityLimit+1 || f.server.connectionsActive.Load() != 1 {
 			t.Fatal("pending cap or slot release metrics inconsistent")
