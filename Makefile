@@ -6,7 +6,7 @@ COMPOSE_PROJECT_NAME := $(shell ref=$$(git symbolic-ref --quiet --short HEAD 2>/
 endif
 COMPOSE = docker compose --env-file .local/dev.env -p $(COMPOSE_PROJECT_NAME)
 .DEFAULT_GOAL := check
-.PHONY: check prepare up down reset smoke verify project
+.PHONY: check host-qualify prepare up down reset smoke verify project
 prepare:
 	bash scripts/prepare.sh
 check:
@@ -15,6 +15,8 @@ check:
 	go vet ./...
 	go test -race -count=1 ./...
 	python3 -B -m unittest tests/test_sdk.py
+host-qualify:
+	python3 scripts/host_qualify.py
 up: prepare
 	$(COMPOSE) up --build -d api worker edge
 down:
