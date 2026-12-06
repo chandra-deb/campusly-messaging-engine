@@ -8,8 +8,9 @@ F0 is the authorized bootstrap. Subsequent milestones are proposals until select
 | F1 • F0 reviewed | Close group lifecycle. F1.1 handles revocation and roles. F1.2 adds invitations, public discovery and idempotent group provisioning. No public history or Core role checks. | Concurrent remove/send/history, last-manager policy, closed DMs, cross-app denials, historical-data migration; repeat provision with conflict detection. | Revocation ordering, admission criteria, privacy trade-offs; blog on the last authorized write. |
 | F2 • F1 membership boundaries verified | Worker, Redis hints, authenticated WebSockets and history catch-up. Start with one broker subscription per authorized socket. | Two identities and a revoked member, duplicate publish, expiry, client stall, restart, full-body sync and shutdown. Record distinct commit/publish/hint/body events. No optimization study. | Event distribution, live-auth diagram, blog on gaps after reconnect. |
 | F3 • F2 parity checks pass | Go load generator, instrumentation and Python analysis; a small approved A2 baseline. Preserve every pilot. | Check expected fanout against canonical history, validate percentiles on a hand-computable fixture, demonstrate generator headroom. Freeze manifest before collecting raw trials; regenerate a figure and table independently. | Method, baseline and uncertainty, blog on notification vs body latency. |
-| F4 • F3 baseline reproduced | Room-level subscription aggregation behind a same-binary switch. Skip if time or profile gives no reason. | Last subscriber leaves, concurrent join, denial during fanout, worker failure. Re-run matched matrix under fixed budget, preserve regressions. | Bottleneck profile and paired deltas; blog explaining whether broker savings reach the reader. |
-| F5 • F2 and F3 instrumentation | Fixed replica/fault experiments with one shared messaging DB and broker. F4 optional. No paid or production deployment. | Compare 1/2 replicas under equal total budget. Lose one, stop issuer and broker separately, drain, measure recovery and validate history and expiry. | Failure isolation, horizontal scale and threats; blog on choosing a recovery end point. |
+| F3.2 • F3.1 accepted | Qualify a disposable distributed lab and freeze a reproducible A2 baseline. Keep one API, worker, edge, PostgreSQL and Redis. | Compare workload feasibility across hot-room and balanced-room cells. Preserve all attempts, publish a trial-level analysis and obtain independent review and owner acceptance. | Distributed timing, qualification, room fanout, and an executable F4 handoff. |
+| F4 • F3.2 accepted and separately authorized | Room-level subscription aggregation behind a same-binary switch. Preserve per-hint and history authorization, queues, and durable writes. | Rerun A2 and A3 within both frozen cells under matched allocations and trial seeds. Verify concurrent join, final unsubscribe, revocation, bounded fanout and recovery. Preserve regressions. | Broker frames, edge cost, database contention, complete-body latency, and paired trial deltas. |
+| F5 • deferred until after F6 | Fixed replica/fault experiments with one shared messaging DB and broker. | Compare one, two and four replicas under equal budgets and under additional resources. Measure recovery and correctness across the deferred fault matrix below. | Failure isolation and horizontal scale. |
 | F6 • available audited evidence | Freeze defensible claims, references, reproduction appendix and course-template derivative. No new features. | Verify each figure against raw inputs and rendered captions. Check course notice, body-page rule and print/PDF. Owner reviews, studies and submits separately. | Final discussion, negative results, limitations; prepare supervisor walkthrough. |
 | F7 • explicit integration approval | Core signed-token adapter and TypeScript client, with safe retry on provisioning. No automatic migration of historical conversations. | In separate authorized changes, confirm subject mapping, H5 renewal/cursor isolation and communication through issuer downtime. | Integration constraints, compatibility guide and SDK learning example. |
 | F8 • F7 and approved durable-event policy | Acknowledged event consumption and agent client. Keep the AI runtime in its own project. | Crash before/after ack, deduplication, retention expiry, removal on replay, distinct machine attribution and service delegation denial. | Event-consumer guarantees; blog on the difference between hint and task. |
@@ -26,6 +27,61 @@ After authorization and verified F1 boundaries, pick one unpublished event, publ
 
 Before collecting timings, produce a parity table for the exact operations being compared. Identify any extra fetches. Use a single monotonic client clock and save a record per scheduled write and expected recipient. Check a synthetic fixture where a hint precedes the HTTP ACK and another where a fetch is missing. Then pilot one cell. Log generator lag, DB waits and client CPU. Revise sample sizes before freezing if p99 would be meaningless. The manifest must pin revision, resources, seeds and analysis. Stop if fewer than the required checks pass. Preserve incomplete evidence.
 
-## December decision points (Beijing time)
+## Research sequence
+
+F3.2 establishes the distributed A2 baseline. After separate authorization, F4
+reruns matched A2 and A3 under the frozen infrastructure, instrumentation and
+workload. F6 synthesizes available audited evidence. F5 and the research
+extensions below follow the current report cycle as separately scoped studies.
+
+## Deferred research
+
+### Authorization consistency and cost
+
+Study the cost of per-hint membership validation and compare against
+independently scheduled periodic revalidation, event-driven invalidation,
+and a hybrid that reconciles events periodically. Explore batched checks,
+revocation-aware caching and history-fetch coalescing separately.
+
+| Variant | Redis subscription | Edge authorization |
+| --- | --- | --- |
+| A2 | Per socket | Per hint |
+| A3 | Per active room per replica | Per hint |
+| A2-P | Per socket | Periodic |
+| A3-P | Per active room per replica | Periodic |
+
+Measure complete-body performance, revocation latency, and stale-notification
+exposure. Schedule periodic checks independently during continuous traffic.
+An event-driven design must account for missing or delayed invalidations,
+process failure, and leave/rejoin races. Retain transactional write
+authorization and authorized history reads unless a separately authorized
+study deliberately changes those guarantees.
+
+### Horizontal scale and recovery
+
+Compare one, two, and four replicas at equal total resources and with added
+resources in separate comparisons. Inject independently controlled edge and
+worker losses, issuer outages, Redis loss, database loss, and reconnection
+storms. Reconcile acknowledged writes, restored history and authorized
+delivery across recovery, and measure recovery latency.
+
+### Network sensitivity and resource allocation
+
+Vary network latency, jitter, loss and backpressure under controlled
+conditions. Study fixed-budget CPU and memory allocations, workload-aware
+placement, adaptive replica scaling, queue-driven scheduling and bottleneck
+detection and migration. Treat database replication and sharding as separate
+extensions with their own correctness and cost baselines.
+
+### Academic research
+
+Preserve the manifests, negative results, workloads and raw artifacts.
+Potential questions include where broker savings stop translating to client
+latency, how revocation guarantees constrain fanout designs, and when a fixed
+resource budget favors horizontal scale. A literature review, appropriate
+baselines and sufficient evidence are prerequisites for claims of novelty or
+publishability.
+
+## Historical December decision points (Beijing time)
 
 Dec 4: review the F0 demonstration, template and historical report. Dec 5: decide whether a bounded new study is feasible. Prioritize verified authorization and one equivalent end-to-end operation. Do not depend on F4, F5, production integration or AI for the course deadline. By Dec 6: freeze usable evidence. If real-time parity or repeated trials are missing, present standalone F0 as an engineering extension and use the audited historical comparison for measured findings, clearly labeled. Dec 7: reserve for source/figure verification, template transfer, PDF and print preparation, owner teach-back. Dec 8: owner handles PDF and printed submission. Dec 9, 16:10–16:40: owner walks Professor Xingpo Ma through one finding, one alternative explanation, one failure case and the next experiment. These are planning targets.
