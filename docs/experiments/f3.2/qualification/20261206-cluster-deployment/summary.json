@@ -1,0 +1,103 @@
+{
+  "claim": "the split-role harness deploys, serves managed TLS, and runs one sealed functional trial",
+  "deploy": {
+    "api": "running",
+    "edge": "running",
+    "guests": {
+      "api": {
+        "files": [
+          "compose",
+          "env",
+          "proxy",
+          "public"
+        ],
+        "image": "sha256:4b426d5398e6bcf270e7849320d0faf5ffa53189e89a493d30589a9feff618e8"
+      },
+      "edge": {
+        "files": [
+          "compose",
+          "env",
+          "public"
+        ],
+        "image": "sha256:4b426d5398e6bcf270e7849320d0faf5ffa53189e89a493d30589a9feff618e8"
+      },
+      "postgres": {
+        "files": [
+          "compose",
+          "env",
+          "init"
+        ],
+        "image": null
+      },
+      "redis": {
+        "files": [
+          "compose",
+          "env"
+        ],
+        "image": null
+      }
+    },
+    "image": "f32-engine:lab",
+    "image_id": "sha256:4b426d5398e6bcf270e7849320d0faf5ffa53189e89a493d30589a9feff618e8",
+    "ingress": "running",
+    "migrate": "exited 0",
+    "postgres": "running healthy",
+    "proxy": [
+      "api_via_proxy 405",
+      "edge_via_vpc reachable"
+    ],
+    "redis": "running healthy",
+    "worker": "running"
+  },
+  "image": "sha256:4b426d5398e6bcf270e7849320d0faf5ffa53189e89a493d30589a9feff618e8",
+  "image_tag": "f32-engine:lab",
+  "inventory_after": {
+    "tls": 0,
+    "vms": 0,
+    "vpcs": 0
+  },
+  "kind": "deployment_proof",
+  "not_a_measurement": true,
+  "note": "The final proxy bind was applied by a second deploy attempt whose report was lost to a control-plane timeout; the effective state is evidenced by status.json and by the trial.",
+  "route": {
+    "domain": "f32-b0635cb5daa9.style.dev",
+    "tls_route": "created"
+  },
+  "status": {
+    "api": [
+      "f32-api-api-1 Up 19 minutes",
+      "f32-api-ingress-1 Up 10 minutes",
+      "f32-api-worker-1 Up 19 minutes"
+    ],
+    "edge": [
+      "f32-edge-edge-1 Up 13 minutes"
+    ],
+    "postgres": [
+      "f32-postgres-db-1 Up 20 minutes (healthy)"
+    ],
+    "redis": [
+      "f32-redis-redis-1 Up 20 minutes (healthy)"
+    ]
+  },
+  "teardown": {
+    "teardown": "completed"
+  },
+  "trial": {
+    "canonical_rows": 14,
+    "exit": {
+      "audit": "complete",
+      "trial_exit": 0
+    },
+    "failed": 0,
+    "fetch_rows": 56,
+    "offered": 14,
+    "reader_failures": 0,
+    "readers_completed": 56,
+    "recipient_rows": 56,
+    "rooms": 1,
+    "run_id": "f3.2-cluster-20261206T193646Z",
+    "sent": 14,
+    "skipped": 0,
+    "write_rows": 14
+  }
+}

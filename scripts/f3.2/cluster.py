@@ -107,7 +107,9 @@ def role_files(private: Path, state: dict, image: str) -> dict[str, dict[str, Pa
         "api": {**common, "MESSAGING_PASSWORD": values["MESSAGING_PASSWORD"],
                 "REDIS_PASSWORD": values["REDIS_PASSWORD"],
                 "EDGE_WS_TARGET": edge_ws,
-                "PROXY_BIND": guests["api"]["private_ipv4"]},
+                # The managed route, not the VPC rule, admits this port:
+                # it arrives over the guest's public path.
+                "PROXY_BIND": "0.0.0.0"},
         "edge": {**common, "MESSAGING_PASSWORD": values["MESSAGING_PASSWORD"],
                  "REDIS_EDGE_PASSWORD": values["REDIS_EDGE_PASSWORD"],
                  "EDGE_BIND": guests["edge"]["private_ipv4"]},
@@ -128,32 +130,31 @@ def role_files(private: Path, state: dict, image: str) -> dict[str, dict[str, Pa
 
 
 def build_image(tag: str) -> Path:
-    """Build one engine image and cache its archive against the binary hash.
+    """Build one engine image and cache its archive against binary and tag.
 
-    The archive is reused only while the static binary is unchanged, so a
-    rebuilt engine can never be shipped as a stale image.
+    The archive is reused only while both the static binary and the tag
+    are unchanged, so a rebuilt engine cannot be shipped as a stale image
+    and a cached archive cannot carry the wrong repository tag.
     """
     image_dir = ROOT / ".local/image"
     binary = image_dir / "messaging"
     if not binary.is_file():
         fail("build the engine binary first: bash scripts/prepare.sh")
-    binary_sha = hashlib.sha256(binary.read_bytes()).hexdigest()
+    identity = f"{hashlib.sha256(binary.read_bytes()).hexdigest()} {tag}\n"
     archive = ROOT / ".local/f32-engine-image.tar.gz"
     stamp = ROOT / ".local/f32-engine-image.sha256"
-    inspect = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", tag],
-                             capture_output=True, text=True)
-    if inspect.returncode != 0:
+    cached = stamp.exists() and stamp.read_text() == identity and archive.exists()
+    if not cached:
         subprocess.run(["docker", "build", "-q", "-t", tag, "-f",
                         str(ROOT / "deployments/Dockerfile"), str(image_dir)],
                        check=True, stdout=subprocess.DEVNULL)
-    if not archive.exists() or not stamp.exists() or stamp.read_text().strip() != binary_sha:
         with archive.open("wb") as raw:
             save = subprocess.Popen(["docker", "save", tag], stdout=subprocess.PIPE)
             subprocess.run(["gzip", "-9"], stdin=save.stdout, stdout=raw, check=True)
             save.wait()
             if save.returncode != 0:
                 fail("docker save failed")
-        stamp.write_text(binary_sha + "\n", encoding="utf-8")
+        stamp.write_text(identity, encoding="utf-8")
     os.chmod(archive, 0o600)
     os.chmod(stamp, 0o600)
     return archive
@@ -209,8 +210,15 @@ docker inspect -f '{{{{.State.Status}}}} {{{{if .State.Health}}}}{{{{.State.Heal
     fail(f"{role}/{service} did not become healthy: {out}")
 
 
+def take_ownership(api: freestyle.Freestyle, state: dict, role: str) -> None:
+    """fs/write lands files owned by root; the exec user must be able to read them."""
+    execute(api, state, role,
+            f'set -eu; sudo -n chown -R "$(id -u):$(id -g)" {REMOTE}; '
+            f'sudo -n chmod 700 {REMOTE}')
+
+
 def deploy(api: freestyle.Freestyle, state: dict, private: Path) -> dict:
-    tag = f"f32-engine:{state['prefix']}"
+    tag = "f32-engine:lab"
     archive = build_image(tag)
     image_id = subprocess.check_output(
         ["docker", "image", "inspect", "--format", "{{.Id}}", tag], text=True).strip()
@@ -241,11 +249,14 @@ def deploy(api: freestyle.Freestyle, state: dict, private: Path) -> dict:
                     f"set -eu; docker image inspect {image} >/dev/null 2>&1 || docker pull -q {image}")
         if role in ("api", "edge"):
             upload(api, state, role, archive, f"{REMOTE}/image.tar.gz")
+            take_ownership(api, state, role)
             loaded = execute(api, state, role,
                              f"set -eu; docker load -i {REMOTE}/image.tar.gz >/dev/null; "
                              f"docker image inspect --format '{{{{.Id}}}}' {tag}")["stdout"].strip()
             if loaded != image_id:
                 fail(f"{role} loaded image {loaded}, expected {image_id}")
+        else:
+            take_ownership(api, state, role)
         report["guests"][role] = {"files": sorted(uploads),
                                  "image": image_id if role in ("api", "edge") else None}
 
@@ -269,12 +280,12 @@ docker inspect -f '{{{{.State.Status}}}} {{{{.State.ExitCode}}}}' "$cid"
                       f"set -u\n{compose('api', 'logs --no-color --tail 20 migrate')} 2>&1 || true")
         fail(f"migration did not succeed: {migrated}\n{log['stdout'][-800:]}")
     report["migrate"] = migrated
-    report["api"] = wait_service(api, state, "api", "api")
-    report["worker"] = wait_service(api, state, "api", "worker")
-    report["ingress"] = wait_service(api, state, "api", "ingress")
+    report["api"] = wait_service(api, state, "api", "api", healthy=False)
+    report["worker"] = wait_service(api, state, "api", "worker", healthy=False)
+    report["ingress"] = wait_service(api, state, "api", "ingress", healthy=False)
 
     execute(api, state, "edge", f"set -eu\n{compose('edge', 'up -d --remove-orphans')}")
-    report["edge"] = wait_service(api, state, "edge", "edge")
+    report["edge"] = wait_service(api, state, "edge", "edge", healthy=False)
 
     # The proxy must reach the API on its own network and the edge across
     # the VPC. A 401 or 404 from the API proves the proxy path end to end;
@@ -317,7 +328,7 @@ def status(api: freestyle.Freestyle, state: dict) -> dict:
                            ("edge", ("edge",))):
         script = f"""
 set -u
-{compose(role, "ps --format '{{{{.Name}}}} {{{{.Status}}}}'")}
+{compose(role, "ps --format '{{.Name}} {{.Status}}'")}
 """
         report[role] = execute(api, state, role, script)["stdout"].strip().splitlines()
     return report
@@ -332,14 +343,20 @@ def tar_bytes(members: list[tuple[Path, str]]) -> bytes:
 
 
 def https_status(domain: str, timeout: float = 5.0) -> int | None:
-    """Return the HTTP status the managed route serves, or None if unready."""
+    """Return the HTTP status the managed route serves, or None if unready.
+
+    The workstation may carry a proxy environment that does not admit the
+    disposable lab domain, so measure it directly.
+    """
     import ssl
     import urllib.error
     import urllib.request
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        urllib.request.HTTPSHandler(context=ssl.create_default_context()),
+    )
     try:
-        with urllib.request.urlopen(f"https://{domain}/v1/conversations",
-                                    timeout=timeout,
-                                    context=ssl.create_default_context()) as reply:
+        with opener.open(f"https://{domain}/v1/conversations", timeout=timeout) as reply:
             return reply.status
     except urllib.error.HTTPError as exc:
         return exc.code
@@ -379,7 +396,7 @@ def trial(api: freestyle.Freestyle, state: dict, private: Path, journal: Path) -
         "--issuer-dir", str(ROOT / ".local/issuer"),
         "--devissuer", str(ROOT / ".local/devissuer"),
         "--api", f"https://{domain}", "--websocket", f"wss://{domain}/v1/ws",
-    ], check=True)
+    ], check=True, env={**os.environ, "no_proxy": domain, "NO_PROXY": domain})
 
     f3load = ROOT / ".local/f3load"
     # trial.py treats its parent's parent as the repository root and only
@@ -394,7 +411,16 @@ def trial(api: freestyle.Freestyle, state: dict, private: Path, journal: Path) -
     archive = private / "trial-bundle.tar.gz"
     archive.write_bytes(bundle)
     os.chmod(archive, 0o600)
+    # fs/write creates the parent as root, so the guest user needs both a
+    # directory it owns and ownership of what was uploaded into it.
+    execute(api, state, "generator", f"""
+set -eu
+sudo -n mkdir -p {REMOTE}
+sudo -n chown "$(id -u):$(id -g)" {REMOTE}
+chmod 700 {REMOTE}
+""")
     upload(api, state, "generator", archive, f"{REMOTE}/trial-bundle.tar.gz")
+    take_ownership(api, state, "generator")
 
     launch = execute(api, state, "generator", f"""
 set -eu
@@ -434,7 +460,7 @@ def main() -> int:
     private = journal.parent
 
     if args.action == "deploy":
-        result = deploy(api, state, args.key_file)
+        result = deploy(api, state, private)
     elif args.action == "route":
         result = publish_route(api, state, journal)
     elif args.action == "trial":

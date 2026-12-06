@@ -1,0 +1,10 @@
+{"v":1,"type":"event","run_id":"f3.2-cluster-20261206T193646Z","rep":0,"t_ns":1173604870108258,"event":"rusage","detail":{"maxrss_kb":23040,"open_fds":13,"rss_kb":7284,"stime_ns":4937000,"utime_ns":0}}
+{"v":1,"type":"event","run_id":"f3.2-cluster-20261206T193646Z","rep":0,"t_ns":1173605871336412,"event":"rusage","detail":{"maxrss_kb":23040,"open_fds":16,"rss_kb":12804,"stime_ns":39538000,"utime_ns":35584000}}
+{"v":1,"type":"event","run_id":"f3.2-cluster-20261206T193646Z","rep":0,"t_ns":1173606871092433,"event":"rusage","detail":{"maxrss_kb":23040,"open_fds":18,"rss_kb":12804,"stime_ns":48398000,"utime_ns":81904000}}
+{"v":1,"type":"event","run_id":"f3.2-cluster-20261206T193646Z","rep":0,"t_ns":1173607871044302,"event":"rusage","detail":{"maxrss_kb":23040,"open_fds":18,"rss_kb":13092,"stime_ns":53715000,"utime_ns":92083000}}
+{"v":1,"type":"event","run_id":"f3.2-cluster-20261206T193646Z","rep":0,"t_ns":1173608870521190,"event":"rusage","detail":{"maxrss_kb":23040,"open_fds":18,"rss_kb":13092,"stime_ns":58637000,"utime_ns":100521000}}
+{"v":1,"type":"event","run_id":"f3.2-cluster-20261206T193646Z","rep":0,"t_ns":1173609871397544,"event":"rusage","detail":{"maxrss_kb":23040,"open_fds":18,"rss_kb":13092,"stime_ns":68422000,"utime_ns":100621000}}
+{"v":1,"type":"event","run_id":"f3.2-cluster-20261206T193646Z","rep":0,"t_ns":1173610871224929,"event":"rusage","detail":{"maxrss_kb":23040,"open_fds":18,"rss_kb":13092,"stime_ns":69851000,"utime_ns":110940000}}
+{"v":1,"type":"event","run_id":"f3.2-cluster-20261206T193646Z","rep":0,"t_ns":1173611871451213,"event":"rusage","detail":{"maxrss_kb":23040,"open_fds":18,"rss_kb":13592,"stime_ns":75559000,"utime_ns":120005000}}
+{"v":1,"type":"event","run_id":"f3.2-cluster-20261206T193646Z","rep":0,"t_ns":1173612870907834,"event":"rusage","detail":{"maxrss_kb":23040,"open_fds":18,"rss_kb":13592,"stime_ns":79706000,"utime_ns":126592000}}
+{"v":1,"type":"event","run_id":"f3.2-cluster-20261206T193646Z","rep":0,"t_ns":1173613032963075,"event":"rusage","detail":{"maxrss_kb":23040,"open_fds":14,"rss_kb":13592,"stime_ns":79706000,"utime_ns":129144000}}

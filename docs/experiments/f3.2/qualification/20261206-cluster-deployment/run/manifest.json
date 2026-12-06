@@ -1,0 +1,44 @@
+{
+  "architecture": "A2",
+  "cell": "C",
+  "created_utc": "2026-12-06T19:36:46.256367+00:00",
+  "git_sha": "689d85f92ebcb0064db5a66cb05211955cdbefa5",
+  "initial_history_per_room": 0,
+  "plan_sha256": "5bfcaa4aec770360458cc19094d5952412f13f1733743ac7b42a77bc208a0985",
+  "rep": 0,
+  "resources": {},
+  "rooms": [
+    {
+      "readers": [
+        "human:f32-reader-3656b63f15db-001",
+        "human:f32-reader-3656b63f15db-002",
+        "human:f32-reader-3656b63f15db-003",
+        "human:f32-reader-3656b63f15db-004"
+      ],
+      "room_id": "09fa8cf9-4d8d-464e-946d-53aaac00021c"
+    }
+  ],
+  "run_id": "f3.2-cluster-20261206T193646Z",
+  "run_kind": "functional",
+  "schema_version": 1,
+  "seed": 101,
+  "sender_id": "human:f32-sender-3656b63f15db",
+  "validity": {},
+  "workload": {
+    "arrival": "fixed",
+    "drain_seconds": 4,
+    "fetch_retry_millis": 5,
+    "fetch_timeout_millis": 2000,
+    "history_page_limit": 100,
+    "max_in_flight": 4,
+    "measure_seconds": 6,
+    "offered_rate_per_second": 2,
+    "payload_mix": [
+      1
+    ],
+    "payload_sizes": [
+      128
+    ],
+    "warmup_seconds": 1
+  }
+}
