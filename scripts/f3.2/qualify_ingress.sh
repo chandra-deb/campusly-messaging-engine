@@ -10,10 +10,10 @@ key=$(realpath "$1")
 probe_dir=$(realpath -m "$2")
 script_dir=$(dirname "$(realpath "$0")")
 mkdir -p "$(dirname "$probe_dir")"
-mkdir "$probe_dir"
+mkdir -m 700 "$probe_dir"
 private="$probe_dir/private"
 evidence="$probe_dir/evidence"
-mkdir "$private" "$evidence"
+mkdir -m 700 "$private" "$evidence"
 journal="$private/journal.json"
 provider=(python3 -B "$script_dir/freestyle.py")
 probe=(python3 -B "$script_dir/ingress_probe.py")
@@ -35,6 +35,7 @@ trap 'exit 143' TERM
 "${provider[@]}" create --mode probe --seconds 600 --free-plan-confirmed --key-file "$key" --journal "$journal" \
   >"$evidence/allocation.json"
 openssl rand -hex 24 >"$private/token"
+chmod 600 "$private/token"
 for role in api generator; do
   "${provider[@]}" upload --key-file "$key" --journal "$journal" --role "$role" \
     --file "$script_dir/ingress_probe.py" --destination /tmp/f32-probe.py

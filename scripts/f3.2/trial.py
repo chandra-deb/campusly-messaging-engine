@@ -30,7 +30,7 @@ def read(path):
 
 
 def write_once(path, value):
-    with path.open("x", encoding="utf-8") as out:
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as out:
         json.dump(value, out, indent=2, sort_keys=True)
         out.write("\n")
 
