@@ -1,0 +1,56 @@
+{
+  "schema_version": 2,
+  "run_id": "f3.2-fixture-hand-computable",
+  "rep": 0,
+  "seed": 0,
+  "cell": "C",
+  "run_kind": "accepted_candidate",
+  "created_utc": "2026-12-07T00:00:00Z",
+  "git_sha": "fixture-f3.2",
+  "seeds": [
+    0
+  ],
+  "rooms": [
+    {
+      "room_id": "00000000-0000-0000-0000-0000000000a1",
+      "sender": "human:sender",
+      "readers": [
+        "human:r1",
+        "human:r2"
+      ]
+    },
+    {
+      "room_id": "00000000-0000-0000-0000-0000000000b1",
+      "sender": "human:sender",
+      "readers": [
+        "human:r3"
+      ]
+    }
+  ],
+  "workload": {
+    "arrival": "poisson",
+    "offered_rate_per_second": 1.0,
+    "warmup_seconds": 1,
+    "measure_seconds": 2,
+    "drain_seconds": 1,
+    "payload_sizes": [
+      256,
+      1024
+    ],
+    "payload_mix": [
+      0.5,
+      0.5
+    ],
+    "max_in_flight": 8,
+    "history_page_limit": 100,
+    "fetch_retry_millis": 5,
+    "fetch_timeout_millis": 2000
+  },
+  "analysis": {
+    "p99_min_completions": 3,
+    "percentile_method": "nearest-rank"
+  },
+  "commands": {
+    "analyze": "python3 docs/experiments/f3.2/analysis/analyze.py --run-dir docs/experiments/f3.2/analysis/fixtures/hand-computable --out /tmp/f3.2-fixture"
+  }
+}

@@ -1,0 +1,4 @@
+{"v":1,"type":"event","run_id":"f3.2-fixture-hand-computable","rep":0,"t_ns":2800000000,"event":"reader_done","detail":{"reader":"human:r1","cursor":2,"last_seq":2}}
+{"v":1,"type":"event","run_id":"f3.2-fixture-hand-computable","rep":0,"t_ns":2800000000,"event":"reader_done","detail":{"reader":"human:r2","cursor":2,"last_seq":2}}
+{"v":1,"type":"event","run_id":"f3.2-fixture-hand-computable","rep":0,"t_ns":4400000000,"event":"reader_done","detail":{"reader":"human:r3","cursor":2,"last_seq":2}}
+{"v":1,"type":"event","run_id":"f3.2-fixture-hand-computable","rep":0,"t_ns":4410000000,"event":"rusage","detail":{"utime_ns":500000,"stime_ns":100000,"maxrss_kb":9216,"rss_kb":7168,"open_fds":10}}

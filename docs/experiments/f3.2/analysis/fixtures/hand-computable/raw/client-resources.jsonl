@@ -1,0 +1,3 @@
+{"v":1,"type":"event","run_id":"f3.2-fixture-hand-computable","rep":0,"t_ns":4200000000,"event":"rusage","detail":{"utime_ns":1000000,"stime_ns":200000,"maxrss_kb":10240,"rss_kb":8192,"open_fds":12}}
+{"v":1,"type":"event","run_id":"f3.2-fixture-hand-computable","rep":0,"t_ns":4210000000,"event":"rusage","detail":{"utime_ns":500000,"stime_ns":100000,"maxrss_kb":9216,"rss_kb":7168,"open_fds":10}}
+{"v":1,"type":"event","run_id":"f3.2-fixture-hand-computable","rep":0,"t_ns":4220000000,"event":"rusage","detail":{"utime_ns":250000,"stime_ns":50000,"maxrss_kb":8192,"rss_kb":6144,"open_fds":9}}
