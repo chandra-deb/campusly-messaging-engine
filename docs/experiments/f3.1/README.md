@@ -1,7 +1,8 @@
 # F3.1 measurement workspace
 
-Status: **MEASUREMENT COMPLETE; EVIDENCE FROZEN; MERGED AND PUSHED; MILESTONE
-ACCEPTANCE, TEACH-BACK AND ACADEMIC REVIEW PENDING.** The parity table, record
+Status: **MEASUREMENT COMPLETE; EVIDENCE FROZEN; MERGED AND PUSHED;
+OWNER-ACCEPTED 6 DECEMBER 2026; TEACH-BACK, ACADEMIC REVIEW, SUBMISSION AND
+PUBLICATION PENDING.** The parity table, record
 schema, hand-computable fixture, independent analysis, Go generator/readers,
 Python parity subset, and two five-repetition cells exist. The host gate passed
 on the measurement host at `2026-12-05T11:48:50Z`. An independent Neon (xhigh)

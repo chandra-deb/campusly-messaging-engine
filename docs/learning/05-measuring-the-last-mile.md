@@ -3,7 +3,8 @@
 **Complete-body availability, generator headroom and the database limit**
 
 Status: **F3.1 MEASURED, VERIFIED, OWNER-AUTHORIZED, MERGED AND PUSHED;
-MILESTONE ACCEPTANCE, TEACH-BACK AND ACADEMIC REVIEW PENDING.** Measurement code
+OWNER-ACCEPTED 6 DECEMBER 2026; TEACH-BACK, ACADEMIC REVIEW, SUBMISSION AND
+PUBLICATION PENDING.** Measurement code
 `d5196c5` (one-core cells, pilots and smoke) and `a6cae93` (two-core resource
 cell and per-core CPU accounting); evidence and analysis freeze `ba58673`; full
 record in the [F3.1 evidence](../engineering/evidence/F3.1.md). The owner
@@ -318,11 +319,12 @@ skips. The `send→hint` / `hint→body` split is a batch-trigger diagnostic, no
 per-message decomposition; the complete-body interval stands. No comparison
 against Core or historical B0 is made. The F3.1 engine code is unchanged; the
 task branch was pushed for Codespace execution, and main and tag were then
-pushed. The owner authorized the original merge/tag on 6 December 2026; the
-original baseline merge is `c08ac4c`, the annotated tag `f3.1-verified` points
-at `283ceac`, and the original push left `origin/main` at `14984ee`. The audit
-remediation is pushed at `feda339` with `f3.1-audited`. Milestone acceptance,
-teach-back and academic review remain separate and pending.
+pushed. The owner authorized the original merge/tag on 6 December 2026 and
+accepted the F3.1 milestone on the same date; the original baseline merge is
+`c08ac4c`, the annotated tag `f3.1-verified` points at `283ceac`, and the
+original push left `origin/main` at `14984ee`. The audit remediation is pushed
+at `feda339` with `f3.1-audited`. Teach-back, academic review, submission and
+publication remain separate and pending.
 
 **Read next:** the [F3.1 evidence](../engineering/evidence/F3.1.md), the
 [blog](../blogs/hint-is-not-the-body.md), the [living report](../reports/standalone-messaging.md),
