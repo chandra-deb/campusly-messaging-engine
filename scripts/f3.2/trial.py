@@ -198,7 +198,7 @@ def prepare(args):
             invite = operator.create_invitation(room_id, kind="human", sub=subject)
             join_token = issue("human", subject, "join")
             accepted = Client(args.api, lambda: join_token).accept_invitation(invite["id"])
-            if accepted["conversation"] != room_id or accepted["status"] != "accepted":
+            if accepted["conversation_id"] != room_id or accepted["status"] != "accepted":
                 raise ValueError("invitation did not admit to the expected lab room")
             manifest["rooms"][room_index]["readers"].append(f"human:{subject}")
             pending_readers.append((room_index, subject))
