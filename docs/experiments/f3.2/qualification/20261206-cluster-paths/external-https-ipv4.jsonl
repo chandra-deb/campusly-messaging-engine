@@ -1,0 +1,5 @@
+{"sample":1,"path":"https","started_unix_ns":1796582602967702362,"dns_ns":276010001,"address_family":"ipv4","connect_ns":208075332,"tls_ns":186227792,"tls_version":"TLSv1.3","status":200,"verified":true,"response_ns":519282041}
+{"sample":2,"path":"https","started_unix_ns":1796582604190862263,"dns_ns":721945,"address_family":"ipv4","connect_ns":301033902,"tls_ns":185438102,"tls_version":"TLSv1.3","status":200,"verified":true,"response_ns":356786932}
+{"sample":3,"path":"https","started_unix_ns":1796582605084383902,"dns_ns":854643,"address_family":"ipv4","connect_ns":270590073,"tls_ns":196923147,"tls_version":"TLSv1.3","status":200,"verified":true,"response_ns":369850102}
+{"sample":4,"path":"https","started_unix_ns":1796582605975635643,"dns_ns":619139,"address_family":"ipv4","connect_ns":274819773,"tls_ns":172982128,"tls_version":"TLSv1.3","status":200,"verified":true,"response_ns":344024776}
+{"sample":5,"path":"https","started_unix_ns":1796582606819489203,"dns_ns":683881,"address_family":"ipv4","connect_ns":180737115,"tls_ns":179761928,"tls_version":"TLSv1.3","status":200,"verified":true,"response_ns":470497240}

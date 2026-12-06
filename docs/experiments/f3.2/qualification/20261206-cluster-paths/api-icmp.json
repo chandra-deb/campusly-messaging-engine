@@ -1,0 +1,5 @@
+{
+  "statusCode": 0,
+  "stderr": "",
+  "stdout": "nic_before rx_bytes= tx_bytes= rx_bytes= tx_bytes= \nicmp_ping\n--- 10.66.32.12 ping statistics ---\n20 packets transmitted, 0 received, 100% packet loss, time 3875ms\n\nnic_after rx_bytes= tx_bytes= rx_bytes= tx_bytes= \ntcp_retrans retrans_segs=\n"
+}

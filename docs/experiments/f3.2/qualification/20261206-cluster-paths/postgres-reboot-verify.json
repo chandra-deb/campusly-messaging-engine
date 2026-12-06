@@ -1,0 +1,5 @@
+{
+  "statusCode": 0,
+  "stderr": "",
+  "stdout": "boot_id_post 68e7959c-69ea-4e6d-9b34-7981d47891b6\nuptime_post 8.73\ncontainer_state exited restart=no\npost_reboot_rows 1 18641e8e8624d51850f0244f5b4438bb\nvolume_persisted f32-pgdata\n"
+}

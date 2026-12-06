@@ -1,0 +1,5 @@
+{
+  "statusCode": 0,
+  "stderr": "",
+  "stdout": "sudo_available yes\npre_reboot_rows 1 18641e8e8624d51850f0244f5b4438bb\nboot_id_pre a021d77b-a8d8-4171-ad1e-7ff84edd3715\nuptime_pre 1170389.32\nreboot_scheduled yes\n"
+}

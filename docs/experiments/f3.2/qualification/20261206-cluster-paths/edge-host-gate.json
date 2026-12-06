@@ -1,0 +1,5 @@
+{
+  "statusCode": 0,
+  "stderr": "",
+  "stdout": "host: freestyle-vm (Linux-6.1.102-x86_64-with-glibc2.39)\ncpu: AMD EPYC 7003 (Milan) x2\nmemory available: 3.5 GiB\ndisk free: 9.6 GiB\ndocker: 29.1.3; compose: 2.40.3+ds1-0ubuntu1~24.04.1\nidle 60s: load1/core 0.00, busy 0.1%, steal 0.00%, swap in/out 0/0\nfsync 4 KiB: median 1.07 ms, p95 1.38 ms\n  [PASS] docker: server 29.1.3, compose 2.40.3+ds1-0ubuntu1~24.04.1\n  [WARN] memory: 3.5 GiB available\n  [WARN] disk: 9.6 GiB free\n  [PASS] cpu_steal: mean steal 0.00%\n  [PASS] idle_load: load1/core 0.00\n  [PASS] idle_cpu: mean busy 0.1%\n  [PASS] swap: no swap activity during the idle baseline\n  [PASS] fsync: median 1.07 ms\nstatus: PASS\nreport: /tmp/f32-host-report.json\n"
+}

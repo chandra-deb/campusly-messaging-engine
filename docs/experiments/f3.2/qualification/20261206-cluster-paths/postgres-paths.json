@@ -1,0 +1,5 @@
+{
+  "statusCode": 0,
+  "stderr": "",
+  "stdout": "{\n \"source\": \"postgres\",\n \"results\": [\n  {\n   \"target\": \"10.66.32.13:6379\",\n   \"attempts\": 2,\n   \"ok\": 0,\n   \"errors\": {\n    \"timeout\": 2\n   }\n  },\n  {\n   \"target\": \"10.66.32.11:8092\",\n   \"attempts\": 2,\n   \"ok\": 0,\n   \"errors\": {\n    \"timeout\": 2\n   }\n  }\n ]\n}\nclient_addr_seen 0\n"
+}
