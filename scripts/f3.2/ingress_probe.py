@@ -59,13 +59,13 @@ def serve(port, token):
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
 
 
-def sample(host, port, mode, token, timeout, idx):
+def sample(host, port, mode, token, timeout, idx, family):
     row = {"sample": idx, "path": mode, "started_unix_ns": time.time_ns()}
     stage = "dns"
     context = ssl.create_default_context() if mode != "private" else None
     try:
         start = time.monotonic_ns()
-        candidates = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        candidates = socket.getaddrinfo(host, port, family=family, type=socket.SOCK_STREAM)
         row["dns_ns"] = time.monotonic_ns() - start
         family, kind, protocol, _, addr = candidates[0]
         row["address_family"] = "ipv4" if family == socket.AF_INET else "ipv6"
@@ -132,6 +132,7 @@ def main():
     client.add_argument("--host", required=True)
     client.add_argument("--mode", choices=("private", "https", "wss"), required=True)
     client.add_argument("--count", type=int, default=3, choices=range(1, 31), metavar="1..30")
+    client.add_argument("--family", choices=("first", "ipv4", "ipv6"), default="first")
     client.add_argument("--timeout", type=float, default=2.0)
     for parser in (server, client):
         parser.add_argument("--port", type=int, required=True)
@@ -145,9 +146,10 @@ def main():
         return 0
     if not 0 < args.timeout <= 5:
         p.error("timeout must be in (0, 5] seconds")
+    families = {"first": socket.AF_UNSPEC, "ipv4": socket.AF_INET, "ipv6": socket.AF_INET6}
     verified = 0
     for index in range(args.count):
-        row = sample(args.host, args.port, args.mode, token, args.timeout, index + 1)
+        row = sample(args.host, args.port, args.mode, token, args.timeout, index + 1, families[args.family])
         print(json.dumps(row, separators=(",", ":")), flush=True)
         verified += bool(row.get("verified"))
     return 0 if verified == args.count else 1
