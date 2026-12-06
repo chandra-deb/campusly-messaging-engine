@@ -128,23 +128,34 @@ def role_files(private: Path, state: dict, image: str) -> dict[str, dict[str, Pa
 
 
 def build_image(tag: str) -> Path:
-    """Build the engine image once, so every guest loads identical bytes."""
+    """Build one engine image and cache its archive against the binary hash.
+
+    The archive is reused only while the static binary is unchanged, so a
+    rebuilt engine can never be shipped as a stale image.
+    """
     image_dir = ROOT / ".local/image"
     binary = image_dir / "messaging"
     if not binary.is_file():
         fail("build the engine binary first: bash scripts/prepare.sh")
-    archive = ROOT / ".local" / f"{tag}.tar.gz"
-    if not archive.exists():
+    binary_sha = hashlib.sha256(binary.read_bytes()).hexdigest()
+    archive = ROOT / ".local/f32-engine-image.tar.gz"
+    stamp = ROOT / ".local/f32-engine-image.sha256"
+    inspect = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", tag],
+                             capture_output=True, text=True)
+    if inspect.returncode != 0:
         subprocess.run(["docker", "build", "-q", "-t", tag, "-f",
                         str(ROOT / "deployments/Dockerfile"), str(image_dir)],
                        check=True, stdout=subprocess.DEVNULL)
-        with archive.open("xb") as raw:
+    if not archive.exists() or not stamp.exists() or stamp.read_text().strip() != binary_sha:
+        with archive.open("wb") as raw:
             save = subprocess.Popen(["docker", "save", tag], stdout=subprocess.PIPE)
             subprocess.run(["gzip", "-9"], stdin=save.stdout, stdout=raw, check=True)
             save.wait()
             if save.returncode != 0:
                 fail("docker save failed")
+        stamp.write_text(binary_sha + "\n", encoding="utf-8")
     os.chmod(archive, 0o600)
+    os.chmod(stamp, 0o600)
     return archive
 
 
@@ -245,6 +256,19 @@ def deploy(api: freestyle.Freestyle, state: dict, private: Path) -> dict:
     report["redis"] = wait_service(api, state, "redis", "redis")
 
     execute(api, state, "api", f"set -eu\n{compose('api', 'up -d --remove-orphans')}")
+    # A failed one-shot migration would otherwise surface only as an API
+    # that never becomes healthy.
+    migrated = execute(api, state, "api", f"""
+set -u
+cid=$({compose('api', 'ps -a -q migrate')} 2>/dev/null | head -1)
+if [ -z "$cid" ]; then echo missing; exit 0; fi
+docker inspect -f '{{{{.State.Status}}}} {{{{.State.ExitCode}}}}' "$cid"
+""")["stdout"].strip()
+    if migrated != "exited 0":
+        log = execute(api, state, "api",
+                      f"set -u\n{compose('api', 'logs --no-color --tail 20 migrate')} 2>&1 || true")
+        fail(f"migration did not succeed: {migrated}\n{log['stdout'][-800:]}")
+    report["migrate"] = migrated
     report["api"] = wait_service(api, state, "api", "api")
     report["worker"] = wait_service(api, state, "api", "worker")
     report["ingress"] = wait_service(api, state, "api", "ingress")
@@ -307,10 +331,32 @@ def tar_bytes(members: list[tuple[Path, str]]) -> bytes:
     return buffer.getvalue()
 
 
+def https_status(domain: str, timeout: float = 5.0) -> int | None:
+    """Return the HTTP status the managed route serves, or None if unready."""
+    import ssl
+    import urllib.error
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"https://{domain}/v1/conversations",
+                                    timeout=timeout,
+                                    context=ssl.create_default_context()) as reply:
+            return reply.status
+    except urllib.error.HTTPError as exc:
+        return exc.code
+    except OSError:
+        return None
+
+
 def trial(api: freestyle.Freestyle, state: dict, private: Path, journal: Path) -> dict:
     domain = state["tls"]["domain"] if state["tls"] else None
     if not domain:
         fail("publish the TLS route before running a trial")
+    for _ in range(45):
+        if https_status(domain):
+            break
+        time.sleep(2)
+    else:
+        fail(f"the managed route for {domain} never answered with a verified certificate")
     run_id = f"f3.2-cluster-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
     plan = private / "plan-functional.json"
     if not plan.exists():
@@ -336,11 +382,13 @@ def trial(api: freestyle.Freestyle, state: dict, private: Path, journal: Path) -
     ], check=True)
 
     f3load = ROOT / ".local/f3load"
+    # trial.py treats its parent's parent as the repository root and only
+    # accepts credentials below .local, so the config ships there.
     bundle = tar_bytes([
         (ROOT / "scripts/f3.2/trial.py", "scripts/f3.2/trial.py"),
         (ROOT / "sdk/python/messaging.py", "sdk/python/messaging.py"),
         (f3load, "f3load"),
-        (config, "config.json"),
+        (config, ".local/config.json"),
         (run_dir, f"runs/{run_id}"),
     ])
     archive = private / "trial-bundle.tar.gz"
@@ -353,10 +401,10 @@ set -eu
 rm -rf {REMOTE}/trial
 mkdir -p {REMOTE}/trial
 tar -xzf {REMOTE}/trial-bundle.tar.gz -C {REMOTE}/trial
-chmod 600 {REMOTE}/trial/config.json
+chmod 600 {REMOTE}/trial/.local/config.json
 cd {REMOTE}/trial
 python3 -B scripts/f3.2/trial.py run --run-dir runs/{run_id} \
-  --private-config config.json --f3load ./f3load
+  --private-config .local/config.json --f3load ./f3load
 """, timeout=280)
     collected = execute(api, state, "generator",
                         f"cd {REMOTE}/trial && tar -czf - runs/{run_id} | base64 -w0")

@@ -19,7 +19,7 @@ services:
       - data:/var/lib/postgresql/data
       - ../init-db.sh:/docker-entrypoint-initdb.d/01-role.sh:ro
     ports:
-      - "${DB_BIND:?run the cluster driver}:5432:5432"
+      - "${DB_BIND:?run the cluster driver}:${DB_PORT:-5432}:5432"
     shm_size: 256m
     restart: unless-stopped
     healthcheck:

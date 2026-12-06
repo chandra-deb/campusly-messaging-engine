@@ -42,7 +42,7 @@ services:
         user monitor on >$$REDIS_MONITOR_PASSWORD -@all +ping +info +pubsub
         EOF
     ports:
-      - "${REDIS_BIND:?run the cluster driver}:6379:6379"
+      - "${REDIS_BIND:?run the cluster driver}:${REDIS_PORT:-6379}:6379"
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli --user worker -h 127.0.0.1 ping | grep -qx PONG"]
