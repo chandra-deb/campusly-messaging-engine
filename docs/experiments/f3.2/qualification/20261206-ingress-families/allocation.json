@@ -1,0 +1,18 @@
+{
+  "api": {
+    "resources": {
+      "cpu": 2,
+      "memory": 4096,
+      "storage": 16384
+    },
+    "state": "running"
+  },
+  "generator": {
+    "resources": {
+      "cpu": 2,
+      "memory": 4096,
+      "storage": 16384
+    },
+    "state": "running"
+  }
+}

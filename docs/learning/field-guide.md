@@ -11,6 +11,8 @@ This guide is the entry point to the story-driven engineering chapters for the s
 - **Chapter 4: Live Transport, WebSocket Edge & Reconnect** — [04-live-transport-and-websocket-edge.md](04-live-transport-and-websocket-edge.md)
 - **Chapter 5: Measuring the Last Mile** — [05-measuring-the-last-mile.md](05-measuring-the-last-mile.md)
 
+- **Chapter 6: Measuring One Conversation Across Many Machines** — [06-one-clock-many-machines.md](06-one-clock-many-machines.md)
+
 ## How to use this guide
 
 1. Read the chapter once for the story and the boundary.
@@ -31,6 +33,7 @@ The chapters are teaching material, not a substitute for the evidence files. Eve
 | F2.1 | 3 | Separate `messaging worker`, schema v4 leases, token-fenced publication, metadata-only Hint v1, Redis ACL hardening, singleflight metrics, and bounded drain at revision `3658167` | [F2.1.md](../engineering/evidence/F2.1.md), evidence commit `b36e1a3`, tag `f2.1-verified` at `2c9b08e` | Locally verified; acceptance recorded separately |
 | F2.2 | 4 | Authenticated WebSocket edge, six-step admission, Hint v1 fanout, per-dispatch and idle-sweep revocation, credential expiry, bounded backpressure, read-only Redis ACL, graceful drain, and client catch-up at revision `b506005` | [F2.2.md](../engineering/evidence/F2.2.md), raw excerpts `6cd5db6`, `F2.2.md` typo fix `6c520e9` | Owner accepted on 5 December 2026; merged at `0c43aec`; tag `f2.2-verified` at the final evidence/handoff baseline |
 | F3.1 | 5 | Parity table, hand-computable fixture, deleted/duplicated-record tests, Go open-loop generator and readers, 5 Python parity syncers, one-clock instrumentation, generator headroom, a 5/5 measure-valid 20/10 one-core cell and a 5/5 valid 20/20 two-core resource cell; one preserved 20/20 one-core saturation failure | [F3.1.md](../engineering/evidence/F3.1.md), archive `f3.1-evidence-20261206.tar.gz`, gate `ba58673` | Owner authorized merge/tag; merged and pushed at `c08ac4c`; tag `f3.1-verified` at `283ceac`; `origin/main` `14984ee`. Audit remediation owner-accepted; merged and pushed at `feda339`; tag `f3.1-audited`; post-acceptance validation recorded. Milestone owner-accepted 6 December 2026; teach-back, academic review, submission and publication pending |
+| F3.2 | 6 | Distributed A2 lab, one client monotonic clock, aligned room-aware correctness evidence | [F3.2.md](../engineering/evidence/F3.2.md) | Qualification and baseline in progress |
 | F4–F8 | — | Aggregation, fault isolation, report freeze, Core integration, and durable acknowledged consumers | [roadmap.md](../engineering/roadmap.md) | Separate authorization and scope |
 
 Chapter 3 is pinned to the F2.1 revision `3658167`; its statements that F2.2 is "proposed" describe that checkout, not the F2.2 branch. Chapter 4 is the F2.2 chapter and supersedes that status. Chapter 5 is the F3.1 measurement chapter; it uses the F2.2 edge but does not add engine features.

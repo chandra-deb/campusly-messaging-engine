@@ -210,7 +210,16 @@ def teardown(api, state):
             raise ValueError("VM metadata does not match the lab journal")
         delete_one("/v5/vms/" + vm["id"])
     if state["vpc"]:
-        delete_one("/v5/vpcs/" + (state["vpc"]["id"] or state["vpc"]["slug"]))
+        vpc_path = "/v5/vpcs/" + (state["vpc"]["id"] or state["vpc"]["slug"])
+        for attempt in range(5):
+            try:
+                delete_one(vpc_path)
+                break
+            except APIError as exc:
+                # Guest deletion can return before the VPC attachment is released.
+                if exc.status != 409 or attempt == 4:
+                    raise
+                time.sleep(2)
     return {"teardown": "completed"}
 
 
