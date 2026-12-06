@@ -26,7 +26,7 @@ cleanup() {
   printf '%s\n' "$status" >"$evidence/exit-status"
   (cd "$evidence" && find . -type f ! -name checksums.sha256 -print0 | sort -z | xargs -0 sha256sum) >"$evidence/checksums.sha256"
   printf 'Evidence at %s\n' "$evidence"
-  return "$status"
+  exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 130' INT

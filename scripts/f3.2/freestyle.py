@@ -13,8 +13,9 @@ import re
 import secrets
 import stat
 import sys
+import time
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 API = "https://api.freestyle.sh"
@@ -52,6 +53,15 @@ class Freestyle:
         self.opener = build_opener(NoRedirect())
 
     def call(self, method, path, data=None, timeout=45):
+        try:
+            return self.request(method, path, data, timeout)
+        except (URLError, TimeoutError):
+            if method != "GET":
+                raise
+            time.sleep(0.5)
+            return self.request(method, path, data, timeout)
+
+    def request(self, method, path, data, timeout):
         body = json.dumps(data).encode() if data is not None else None
         headers = {"Authorization": "Bearer " + self.key, "Content-Type": "application/json"}
         req = Request(API + path, data=body, headers=headers, method=method)
