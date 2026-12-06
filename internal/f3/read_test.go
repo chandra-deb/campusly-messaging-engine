@@ -79,7 +79,7 @@ func TestCatchUpAppliesContiguousMessages(t *testing.T) {
 	attempts := map[int64]int{}
 	applied, err := catchUp(
 		context.Background(), cfg, cfg.Readers[0], client, 3, 1000, &cursor, attempts,
-		recipients, fetches,
+		recipients, fetches, nil,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +148,7 @@ func TestCatchUpRetriesAfterAnEmptyPage(t *testing.T) {
 	attempts := map[int64]int{}
 	applied, err := catchUp(
 		context.Background(), cfg, cfg.Readers[0], client, 1, 2000, &cursor, attempts,
-		recipients, fetches,
+		recipients, fetches, nil,
 	)
 	if err != nil {
 		t.Fatal(err)

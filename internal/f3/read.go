@@ -19,14 +19,16 @@ import (
 )
 
 type historyMessage struct {
-	ID  string `json:"id"`
-	Seq int64  `json:"seq"`
+	ID   string `json:"id"`
+	Seq  int64  `json:"seq"`
+	Text string `json:"text"`
 }
 
 type hintEnvelope struct {
 	Type string `json:"type"`
 	Hint struct {
-		Seq int64 `json:"seq"`
+		RoomID string `json:"conversation_id"`
+		Seq    int64  `json:"seq"`
 	} `json:"hint"`
 }
 
@@ -60,20 +62,8 @@ func RunRead(ctx context.Context, cfg *Config, outDir string) error {
 	}
 	defer events.Close()
 
-	transport := &http.Transport{
-		MaxIdleConns:        128,
-		MaxIdleConnsPerHost: 64,
-		IdleConnTimeout:     30 * time.Second,
-		DisableCompression:  true,
-	}
-	client := &http.Client{
-		Transport: transport,
-		Timeout:   5 * time.Second,
-		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
-	defer transport.CloseIdleConnections()
+	client, closeIdle := loadClient(5 * time.Second)
+	defer closeIdle()
 
 	ready := make(chan bool, len(cfg.Readers))
 	readerCtx, cancel := context.WithCancel(ctx)
@@ -87,7 +77,7 @@ func RunRead(ctx context.Context, cfg *Config, outDir string) error {
 			defer wg.Done()
 			readerLoop(
 				readerCtx, cfg, reader, outDir, client, recipients, fetches, events, ready,
-				&completed, &failures,
+				&completed, &failures, nil,
 			)
 		}()
 	}
@@ -141,6 +131,7 @@ func readerLoop(
 	recipients, fetches, events *RecordWriter,
 	ready chan<- bool,
 	completed, failures *atomic.Int64,
+	trial *trialState,
 ) {
 	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
 	conn, response, err := dialer.DialContext(ctx, cfg.EdgeWSURL, nil)
@@ -157,6 +148,8 @@ func readerLoop(
 		return
 	}
 	defer conn.Close()
+	stopClose := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stopClose()
 	if err := conn.WriteJSON(map[string]string{
 		"type":            "auth",
 		"credential":      reader.Token,
@@ -177,97 +170,130 @@ func readerLoop(
 		ready <- false
 		return
 	}
-	ready <- true
 	if err := conn.SetReadDeadline(time.Time{}); err != nil {
+		ready <- false
 		failures.Add(1)
 		return
 	}
 
+	ready <- true
 	cursor := int64(0)
 	attempts := map[int64]int{}
 
 	type readResult struct {
-		payload []byte
+		seq     int64
 		readNS  int64
 		err     error
+		invalid bool
 	}
 	reads := make(chan readResult, 64)
 	readDone := make(chan struct{})
-	defer close(readDone)
+	stopped := make(chan struct{})
+	defer func() { close(readDone); conn.Close(); <-stopped }()
 	go func() {
+		defer close(stopped)
 		for {
-			_, payload, err := conn.ReadMessage()
-			readNS := MonotonicNS()
+			kind, payload, err := conn.ReadMessage()
+			result := readResult{readNS: MonotonicNS(), err: err}
+			if err == nil {
+				var envelope hintEnvelope
+				result.invalid = json.Unmarshal(payload, &envelope) != nil || envelope.Type != "hint" || envelope.Hint.Seq <= 0 ||
+					(trial != nil && (kind != websocket.TextMessage || envelope.Hint.RoomID != cfg.RoomID))
+				if result.invalid {
+					// Count every malformed or cross-room frame actually read, even if the
+					// consumer is still applying a page when the final target is reached.
+					writeEvent(events, cfg, "reader_invalid_hint", map[string]any{"reader": reader.ID, "error": "invalid_hint"})
+					failures.Add(1)
+				}
+				result.seq = envelope.Hint.Seq
+			}
 			select {
-			case reads <- readResult{payload: payload, readNS: readNS, err: err}:
+			case reads <- result:
 			case <-readDone:
 				return
 			}
-			if err != nil {
+			if err != nil || result.invalid {
 				return
 			}
 		}
 	}()
 
-	drainDeadline := func(done sendDone) int64 {
-		return done.ActualEndNS + int64(cfg.Workload.DrainSeconds)*int64(time.Second)
+	var finished <-chan struct{}
+	if trial != nil {
+		finished = trial.senderDone
 	}
 	finish := func() bool {
-		done, ok := readSendDone(outDir)
-		if !ok {
-			return false
+		var target, deadline int64
+		if trial == nil {
+			done, ok := readSendDone(outDir)
+			if !ok {
+				return false
+			}
+			target = done.LastSeq
+			if done.ActualEndNS > 0 {
+				deadline = done.ActualEndNS + int64(cfg.Workload.DrainSeconds)*int64(time.Second)
+			}
+		} else {
+			select {
+			case <-finished:
+				target = trial.targets[cfg.RoomID]
+				deadline = trial.cutoff.Load()
+			default:
+				return false
+			}
 		}
-		if cursor >= done.LastSeq {
-			writeEvent(events, cfg, "reader_done", map[string]any{
-				"reader": reader.ID, "cursor": cursor, "last_seq": done.LastSeq,
-			})
-			return true
+		if cursor < target {
+			if deadline > 0 && MonotonicNS() >= deadline {
+				writeEvent(events, cfg, "reader_drain_timeout", map[string]any{"reader": reader.ID, "cursor": cursor, "last_seq": target})
+				failures.Add(1)
+				return true
+			}
+			applied, err := catchUp(ctx, cfg, reader, client, target, 0, &cursor, attempts, recipients, fetches, trial)
+			completed.Add(int64(applied))
+			if err != nil {
+				writeEvent(events, cfg, "reader_fetch_error", map[string]any{"reader": reader.ID, "cursor": cursor, "target": target, "error": errorCategory(err)})
+				failures.Add(1)
+				return true
+			}
 		}
-		if done.ActualEndNS > 0 && MonotonicNS() > drainDeadline(done) {
-			writeEvent(events, cfg, "reader_drain_timeout", map[string]any{
-				"reader": reader.ID, "cursor": cursor, "last_seq": done.LastSeq,
-			})
+		detail := map[string]any{"reader": reader.ID, "cursor": cursor, "last_seq": target}
+		if trial != nil && cursor != target {
+			writeEvent(events, cfg, "reader_unexpected_history", detail)
 			failures.Add(1)
-			return true
+		} else {
+			writeEvent(events, cfg, "reader_done", detail)
 		}
-		applied, err := catchUp(
-			ctx, cfg, reader, client, done.LastSeq, 0, &cursor, attempts,
-			recipients, fetches,
-		)
-		completed.Add(int64(applied))
-		if err != nil {
-			writeEvent(events, cfg, "reader_fetch_error", map[string]any{
-				"reader": reader.ID, "cursor": cursor, "target": done.LastSeq,
-				"error": errorCategory(err),
-			})
-			failures.Add(1)
-			return true
-		}
-		if cursor >= done.LastSeq {
-			writeEvent(events, cfg, "reader_done", map[string]any{
-				"reader": reader.ID, "cursor": cursor, "last_seq": done.LastSeq,
-			})
-			return true
-		}
-		return false
+		return true
 	}
 
 	if finish() {
 		return
 	}
-	ticker := time.NewTicker(200 * time.Millisecond)
-	defer ticker.Stop()
+	var poll <-chan time.Time
+	if trial == nil {
+		ticker := time.NewTicker(200 * time.Millisecond)
+		defer ticker.Stop()
+		poll = ticker.C
+	}
 	for {
 		select {
 		case <-ctx.Done():
+			if trial != nil {
+				writeEvent(events, cfg, "reader_interrupted", map[string]any{"reader": reader.ID, "cursor": cursor, "error": errorCategory(ctx.Err())})
+				failures.Add(1)
+			}
 			return
-		case <-ticker.C:
+		case <-finished:
+			if finish() {
+				return
+			}
+		case <-poll:
 			if finish() {
 				return
 			}
 		case result := <-reads:
 			if result.err != nil {
-				if ctx.Err() != nil {
+				if ctx.Err() != nil && trial == nil {
 					return
 				}
 				detail := map[string]any{"reader": reader.ID, "error": "read"}
@@ -279,26 +305,20 @@ func readerLoop(
 				failures.Add(1)
 				return
 			}
-			var envelope hintEnvelope
-			if err := json.Unmarshal(result.payload, &envelope); err != nil ||
-				envelope.Type != "hint" || envelope.Hint.Seq <= 0 {
-				writeEvent(events, cfg, "reader_invalid_hint", map[string]any{
-					"reader": reader.ID, "error": "invalid_hint",
-				})
-				failures.Add(1)
+			if result.invalid {
 				return
 			}
-			if envelope.Hint.Seq <= cursor {
+			if result.seq <= cursor {
 				continue
 			}
 			applied, err := catchUp(
-				ctx, cfg, reader, client, envelope.Hint.Seq, result.readNS, &cursor, attempts,
-				recipients, fetches,
+				ctx, cfg, reader, client, result.seq, result.readNS, &cursor, attempts,
+				recipients, fetches, trial,
 			)
 			completed.Add(int64(applied))
 			if err != nil {
 				writeEvent(events, cfg, "reader_fetch_error", map[string]any{
-					"reader": reader.ID, "cursor": cursor, "target": envelope.Hint.Seq,
+					"reader": reader.ID, "cursor": cursor, "target": result.seq,
 					"error": errorCategory(err),
 				})
 				failures.Add(1)
@@ -348,9 +368,22 @@ func catchUp(
 	cursor *int64,
 	attempts map[int64]int,
 	recipients, fetches *RecordWriter,
+	trial *trialState,
 ) (int, error) {
 	if target <= *cursor {
 		return 0, nil
+	}
+	trigger := ""
+	if trial != nil {
+		trigger = "recovery"
+		if hintNS > 0 {
+			trigger = "hint"
+		}
+		if cutoff := trial.cutoff.Load(); cutoff != 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, time.Duration(cutoff-MonotonicNS()))
+			defer cancel()
+		}
 	}
 	retry := time.Duration(cfg.Workload.FetchRetryMillis) * time.Millisecond
 	deadline := time.Now().Add(time.Duration(cfg.Workload.FetchTimeoutMillis) * time.Millisecond)
@@ -372,7 +405,7 @@ func catchUp(
 			RoomID: cfg.RoomID, Seq: target, Recipient: reader.ID,
 			Attempt: attempts[target], After: after, StartNS: fetchStart, EndNS: fetchEnd,
 			Status: status, MaxSeq: after, Messages: len(messages),
-			AppliedThrough: cursor,
+			AppliedThrough: cursor, Trigger: trigger,
 		}
 		if err != nil {
 			fetch.Error = errorCategory(err)
@@ -385,9 +418,29 @@ func catchUp(
 		}
 		for _, message := range messages {
 			if message.Seq != *cursor+1 {
+				if trial != nil {
+					fetch.Error = "noncontiguous_history"
+					applyErr = errors.New(fetch.Error)
+					break
+				}
 				continue
 			}
+			record := RecipientRecord{
+				V: SchemaVersion, Type: "recipient", RunID: cfg.RunID, Rep: cfg.Rep,
+				RoomID: cfg.RoomID, Seq: message.Seq, Recipient: reader.ID, Status: "ok", Trigger: trigger,
+			}
+			if trial != nil {
+				size := len(message.Text)
+				record.MessageID, record.BodySHA256, record.BodyBytes = message.ID, bodyDigest(message.Text), &size
+			}
 			appliedAt := MonotonicNS()
+			if trial != nil {
+				if cutoff := trial.cutoff.Load(); (cutoff != 0 && appliedAt >= cutoff) || ctx.Err() != nil {
+					fetch.Error = "apply_canceled"
+					applyErr = context.DeadlineExceeded
+					break
+				}
+			}
 			*cursor = message.Seq
 			appliedTotal++
 			fetchCount := attempts[message.Seq]
@@ -398,17 +451,13 @@ func catchUp(
 				hint = &hintNS
 			}
 			delete(attempts, message.Seq)
-			applyErr = recipients.Write(RecipientRecord{
-				V: SchemaVersion, Type: "recipient", RunID: cfg.RunID, Rep: cfg.Rep,
-				RoomID: cfg.RoomID, Seq: message.Seq, Recipient: reader.ID,
-				HintNS: hint, AppliedNS: &appliedAt, Status: "ok",
-				FetchCount: fetchCount,
-			})
+			record.HintNS, record.AppliedNS, record.FetchCount = hint, &appliedAt, fetchCount
+			applyErr = recipients.Write(record)
 			if applyErr != nil {
 				break
 			}
 		}
-		if err == nil && *cursor == after {
+		if err == nil && applyErr == nil && *cursor == after {
 			fetch.Error = "not_visible"
 		}
 		if err := fetches.Write(fetch); err != nil {
@@ -477,6 +526,9 @@ func fetchHistory(
 }
 
 func writeEvent(events *RecordWriter, cfg *Config, name string, detail map[string]any) {
+	if cfg.Rooms != nil && cfg.RoomID != "" {
+		detail["room_id"] = cfg.RoomID
+	}
 	_ = events.Write(EventRecord{
 		V: SchemaVersion, Type: "event", RunID: cfg.RunID, Rep: cfg.Rep,
 		TNS: MonotonicNS(), Event: name, Detail: detail,

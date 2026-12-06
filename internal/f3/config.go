@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"regexp"
@@ -34,6 +35,13 @@ type Workload struct {
 	FetchTimeoutMillis   int       `json:"fetch_timeout_millis"`
 }
 
+// Room binds one sender and a disjoint set of measured readers to one conversation.
+type Room struct {
+	RoomID  string   `json:"room_id"`
+	Sender  Source   `json:"sender"`
+	Readers []Source `json:"readers"`
+}
+
 // Config is the private per-run input for the generator and readers.
 type Config struct {
 	SchemaVersion int      `json:"schema_version"`
@@ -46,11 +54,21 @@ type Config struct {
 	Sender        Source   `json:"sender"`
 	Readers       []Source `json:"readers"`
 	ParityReaders []Source `json:"parity_readers,omitempty"`
+	Rooms         []Room   `json:"rooms,omitempty"`
 	Workload      Workload `json:"workload"`
 }
 
 // LoadConfig reads and validates a private run config.
 func LoadConfig(path string) (*Config, error) {
+	return loadConfig(path, (*Config).Validate)
+}
+
+// LoadTrialConfig reads the multi-room private config accepted by trial.
+func LoadTrialConfig(path string) (*Config, error) {
+	return loadConfig(path, (*Config).validateTrial)
+}
+
+func loadConfig(path string, validate func(*Config) error) (*Config, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -62,16 +80,23 @@ func LoadConfig(path string) (*Config, error) {
 	if err := decoder.Decode(&cfg); err != nil {
 		return nil, fmt.Errorf("decode config: %w", err)
 	}
-	if decoder.More() {
+	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
 		return nil, errors.New("config has trailing JSON")
 	}
-	if err := cfg.Validate(); err != nil {
+	if err := validate(&cfg); err != nil {
 		return nil, err
 	}
 	return &cfg, nil
 }
 
 func (c *Config) Validate() error {
+	if c.Rooms != nil {
+		return errors.New("rooms requires the trial command")
+	}
+	return c.validateRoomConfig()
+}
+
+func (c *Config) validateRoomConfig() error {
 	if c.SchemaVersion != SchemaVersion {
 		return fmt.Errorf("schema_version must be %d", SchemaVersion)
 	}
@@ -186,6 +211,54 @@ func validateSource(label string, source Source) error {
 	}
 	if strings.TrimSpace(source.Token) == "" {
 		return fmt.Errorf("%s.token is required", label)
+	}
+	return nil
+}
+
+// roomConfig is private to a reader or sender operating in that room.
+func (c *Config) roomConfig(room Room) Config {
+	cfg := *c
+	cfg.RoomID, cfg.Sender, cfg.Readers = room.RoomID, room.Sender, room.Readers
+	return cfg
+}
+
+func (c *Config) validateTrial() error {
+	if len(c.Rooms) != 1 && len(c.Rooms) != 8 {
+		return errors.New("trial requires 1 or 8 rooms")
+	}
+	if c.RoomID != "" || c.Sender != (Source{}) || len(c.Readers) != 0 || len(c.ParityReaders) != 0 {
+		return errors.New("trial identities must be specified inside rooms")
+	}
+	if len(c.Workload.PayloadSizes) != 1 || c.Workload.PayloadSizes[0] != 128 || len(c.Workload.PayloadMix) != 1 || c.Workload.PayloadMix[0] != 1 {
+		return errors.New("trial requires payload_sizes [128] and payload_mix [1]")
+	}
+	rooms := map[string]bool{}
+	readers := map[string]bool{}
+	tokens := map[string]bool{}
+	for _, room := range c.Rooms {
+		if !safeName.MatchString(room.RoomID) || room.RoomID == "." || room.RoomID == ".." || rooms[room.RoomID] {
+			return errors.New("trial requires distinct safe room IDs")
+		}
+		rooms[room.RoomID] = true
+		if room.Sender.ID != c.Rooms[0].Sender.ID {
+			return errors.New("trial requires one sender identity across rooms")
+		}
+		cfg := c.roomConfig(room)
+		if err := cfg.validateRoomConfig(); err != nil {
+			return err
+		}
+		c.APIBase, c.EdgeWSURL, c.Workload = cfg.APIBase, cfg.EdgeWSURL, cfg.Workload
+		for _, reader := range room.Readers {
+			if readers[reader.ID] || reader.ID == room.Sender.ID || tokens[reader.Token] {
+				return errors.New("trial readers must be unique and distinct from sender")
+			}
+			readers[reader.ID], tokens[reader.Token] = true, true
+		}
+	}
+	for _, room := range c.Rooms {
+		if tokens[room.Sender.Token] {
+			return errors.New("sender credential used for reader")
+		}
 	}
 	return nil
 }

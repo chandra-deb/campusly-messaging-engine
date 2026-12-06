@@ -2,6 +2,7 @@ package f3
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -11,6 +12,7 @@ const SchemaVersion = 1
 
 // WriteRecord is one scheduled send, successful or not.
 type WriteRecord struct {
+	OfferIndex  int64   `json:"offer_index,omitempty"`
 	V           int     `json:"v"`
 	Type        string  `json:"type"`
 	RunID       string  `json:"run_id"`
@@ -35,6 +37,7 @@ type WriteRecord struct {
 // AppliedThrough identifies which contiguous sequences (After, AppliedThrough]
 // the request completed. A nil value identifies the archived per-message format.
 type FetchRecord struct {
+	Trigger        string `json:"trigger,omitempty"`
 	V              int    `json:"v"`
 	Type           string `json:"type"`
 	RunID          string `json:"run_id"`
@@ -56,6 +59,10 @@ type FetchRecord struct {
 
 // RecipientRecord is one expected (message, recipient) completion.
 type RecipientRecord struct {
+	MessageID     string `json:"message_id,omitempty"`
+	BodySHA256    string `json:"body_sha256,omitempty"`
+	BodyBytes     *int   `json:"body_bytes,omitempty"`
+	Trigger       string `json:"trigger,omitempty"`
 	V             int    `json:"v"`
 	Type          string `json:"type"`
 	RunID         string `json:"run_id"`
@@ -84,17 +91,22 @@ type EventRecord struct {
 
 // RecordWriter serializes concurrent record writers to one JSONL file.
 type RecordWriter struct {
-	file    *os.File
-	encoder *json.Encoder
-	mu      sync.Mutex
+	file     *os.File
+	encoder  *json.Encoder
+	writeErr error
+	mu       sync.Mutex
 }
 
 // NewRecordWriter creates or truncates path and returns a writer.
 func NewRecordWriter(path string) (*RecordWriter, error) {
+	return openRecordWriter(path, os.O_TRUNC)
+}
+
+func openRecordWriter(path string, flags int) (*RecordWriter, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|flags, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -107,14 +119,17 @@ func NewRecordWriter(path string) (*RecordWriter, error) {
 func (w *RecordWriter) Write(record any) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.encoder.Encode(record)
+	if w.writeErr == nil {
+		w.writeErr = w.encoder.Encode(record)
+	}
+	return w.writeErr
 }
 
 // Close closes the underlying file.
 func (w *RecordWriter) Close() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.file.Close()
+	return errors.Join(w.writeErr, w.file.Close())
 }
 
 // WriteJSON writes a small metadata file atomically enough for a single writer.
