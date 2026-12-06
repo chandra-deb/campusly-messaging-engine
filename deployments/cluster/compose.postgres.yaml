@@ -1,0 +1,31 @@
+# PostgreSQL role: the only guest that runs the database.
+#
+# The published port is bound to the service VPC address, so the host
+# firewall and the provider firewall rule for api:postgres:5432 are the
+# two independent controls that admit a client.
+#
+# Required environment:
+#   DB_BIND             private IPv4 to publish on
+#   DB_ADMIN_PASSWORD   database owner credential, used by the entrypoint
+#   MESSAGING_PASSWORD  application role credential, used by the API
+services:
+  db:
+    image: postgres:15-alpine@sha256:5fe8ca7fc662071188c30271cb870d1ce9a6ec4578c934b064697ae77a9241e1
+    environment:
+      POSTGRES_DB: messaging
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?run the cluster driver}
+      MESSAGING_PASSWORD: ${MESSAGING_PASSWORD:?run the cluster driver}
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ../init-db.sh:/docker-entrypoint-initdb.d/01-role.sh:ro
+    ports:
+      - "${DB_BIND:?run the cluster driver}:5432:5432"
+    shm_size: 256m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d messaging -h 127.0.0.1"]
+      interval: 2s
+      timeout: 2s
+      retries: 40
+volumes:
+  data:

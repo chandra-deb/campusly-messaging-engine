@@ -1,0 +1,78 @@
+# API role: the API, the outbox worker and the ingress proxy share one
+# guest. Only the proxy is published, and only on the service VPC address,
+# because the managed ingress forwards to it.
+#
+# Required environment:
+#   ENGINE_IMAGE     pinned engine image present on this guest
+#   DB_HOST          PostgreSQL private IPv4
+#   MESSAGING_PASSWORD
+#   REDIS_HOST       Redis private IPv4
+#   REDIS_PASSWORD   worker credential
+#   TOKEN_ISSUER, APP_ID
+#   EDGE_WS_TARGET   edge private IPv4 and port, for example 10.66.32.11:8092
+#   PROXY_BIND       private IPv4 to publish the ingress proxy on
+x-engine: &engine
+  image: ${ENGINE_IMAGE:?run the cluster driver}
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  environment: &engine-env
+    DATABASE_URL: postgres://messaging:${MESSAGING_PASSWORD:?run the cluster driver}@${DB_HOST:?run the cluster driver}:5432/messaging?sslmode=disable&connect_timeout=5
+
+services:
+  migrate:
+    <<: *engine
+    command: ["migrate"]
+    restart: "no"
+  api:
+    <<: *engine
+    environment:
+      <<: *engine-env
+      TOKEN_ISSUER: ${TOKEN_ISSUER:?run the cluster driver}
+      APP_ID: ${APP_ID:?run the cluster driver}
+      PUBLIC_KEYS_FILE: /public.json
+      LISTEN_ADDR: 0.0.0.0:8090
+    volumes:
+      - ./public.json:/public.json:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+  worker:
+    <<: *engine
+    command: ["worker"]
+    stop_grace_period: 12s
+    environment:
+      <<: *engine-env
+      APP_ID: ${APP_ID:?run the cluster driver}
+      LISTEN_ADDR: 0.0.0.0:8091
+      REDIS_URL: redis://worker:${REDIS_PASSWORD:?run the cluster driver}@${REDIS_HOST:?run the cluster driver}:6379/0
+    ports:
+      # Role-local administration only: a collector on this guest scrapes
+      # it, and it is never part of the measured ingress path.
+      - "127.0.0.1:8091:8091"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+  ingress:
+    image: python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PROXY_LISTEN: 0.0.0.0:18080
+      HTTP_TARGET: api:8090
+      WS_TARGET: ${EDGE_WS_TARGET:?run the cluster driver}
+    volumes:
+      - ./ingress_proxy.py:/proxy/ingress_proxy.py:ro
+    ports:
+      - "${PROXY_BIND:?run the cluster driver}:18080:18080"
+    depends_on:
+      - api
+    restart: unless-stopped

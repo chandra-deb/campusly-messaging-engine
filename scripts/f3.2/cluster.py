@@ -1,0 +1,401 @@
+#!/usr/bin/env python3
+"""Deploy the split roles onto a journaled F3.2 cluster and run one trial.
+
+The driver never holds provider credentials itself: it reuses the lab
+journal written by ``freestyle.py`` and accepts the API key file on the
+command line. Secret material for the guests is generated once into the
+private directory with mode 0600 and never leaves it except to the guest
+that needs it.
+
+    cluster.py deploy  --key-file KEY --journal DIR
+    cluster.py route   --key-file KEY --journal DIR
+    cluster.py status  --key-file KEY --journal DIR
+    cluster.py trial   --key-file KEY --journal DIR
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import io
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import freestyle  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+CLUSTER_DIR = Path("deployments/cluster")
+REMOTE = "/tmp/f32"
+PROXY_PORT = 18080
+SECRET_KEYS = (
+    "DB_ADMIN_PASSWORD",
+    "MESSAGING_PASSWORD",
+    "REDIS_PASSWORD",
+    "REDIS_TEST_PASSWORD",
+    "REDIS_EDGE_PASSWORD",
+    "REDIS_MONITOR_PASSWORD",
+)
+TOKEN_ISSUER = "local-dev"
+APP_ID = "demo"
+
+
+def fail(message: str) -> "NoReturn":  # type: ignore[valid-type]
+    raise SystemExit(message)
+
+
+def write_private(path: Path, content: str) -> None:
+    """Write a private file explicitly, because the tree has a default ACL."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if path.exists():
+        path.write_text(content, encoding="utf-8")
+    else:
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w",
+                       encoding="utf-8") as out:
+            out.write(content)
+    os.chmod(path, 0o600)
+
+
+def parse_env(path: Path) -> dict[str, str]:
+    values = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            name, _, value = line.partition("=")
+            values[name] = value
+    return values
+
+
+def ensure_secrets(private: Path) -> dict[str, str]:
+    path = private / "cluster.env"
+    if path.exists():
+        return parse_env(path)
+    values = {name: secrets.token_hex(24) for name in SECRET_KEYS}
+    write_private(path, "".join(f"{name}={value}\n" for name, value in values.items()))
+    return values
+
+
+def role_files(private: Path, state: dict, image: str) -> dict[str, dict[str, Path]]:
+    """Render one env file per role and list what each guest receives."""
+    values = ensure_secrets(private)
+    guests = state["guest_specs"]
+    db_host = guests["postgres"]["private_ipv4"]
+    redis_host = guests["redis"]["private_ipv4"]
+    edge_ws = f"{guests['edge']['private_ipv4']}:8092"
+    common = {
+        "TOKEN_ISSUER": TOKEN_ISSUER,
+        "APP_ID": APP_ID,
+        "ENGINE_IMAGE": image,
+        "DB_HOST": db_host,
+        "REDIS_HOST": redis_host,
+    }
+    render = {
+        "postgres": {"DB_BIND": guests["postgres"]["private_ipv4"],
+                     "DB_ADMIN_PASSWORD": values["DB_ADMIN_PASSWORD"],
+                     "MESSAGING_PASSWORD": values["MESSAGING_PASSWORD"]},
+        "redis": {"REDIS_BIND": guests["redis"]["private_ipv4"],
+                  **{key: values[key] for key in
+                     ("REDIS_PASSWORD", "REDIS_TEST_PASSWORD",
+                      "REDIS_EDGE_PASSWORD", "REDIS_MONITOR_PASSWORD")}},
+        "api": {**common, "MESSAGING_PASSWORD": values["MESSAGING_PASSWORD"],
+                "REDIS_PASSWORD": values["REDIS_PASSWORD"],
+                "EDGE_WS_TARGET": edge_ws,
+                "PROXY_BIND": guests["api"]["private_ipv4"]},
+        "edge": {**common, "MESSAGING_PASSWORD": values["MESSAGING_PASSWORD"],
+                 "REDIS_EDGE_PASSWORD": values["REDIS_EDGE_PASSWORD"],
+                 "EDGE_BIND": guests["edge"]["private_ipv4"]},
+    }
+    files = {}
+    for role, env in render.items():
+        env_path = private / f"{role}.env"
+        write_private(env_path, "".join(f"{name}={value}\n" for name, value in env.items()))
+        files[role] = {
+            "compose": ROOT / CLUSTER_DIR / f"compose.{role}.yaml",
+            "env": env_path,
+        }
+    files["postgres"]["init"] = ROOT / "deployments/init-db.sh"
+    files["api"]["proxy"] = ROOT / CLUSTER_DIR / "ingress_proxy.py"
+    for role in ("api", "edge"):
+        files[role]["public"] = ROOT / ".local/issuer/public.json"
+    return files
+
+
+def build_image(tag: str) -> Path:
+    """Build the engine image once, so every guest loads identical bytes."""
+    image_dir = ROOT / ".local/image"
+    binary = image_dir / "messaging"
+    if not binary.is_file():
+        fail("build the engine binary first: bash scripts/prepare.sh")
+    archive = ROOT / ".local" / f"{tag}.tar.gz"
+    if not archive.exists():
+        subprocess.run(["docker", "build", "-q", "-t", tag, "-f",
+                        str(ROOT / "deployments/Dockerfile"), str(image_dir)],
+                       check=True, stdout=subprocess.DEVNULL)
+        with archive.open("xb") as raw:
+            save = subprocess.Popen(["docker", "save", tag], stdout=subprocess.PIPE)
+            subprocess.run(["gzip", "-9"], stdin=save.stdout, stdout=raw, check=True)
+            save.wait()
+            if save.returncode != 0:
+                fail("docker save failed")
+    os.chmod(archive, 0o600)
+    return archive
+
+
+def execute(api: freestyle.Freestyle, state: dict, role: str, script: str,
+            timeout: int = 280) -> dict:
+    vm = state["vms"][role]["id"]
+    result = api.call("POST", f"/v5/vms/{vm}/exec-await", {
+        "command": "bash -s",
+        "stdin": base64.b64encode(script.encode()).decode(),
+        "timeoutMs": timeout * 1000,
+    }, timeout=timeout + 5)
+    if result.get("statusCode"):
+        detail = (result.get("stderr") or result.get("stdout") or "").strip()[-400:]
+        fail(f"{role} command failed ({result['statusCode']}): {detail}")
+    return result
+
+
+def upload(api: freestyle.Freestyle, state: dict, role: str, source: Path,
+           destination: str, mode: int = 0o600) -> None:
+    vm = state["vms"][role]["id"]
+    payload = source.read_bytes()
+    api.call("PUT", f"/v5/vms/{vm}/fs/write", {
+        "path": destination,
+        "content": base64.b64encode(payload).decode(),
+        "encoding": "base64",
+        "mode": mode,
+        "sha256": hashlib.sha256(payload).hexdigest(),
+    }, timeout=300)
+
+
+def compose(role: str, action: str) -> str:
+    return (f"cd {REMOTE}/cluster && docker compose --env-file {role}.env "
+            f"-p f32-{role} -f compose.{role}.yaml {action}")
+
+
+def wait_service(api: freestyle.Freestyle, state: dict, role: str, service: str,
+                 healthy: bool = True, attempts: int = 40) -> str:
+    script = f"""
+set -u
+cid=$({compose(role, f"ps -q {service}")} 2>/dev/null | head -1)
+if [ -z "$cid" ]; then echo missing; exit 0; fi
+docker inspect -f '{{{{.State.Status}}}} {{{{if .State.Health}}}}{{{{.State.Health.Status}}}}{{{{end}}}}' "$cid"
+"""
+    for _ in range(attempts):
+        out = execute(api, state, role, script)["stdout"].strip()
+        if out.startswith("running") and (not healthy or out.endswith("healthy")):
+            return out
+        if not out.startswith(("created", "restarting", "running", "")):
+            break
+        time.sleep(3)
+    fail(f"{role}/{service} did not become healthy: {out}")
+
+
+def deploy(api: freestyle.Freestyle, state: dict, private: Path) -> dict:
+    tag = f"f32-engine:{state['prefix']}"
+    archive = build_image(tag)
+    image_id = subprocess.check_output(
+        ["docker", "image", "inspect", "--format", "{{.Id}}", tag], text=True).strip()
+    files = role_files(private, state, tag)
+    report = {"image": tag, "image_id": image_id, "guests": {}}
+
+    base_images = {"postgres": ("postgres:15-alpine",),
+                   "redis": ("redis:alpine",),
+                   "api": ("python:3.12-alpine",),
+                   "edge": ()}
+    for role, uploads in files.items():
+        execute(api, state, role,
+                f"set -eu; mkdir -p {REMOTE}/cluster {REMOTE}/deployments; chmod 700 {REMOTE}")
+        for name, source in uploads.items():
+            # Container-read artifacts must stay readable by the uid inside
+            # the container; secrets and the image stay owner-only.
+            if name == "init":
+                destination, mode = f"{REMOTE}/init-db.sh", 0o644
+            elif name in ("public", "proxy"):
+                destination, mode = f"{REMOTE}/cluster/{source.name}", 0o644
+            else:
+                destination, mode = f"{REMOTE}/cluster/{source.name}", 0o600
+            upload(api, state, role, source, destination, mode)
+        # Pull base images in their own call: a cold registry pull can
+        # exceed the lifetime of one compose invocation.
+        for image in base_images[role]:
+            execute(api, state, role,
+                    f"set -eu; docker image inspect {image} >/dev/null 2>&1 || docker pull -q {image}")
+        if role in ("api", "edge"):
+            upload(api, state, role, archive, f"{REMOTE}/image.tar.gz")
+            loaded = execute(api, state, role,
+                             f"set -eu; docker load -i {REMOTE}/image.tar.gz >/dev/null; "
+                             f"docker image inspect --format '{{{{.Id}}}}' {tag}")["stdout"].strip()
+            if loaded != image_id:
+                fail(f"{role} loaded image {loaded}, expected {image_id}")
+        report["guests"][role] = {"files": sorted(uploads),
+                                 "image": image_id if role in ("api", "edge") else None}
+
+    execute(api, state, "postgres", f"set -eu\n{compose('postgres', 'up -d --remove-orphans')}")
+    report["postgres"] = wait_service(api, state, "postgres", "db")
+
+    execute(api, state, "redis", f"set -eu\n{compose('redis', 'up -d --remove-orphans')}")
+    report["redis"] = wait_service(api, state, "redis", "redis")
+
+    execute(api, state, "api", f"set -eu\n{compose('api', 'up -d --remove-orphans')}")
+    report["api"] = wait_service(api, state, "api", "api")
+    report["worker"] = wait_service(api, state, "api", "worker")
+    report["ingress"] = wait_service(api, state, "api", "ingress")
+
+    execute(api, state, "edge", f"set -eu\n{compose('edge', 'up -d --remove-orphans')}")
+    report["edge"] = wait_service(api, state, "edge", "edge")
+
+    # The proxy must reach the API on its own network and the edge across
+    # the VPC. A 401 or 404 from the API proves the proxy path end to end;
+    # an unreachable result does not.
+    api_ip = state["guest_specs"]["api"]["private_ipv4"]
+    edge_ip = state["guest_specs"]["edge"]["private_ipv4"]
+    probe = f"""
+set -u
+python3 - <<PY
+import socket, urllib.error, urllib.request
+try:
+    urllib.request.urlopen("http://{api_ip}:{PROXY_PORT}/v1/conversations", timeout=5)
+    print("api_via_proxy 200")
+except urllib.error.HTTPError as exc:
+    print("api_via_proxy", exc.code)
+except OSError:
+    print("api_via_proxy unreachable")
+try:
+    socket.create_connection(("{edge_ip}", 8092), timeout=5).close()
+    print("edge_via_vpc reachable")
+except OSError as exc:
+    print("edge_via_vpc", type(exc).__name__)
+PY
+"""
+    report["proxy"] = execute(api, state, "api", probe)["stdout"].strip().splitlines()
+    return report
+
+
+def publish_route(api: freestyle.Freestyle, state: dict, journal: Path) -> dict:
+    if state["tls"] is not None:
+        return {"tls": "present", "domain": state["tls"]["domain"]}
+    result = freestyle.publish_route(api, journal, state, PROXY_PORT)
+    return {**result, "domain": state["tls"]["domain"]}
+
+
+def status(api: freestyle.Freestyle, state: dict) -> dict:
+    report = {}
+    for role, services in (("postgres", ("db",)), ("redis", ("redis",)),
+                           ("api", ("migrate", "api", "worker", "ingress")),
+                           ("edge", ("edge",))):
+        script = f"""
+set -u
+{compose(role, "ps --format '{{{{.Name}}}} {{{{.Status}}}}'")}
+"""
+        report[role] = execute(api, state, role, script)["stdout"].strip().splitlines()
+    return report
+
+
+def tar_bytes(members: list[tuple[Path, str]]) -> bytes:
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as bundle:
+        for source, arcname in members:
+            bundle.add(source, arcname=arcname, recursive=True)
+    return buffer.getvalue()
+
+
+def trial(api: freestyle.Freestyle, state: dict, private: Path, journal: Path) -> dict:
+    domain = state["tls"]["domain"] if state["tls"] else None
+    if not domain:
+        fail("publish the TLS route before running a trial")
+    run_id = f"f3.2-cluster-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
+    plan = private / "plan-functional.json"
+    if not plan.exists():
+        write_private(plan, json.dumps({
+            "schema_version": 1, "architecture": "A2", "run_kind": "functional",
+            "readers": 4,
+            "workload": {"arrival": "fixed", "offered_rate_per_second": 2,
+                         "warmup_seconds": 1, "measure_seconds": 6, "drain_seconds": 4,
+                         "payload_sizes": [128], "payload_mix": [1], "max_in_flight": 4,
+                         "history_page_limit": 100, "fetch_retry_millis": 5,
+                         "fetch_timeout_millis": 2000},
+        }, indent=2) + "\n")
+    run_dir = private / "runs" / run_id
+    run_dir.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    config = private / f"config-{run_id}.json"
+    subprocess.run([
+        sys.executable, "-B", str(ROOT / "scripts/f3.2/trial.py"), "prepare",
+        "--plan", str(plan), "--run-id", run_id, "--cell", "C", "--rep", "0",
+        "--seed", "101", "--run-dir", str(run_dir), "--private-config", str(config),
+        "--issuer-dir", str(ROOT / ".local/issuer"),
+        "--devissuer", str(ROOT / ".local/devissuer"),
+        "--api", f"https://{domain}", "--websocket", f"wss://{domain}/v1/ws",
+    ], check=True)
+
+    f3load = ROOT / ".local/f3load"
+    bundle = tar_bytes([
+        (ROOT / "scripts/f3.2/trial.py", "scripts/f3.2/trial.py"),
+        (ROOT / "sdk/python/messaging.py", "sdk/python/messaging.py"),
+        (f3load, "f3load"),
+        (config, "config.json"),
+        (run_dir, f"runs/{run_id}"),
+    ])
+    archive = private / "trial-bundle.tar.gz"
+    archive.write_bytes(bundle)
+    os.chmod(archive, 0o600)
+    upload(api, state, "generator", archive, f"{REMOTE}/trial-bundle.tar.gz")
+
+    launch = execute(api, state, "generator", f"""
+set -eu
+rm -rf {REMOTE}/trial
+mkdir -p {REMOTE}/trial
+tar -xzf {REMOTE}/trial-bundle.tar.gz -C {REMOTE}/trial
+chmod 600 {REMOTE}/trial/config.json
+cd {REMOTE}/trial
+python3 -B scripts/f3.2/trial.py run --run-dir runs/{run_id} \
+  --private-config config.json --f3load ./f3load
+""", timeout=280)
+    collected = execute(api, state, "generator",
+                        f"cd {REMOTE}/trial && tar -czf - runs/{run_id} | base64 -w0")
+    payload = base64.b64decode(collected["stdout"].strip())
+    with tarfile.open(fileobj=io.BytesIO(payload), mode="r:gz") as bundle_in:
+        bundle_in.extractall(private, filter="data")
+    subprocess.run([sys.executable, "-B", str(ROOT / "scripts/f3.2/trial.py"), "seal",
+                    "--run-dir", str(run_dir)], check=True)
+    return {"run_id": run_id, "run_dir": str(run_dir),
+            "launch": launch["stdout"].strip().splitlines()[-3:]}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    for action in ("deploy", "route", "status", "trial"):
+        command = commands.add_parser(action)
+        command.add_argument("--key-file", type=Path, required=True)
+        command.add_argument("--journal", type=Path, required=True)
+    args = parser.parse_args()
+    os.umask(0o077)
+    journal = args.journal.resolve()
+    if journal.is_dir():
+        journal = journal / "private/journal.json"
+    state = freestyle.load(journal)
+    api = freestyle.Freestyle(args.key_file)
+    private = journal.parent
+
+    if args.action == "deploy":
+        result = deploy(api, state, args.key_file)
+    elif args.action == "route":
+        result = publish_route(api, state, journal)
+    elif args.action == "trial":
+        result = trial(api, state, private, journal)
+    else:
+        result = status(api, state)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,40 @@
+# Edge role: one A2 edge replica.
+#
+# The WebSocket listener is published on the service VPC address, so only
+# the API-host ingress proxy reaches it. The operations listener stays
+# unpublished on purpose: metrics, health and readiness are not part of
+# the measured ingress path and no collector runs in this milestone.
+#
+# Required environment:
+#   ENGINE_IMAGE     pinned engine image present on this guest
+#   DB_HOST          PostgreSQL private IPv4
+#   MESSAGING_PASSWORD
+#   REDIS_HOST       Redis private IPv4
+#   REDIS_EDGE_PASSWORD  subscribe-only edge credential
+#   TOKEN_ISSUER, APP_ID
+#   EDGE_BIND        private IPv4 to publish the WebSocket listener on
+services:
+  edge:
+    image: ${ENGINE_IMAGE:?run the cluster driver}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command: ["edge"]
+    stop_grace_period: 15s
+    environment:
+      DATABASE_URL: postgres://messaging:${MESSAGING_PASSWORD:?run the cluster driver}@${DB_HOST:?run the cluster driver}:5432/messaging?sslmode=disable&connect_timeout=5
+      TOKEN_ISSUER: ${TOKEN_ISSUER:?run the cluster driver}
+      APP_ID: ${APP_ID:?run the cluster driver}
+      PUBLIC_KEYS_FILE: /public.json
+      WS_LISTEN_ADDR: 0.0.0.0:8092
+      OPS_LISTEN_ADDR: 0.0.0.0:8093
+      REDIS_URL: redis://edge:${REDIS_EDGE_PASSWORD:?run the cluster driver}@${REDIS_HOST:?run the cluster driver}:6379/0
+    volumes:
+      - ./public.json:/public.json:ro
+    ports:
+      - "${EDGE_BIND:?run the cluster driver}:8092:8092"
+      # Operations stay off the VPC and off the ingress path.
+      - "127.0.0.1:8093:8093"
+    restart: unless-stopped
