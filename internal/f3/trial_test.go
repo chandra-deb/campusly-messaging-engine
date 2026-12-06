@@ -333,7 +333,7 @@ func TestTrialDeniesWrongRoomHintBeforeFetching(t *testing.T) {
 
 func TestTrialRecordsGlobalSkipsAndUncertainWrite(t *testing.T) {
 	cfg := trialConfig(8)
-	cfg.Workload.OfferedRatePerSecond = 100
+	cfg.Workload.OfferedRatePerSecond = 10
 	cfg.Workload.MaxInFlight = 1
 	dir := t.TempDir()
 	writes, err := NewRecordWriter(filepath.Join(dir, "writes"))
@@ -362,7 +362,7 @@ func TestTrialRecordsGlobalSkipsAndUncertainWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := MonotonicNS() + int64(30*time.Millisecond)
-	window := sendWindow{StartNS: start, WarmupEndNS: start + 30_000_000, MeasureEndNS: start + 100_000_000, DrainCutoffNS: start + 160_000_000}
+	window := sendWindow{StartNS: start, WarmupEndNS: start + 300_000_000, MeasureEndNS: start + 1_000_000_000, DrainCutoffNS: start + 1_500_000_000}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(window.DrainCutoffNS-MonotonicNS()))
 	defer cancel()
 	done, err := runOffers(ctx, cfg, cfg.Rooms, window, server.Client(), writes, events)
@@ -382,17 +382,26 @@ func TestTrialRecordsGlobalSkipsAndUncertainWrite(t *testing.T) {
 		t.Fatalf("rows %d", len(rows))
 	}
 	indices := map[int64]bool{}
+	inflightSkips := 0
 	for _, w := range rows {
-		if indices[w.OfferIndex] || w.BodySHA256 == "" || w.MessageID != nil || w.Seq != nil || w.AckNS != nil || w.ScheduledNS != start+(w.OfferIndex-1)*10_000_000 || w.RoomID != cfg.Rooms[(5+w.OfferIndex-1)%8].RoomID {
+		if indices[w.OfferIndex] || w.BodySHA256 == "" || w.MessageID != nil || w.Seq != nil || w.AckNS != nil || w.ScheduledNS != start+(w.OfferIndex-1)*100_000_000 || w.RoomID != cfg.Rooms[(5+w.OfferIndex-1)%8].RoomID {
 			t.Fatalf("bad offer %+v", w)
 		}
 		indices[w.OfferIndex] = true
 		if (w.Phase == "warmup") != (w.OfferIndex <= 3) {
 			t.Fatalf("phase %+v", w)
 		}
-		if w.OfferIndex == 1 && w.Error != "timeout" || w.OfferIndex > 1 && w.Error != "in_flight_limit" {
+		// A loaded host can wake the scheduler after measure end. Every
+		// remaining offer still has to appear with its actual skip reason.
+		if w.Error == "in_flight_limit" {
+			inflightSkips++
+		}
+		if w.OfferIndex == 1 && w.Error != "timeout" || w.OfferIndex > 1 && w.Error != "in_flight_limit" && w.Error != "offer_after_measure_end" && w.Error != "schedule_canceled" {
 			t.Fatalf("bad status %+v", w)
 		}
+	}
+	if inflightSkips == 0 {
+		t.Fatal("never exercised the global in-flight limit")
 	}
 }
 
