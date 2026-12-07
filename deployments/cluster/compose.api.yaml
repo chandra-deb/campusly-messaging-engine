@@ -1,10 +1,11 @@
 # API role: the API, the outbox worker and the ingress proxy share one
 # guest.
 #
-# The proxy is the only published surface, because the managed ingress
-# forwards to it. It reaches the API over a fixed compose network address,
-# since it only accepts private IP-literal upstreams, and the edge over
-# the service VPC.
+# The proxy is the only externally published surface, because the managed
+# ingress forwards to it. It reaches the API over a fixed compose network
+# address, since it only accepts private IP-literal upstreams, and the edge
+# over the service VPC. The API and worker administration listeners are
+# published on guest loopback only, for the role-local telemetry collector.
 #
 # Required environment:
 #   ENGINE_IMAGE     pinned engine image present on this guest
@@ -44,6 +45,10 @@ services:
         ipv4_address: 172.31.240.10
     volumes:
       - ./public.json:/public.json:ro
+    ports:
+      # Role-local telemetry only: the collector scrapes /metrics here and
+      # the address is never reachable from another guest.
+      - "127.0.0.1:8090:8090"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -83,7 +88,10 @@ services:
       PROXY_ADMIN_ADDR: 172.31.240.11:8094
       API_UPSTREAM: http://172.31.240.10:8090
       EDGE_UPSTREAM: ${EDGE_WS_URL:?run the cluster driver}
-      PROXY_LOG_REQUESTS: "true"
+      # Per-request lines are disabled: a high-rate trial would otherwise
+      # fill the Docker JSON log. Upstream errors still log through the
+      # proxy's ErrorHandler and /metrics counts every request.
+      PROXY_LOG_REQUESTS: "false"
     networks:
       default:
         ipv4_address: 172.31.240.11

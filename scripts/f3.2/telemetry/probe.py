@@ -233,6 +233,16 @@ def _parse_alias_value(value: str) -> tuple[str, str]:
     return alias.strip(), raw.strip()
 
 
+def _http_status(value: str) -> int:
+    try:
+        status = int(value, 10)
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected an HTTP status code") from None
+    if not 100 <= status <= 599:
+        raise argparse.ArgumentTypeError("HTTP status code must be in 100..599")
+    return status
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--role", required=True)
@@ -255,6 +265,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--icmp-every", type=int, default=0)
     parser.add_argument("--icmp-timeout", type=float, default=1.0)
     parser.add_argument("--sync-uncertainty-ns", type=int, default=0)
+    parser.add_argument("--allow-status", action="append", type=_http_status, default=[],
+                        metavar="CODE", help="treat this HTTP status as a successful path probe")
     parser.add_argument("--fail-on-error", action="store_true")
     parser.add_argument("--quiet", action="store_true")
     return parser
@@ -337,6 +349,10 @@ class Prober:
         ]
         if args.ca_file is not None and not args.ca_file.is_file():
             raise ValueError("CA file is missing")
+        # A declared non-success status proves reachability through a
+        # path-filtering ingress (its own 404 is the healthy outcome) without
+        # counting as an application or proxy request in measured metrics.
+        self.allow_status = frozenset(args.allow_status)
 
     def _attempt(self, target: Target, attempt: int) -> dict[str, Any]:
         args = self.args
@@ -427,7 +443,7 @@ class Prober:
                 if info:
                     result["tcp_retransmits"] = info["retransmits"]
                     result["tcp_total_retransmits"] = info["total_retransmits"]
-                if 200 <= http["http_status"] < 400:
+                if 200 <= http["http_status"] < 400 or http["http_status"] in self.allow_status:
                     result["ok"] = True
                 else:
                     result["error_class"] = "http_status"
@@ -490,6 +506,7 @@ class Prober:
                 "max_response_bytes": args.max_response_bytes,
                 "ca_configured": args.ca_file is not None,
                 "icmp_every": args.icmp_every,
+                "allow_status": sorted(self.allow_status),
                 "sync_uncertainty_ns": args.sync_uncertainty_ns,
                 "tls_verification": "required",
             },

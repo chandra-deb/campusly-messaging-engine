@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
+import http.client
 import ipaddress
 import json
 import math
@@ -13,6 +15,8 @@ import re
 import stat
 import subprocess
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -21,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sdk/python"))
 from messaging import Client, MessagingError  # noqa: E402
 
-RUN_ID = re.compile(r"f3\.2-[A-Za-z0-9_-]{1,65}")
+RUN_ID = re.compile(r"f3\.2-[A-Za-z0-9_-]{1,59}")
 KINDS = ("functional", "pilot", "accepted_candidate")
 # Minimum measure-cohort completions before a p99 is worth quoting. The
 # analyzer treats it as a validity criterion, never as acceptance.
@@ -96,8 +100,13 @@ def validate_plan(plan):
         val = workload[field]
         if type(val) is not int or not low <= val <= high:
             raise ValueError(f"invalid workload {field}")
-    if sum(workload[key] for key in ("warmup_seconds", "measure_seconds", "drain_seconds")) > 540:
-        raise ValueError("trial must fit within the credential lifetime with setup margin")
+    duration = sum(workload[key] for key in ("warmup_seconds", "measure_seconds", "drain_seconds"))
+    # Credentials are minted with a 10m lifetime and must still cover the
+    # trial plus its 120s recovery margin when the load starts. Capping the
+    # trial at 450s leaves a further 30s for minting and clock skew, so this
+    # check can never contradict check_load_lifetime.
+    if duration > 450:
+        raise ValueError("trial must fit within 450 seconds of a 10m credential")
     if workload["fetch_timeout_millis"] < workload["fetch_retry_millis"]:
         raise ValueError("fetch timeout precedes retry")
     if plan.get("analysis") is not None:
@@ -129,6 +138,32 @@ def validate_plan(plan):
 
 def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True, timeout=10).strip()
+
+
+def check_load_lifetime(rooms, workload):
+    # These are controller-issued credentials. Decode only to check remaining
+    # lifetime. Signature and claims validation still occur at the service.
+    needed = sum(workload[k] for k in ("warmup_seconds", "measure_seconds", "drain_seconds")) + 120
+    now = int(time.time())
+    for room in rooms:
+        for member in [room["sender"], *room["readers"]]:
+            payload = member["token"].split(".")[1]
+            expiry = json.loads(base64.urlsafe_b64decode(payload + "==="))["exp"]
+            if expiry - now < needed:
+                raise ValueError("load credentials lack the required trial and recovery margin")
+
+
+def ordered_batch(operation, entries):
+    """Cancel queued work on failure and keep results in manifest reader order."""
+    pool = ThreadPoolExecutor(max_workers=8)
+    try:
+        indices = {pool.submit(operation, entry): i for i, entry in enumerate(entries)}
+        results = [None] * len(indices)
+        for future in as_completed(indices):
+            results[indices[future]] = future.result()
+        return results
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
 
 
 def prepare(args):
@@ -199,7 +234,6 @@ def prepare(args):
         operator_token = issue("service", f"f32-prep-{suffix}", "provision invites:write")
         operator = Client(args.api, lambda: operator_token)
         count = 1 if args.cell == "C" else 8
-        pending_readers = []
         for index in range(count):
             room_id = operator.provision(
                 "group", [{"kind": "human", "sub": sender_subject, "role": "manager"}],
@@ -207,19 +241,25 @@ def prepare(args):
             )
             rooms.append({"room_id": room_id, "readers": []})
             manifest["rooms"].append({"room_id": room_id, "readers": []})
-        for index in range(plan["readers"]):
+
+        def admit(index):
             subject = f"f32-reader-{suffix}-{index + 1:03d}"
             room_index = index % count
             room_id = rooms[room_index]["room_id"]
-            invite = operator.create_invitation(room_id, kind="human", sub=subject)
+            inviter = Client(args.api, lambda: operator_token)
+            invite = inviter.create_invitation(room_id, kind="human", sub=subject)
             join_token = issue("human", subject, "join")
             accepted = Client(args.api, lambda: join_token).accept_invitation(invite["id"])
             if accepted["conversation_id"] != room_id or accepted["status"] != "accepted":
                 raise ValueError("invitation did not admit to the expected lab room")
+            return room_index, subject
+
+        pending_readers = ordered_batch(admit, range(plan["readers"]))
+        for room_index, subject in pending_readers:
             manifest["rooms"][room_index]["readers"].append(f"human:{subject}")
-            pending_readers.append((room_index, subject))
-        sender = {"id": manifest["sender_id"], "token": issue("human", sender_subject, "send history")}
-        sender_client = Client(args.api, lambda: sender["token"])
+
+        history_token = issue("human", sender_subject, "history")
+        sender_client = Client(args.api, lambda: history_token)
         outsider_token = issue("human", f"f32-outsider-{suffix}", "history")
         outsider = Client(args.api, lambda: outsider_token)
         for room in rooms:
@@ -233,17 +273,24 @@ def prepare(args):
             else:
                 raise ValueError("outsider could read room history")
         manifest["initial_history_per_room"] = 0
+        sender = {"id": manifest["sender_id"], "token": issue("human", sender_subject, "send history")}
         for room in rooms:
             room["sender"] = sender
-        for room_index, subject in pending_readers:
-            rooms[room_index]["readers"].append({"id": f"human:{subject}", "token": issue("human", subject, "history")})
+
+        def load_reader(entry):
+            room_index, subject = entry
+            return room_index, {"id": f"human:{subject}", "token": issue("human", subject, "history")}
+
+        for room_index, reader in ordered_batch(load_reader, pending_readers):
+            rooms[room_index]["readers"].append(reader)
+        check_load_lifetime(rooms, plan["workload"])
         write_once(config, {
             "schema_version": 1, "run_id": args.run_id, "rep": args.rep, "seed": args.seed,
             "api_base": args.api.rstrip("/"), "edge_ws_url": args.websocket, "rooms": rooms,
             "workload": plan["workload"],
         })
         write_once(args.run_dir / "run" / "prepare.json", {"status": "prepared"})
-    except (KeyError, OSError, ValueError, MessagingError, subprocess.SubprocessError) as exc:
+    except (KeyError, OSError, http.client.HTTPException, ValueError, MessagingError, subprocess.SubprocessError) as exc:
         write_once(args.run_dir / "run" / "prepare.json",
                    {"status": "failed", "category": type(exc).__name__})
         raise
@@ -326,7 +373,7 @@ def run(args):
     try:
         audit_history(config, evidence / "raw" / "canonical.jsonl")
         status["audit"] = "complete"
-    except (KeyError, ValueError, OSError, MessagingError) as exc:
+    except (KeyError, ValueError, OSError, http.client.HTTPException, MessagingError) as exc:
         status["audit"] = type(exc).__name__
     finally:
         write_once(evidence / "run" / "exit_status.json", status)
@@ -386,7 +433,7 @@ def main():
             seal(args.run_dir)
     except MessagingError as exc:
         parser.exit(1, f"Lab HTTP {exc.status}\n")
-    except (OSError, subprocess.SubprocessError) as exc:
+    except (OSError, http.client.HTTPException, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Lab action failed ({type(exc).__name__})\n")
     except ValueError as exc:
         message = str(exc) if type(exc) is ValueError else type(exc).__name__

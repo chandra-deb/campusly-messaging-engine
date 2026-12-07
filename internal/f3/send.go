@@ -56,8 +56,11 @@ func RunSend(ctx context.Context, cfg *Config, outDir string) error {
 
 func loadClient(timeout time.Duration) (*http.Client, func()) {
 	transport := &http.Transport{
-		MaxIdleConns:        128,
-		MaxIdleConnsPerHost: 64,
+		// The lab runs up to 200 concurrent readers through this client; a
+		// large per-host pool keeps keep-alive reuse from turning into
+		// artificial TLS re-handshakes under load.
+		MaxIdleConns:        512,
+		MaxIdleConnsPerHost: 512,
 		IdleConnTimeout:     30 * time.Second,
 		DisableCompression:  true,
 	}

@@ -61,6 +61,70 @@ messaging_latency{quantile="0.5"} 0.25
         self.assertEqual(labels["route"], "/a")
         self.assertEqual(labels["note"], 'x\\y"z')
 
+    def test_histogram_and_summary_derivatives_are_counters(self) -> None:
+        text = """
+# TYPE messaging_latency_seconds histogram
+messaging_latency_seconds_bucket{le="0.1",route="/v1/messages",method="POST",status="200",container="api"} 5
+messaging_latency_seconds_sum{route="/v1/messages"} 1.5
+messaging_latency_seconds_count{route="/v1/messages"} 9
+# TYPE messaging_rpc_seconds summary
+messaging_rpc_seconds{quantile="0.5"} 0.2
+messaging_rpc_seconds_sum 3.0
+messaging_rpc_seconds_count 4
+# TYPE messaging_queue_depth gauge
+messaging_queue_depth{kind="outbox",role="api"} 7
+# TYPE messaging_jobs_total counter
+messaging_jobs_total{kind="outbox",container="worker"} 11
+"""
+        samples, stats = prometheus.parse_prometheus(text)
+        self.assertEqual(stats["unparsed"], 0)
+        metrics, _converted = prometheus.convert_samples(
+            "ops:api", samples, prefixes=("messaging_",), types=stats["types"]
+        )
+        by_name = {entry["name"]: entry for entry in metrics}
+        for name in (
+            "messaging_latency_seconds_bucket",
+            "messaging_latency_seconds_sum",
+            "messaging_latency_seconds_count",
+            "messaging_rpc_seconds_sum",
+            "messaging_rpc_seconds_count",
+            "messaging_jobs_total",
+        ):
+            self.assertEqual(by_name[name]["kind"], "counter", name)
+        self.assertEqual(by_name["messaging_rpc_seconds"]["kind"], "gauge")
+        self.assertEqual(by_name["messaging_queue_depth"]["kind"], "gauge")
+        # The label filter keeps every dashboard dimension we rely on.
+        self.assertEqual(
+            by_name["messaging_latency_seconds_bucket"]["labels"],
+            {
+                "le": "0.1",
+                "route": "/v1/messages",
+                "method": "POST",
+                "status": "200",
+                "container": "api",
+            },
+        )
+        self.assertEqual(
+            by_name["messaging_queue_depth"]["labels"], {"kind": "outbox", "role": "api"}
+        )
+        self.assertEqual(
+            by_name["messaging_jobs_total"]["labels"],
+            {"kind": "outbox", "container": "worker"},
+        )
+
+    def test_undeclared_derivative_suffixes(self) -> None:
+        samples, stats = prometheus.parse_prometheus(
+            "messaging_orphan_sum 1\nmessaging_bare_count 2\nmessaging_legacy_bucket 3\n"
+        )
+        metrics, _converted = prometheus.convert_samples(
+            "ops:api", samples, prefixes=("messaging_",), types=stats["types"]
+        )
+        kinds = {entry["name"]: entry["kind"] for entry in metrics}
+        self.assertEqual(kinds["messaging_orphan_sum"], "gauge")
+        self.assertEqual(kinds["messaging_bare_count"], "gauge")
+        # Buckets without a TYPE line keep the historical counter treatment.
+        self.assertEqual(kinds["messaging_legacy_bucket"], "counter")
+
 
 class UrlTest(unittest.TestCase):
     def test_loopback_only(self) -> None:

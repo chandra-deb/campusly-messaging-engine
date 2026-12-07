@@ -75,6 +75,45 @@ def _parse_metadata(value: str) -> tuple[str, str]:
     return alias.strip(), raw.strip()
 
 
+def parse_cgroup_targets(
+    parser: argparse.ArgumentParser, entries: list[str]
+) -> list[tuple[str, dict[str, Any]]]:
+    """Parse repeatable ``--cgroup-target`` values into alias selectors."""
+
+    if len(entries) > 8:
+        parser.error("at most eight --cgroup-target entries")
+    parsed: list[tuple[str, dict[str, Any]]] = []
+    seen: set[str] = set()
+    for entry in entries:
+        alias, separator, selector = entry.partition("=")
+        alias = alias.strip()
+        selector = selector.strip()
+        if not separator or not alias or not selector:
+            parser.error("--cgroup-target must be <alias>=pid:<pid> or <alias>=path:<relpath>")
+        if not schema.SAFE_SOURCE.fullmatch(alias):
+            parser.error("invalid --cgroup-target alias")
+        if alias in seen:
+            parser.error("duplicate --cgroup-target alias")
+        seen.add(alias)
+        kind, _, value = selector.partition(":")
+        value = value.strip()
+        if kind == "pid":
+            try:
+                pid = int(value)
+            except ValueError:
+                parser.error("--cgroup-target pid must be an integer")
+            if pid < 1:
+                parser.error("--cgroup-target pid must be positive")
+            parsed.append((alias, {"pid": pid, "path": None}))
+        elif kind == "path":
+            if not value or "\x00" in value:
+                parser.error("invalid --cgroup-target path")
+            parsed.append((alias, {"pid": None, "path": value}))
+        else:
+            parser.error("--cgroup-target selector must be pid or path")
+    return parsed
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--role", required=True)
@@ -92,6 +131,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--cgroup-root", type=Path, default=Path("/sys/fs/cgroup"))
     parser.add_argument("--cgroup-path")
     parser.add_argument("--cgroup-pid", type=int)
+    parser.add_argument("--cgroup-target", action="append", default=[])
     parser.add_argument("--no-cgroup", action="store_true")
     parser.add_argument("--nic", action="append")
     parser.add_argument("--max-nics", type=int, default=8)
@@ -137,10 +177,16 @@ def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
         parser.error("--rep must be non-negative")
     if args.sync_uncertainty_ns < 0:
         parser.error("--sync-uncertainty-ns must be non-negative")
-    if args.cgroup_path and args.cgroup_pid:
+    if args.cgroup_path and args.cgroup_pid is not None:
         parser.error("choose --cgroup-path or --cgroup-pid, not both")
-    if args.no_cgroup and (args.cgroup_path or args.cgroup_pid):
+    if args.no_cgroup and (args.cgroup_path or args.cgroup_pid is not None):
         parser.error("--no-cgroup cannot be combined with a cgroup selector")
+    if args.cgroup_target:
+        if args.cgroup_path or args.cgroup_pid is not None:
+            parser.error("--cgroup-target cannot be combined with --cgroup-path or --cgroup-pid")
+        if args.no_cgroup:
+            parser.error("--cgroup-target cannot be combined with --no-cgroup")
+    args.cgroup_targets = parse_cgroup_targets(parser, args.cgroup_target)
     if args.max_nics < 1 or args.max_nics > 64:
         parser.error("--max-nics must be in 1..64")
     if args.fd_pid is not None and args.fd_pid < 1:
@@ -206,6 +252,7 @@ class Collector:
         self.sources_config: dict[str, Any] = {}
         self.missing_pressure: set[str] = set()
         self.cgroup_reader: cgroup.Cgroup | None = None
+        self.cgroup_readers: list[tuple[str, cgroup.Cgroup]] = []
         self.pg: services.PostgresSource | None = None
         self.redis: services.RedisSource | None = None
         self.rooms: list[str] = []
@@ -217,6 +264,8 @@ class Collector:
         args = self.args
         if args.no_cgroup:
             self.sources_config["cgroup"] = {"enabled": False, "status": "disabled"}
+        elif args.cgroup_target:
+            self.setup_cgroup_targets()
         else:
             try:
                 self.cgroup_reader = cgroup.Cgroup(
@@ -229,10 +278,8 @@ class Collector:
                     "v2": self.cgroup_reader.v2,
                     "status": "ready" if self.cgroup_reader.v2 else "v2_missing",
                 }
-                if not self.cgroup_reader.v2:
-                    self.startup_errors.append(
-                        schema.error("cgroup", "cgroup_v2_missing")
-                    )
+                # read_state() already reports cgroup_v2_missing exactly once;
+                # extending that list here keeps startup_errors duplicate-free.
                 if state.get("errors"):
                     self.startup_errors.extend(state["errors"])
             except cgroup.CgroupError as exc:
@@ -312,6 +359,64 @@ class Collector:
             self.rooms, room_errors = services.load_rooms(args.rooms_file)
             self.startup_errors.extend(room_errors)
         self.sources_config["redis"]["rooms"] = len(self.rooms)
+
+    def setup_cgroup_targets(self) -> None:
+        """Build one reader per ``--cgroup-target`` and record its readiness."""
+
+        targets: list[dict[str, Any]] = []
+        for alias, selector in getattr(self.args, "cgroup_targets", []):
+            entry: dict[str, Any] = {"container": alias, "scope": None, "v2": False}
+            try:
+                reader = cgroup.Cgroup(
+                    root=self.args.cgroup_root,
+                    path=selector.get("path"),
+                    pid=selector.get("pid"),
+                    container=alias,
+                )
+            except cgroup.CgroupError as exc:
+                entry.update({"status": "error", "error": exc.category})
+                targets.append(entry)
+                self.startup_errors.append(
+                    schema.error("cgroup", exc.category, detail=alias)
+                )
+                continue
+            state = reader.read_state()
+            entry.update(
+                {
+                    "scope": reader.scope,
+                    "v2": reader.v2,
+                    "status": "ready" if reader.v2 else "v2_missing",
+                }
+            )
+            if not reader.v2:
+                self.startup_errors.append(
+                    schema.error("cgroup", "cgroup_v2_missing", detail=alias)
+                )
+            if state.get("errors"):
+                # The per-target error carries the container alias; skip the
+                # unlabelled duplicate read_state() added for the same mount.
+                self.startup_errors.extend(
+                    item
+                    for item in state["errors"]
+                    if item.get("category") != "cgroup_v2_missing"
+                )
+            self.cgroup_readers.append((alias, reader))
+            targets.append(entry)
+        if not targets:
+            status = "error"
+        else:
+            ready = sum(1 for item in targets if item["status"] == "ready")
+            if ready == 0:
+                status = "error"
+            elif ready == len(targets):
+                status = "ready"
+            else:
+                status = "partial"
+        self.sources_config["cgroup"] = {
+            "enabled": bool(self.cgroup_readers),
+            "targets": targets,
+            "status": status,
+        }
 
     def collect_procfs(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         args = self.args
@@ -454,12 +559,28 @@ class Collector:
         return metrics, errors
 
     def collect_cgroup(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        if self.cgroup_reader is None:
-            return [], []
-        try:
-            return self.cgroup_reader.snapshot()
-        except cgroup.CgroupError as exc:
-            return [], [schema.error("cgroup", exc.category)]
+        if self.cgroup_reader is not None:
+            try:
+                return self.cgroup_reader.snapshot()
+            except cgroup.CgroupError as exc:
+                return [], [schema.error("cgroup", exc.category)]
+        metrics: list[dict[str, Any]] = []
+        errors: list[dict[str, Any]] = []
+        for alias, reader in self.cgroup_readers:
+            try:
+                target_metrics, target_errors = reader.snapshot()
+            except cgroup.CgroupError as exc:
+                errors.append(schema.error("cgroup", exc.category, detail=alias))
+                continue
+            metrics.extend(target_metrics)
+            # Each target samples its own container, so a per-sample cgroup
+            # error must name that container; otherwise two targets reporting
+            # the same failed file are indistinguishable in evidence.
+            for item in target_errors:
+                tagged = dict(item)
+                tagged.setdefault("container", alias)
+                errors.append(tagged)
+        return metrics, errors
 
     def collect_ops(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         metrics: list[dict[str, Any]] = []
@@ -609,7 +730,11 @@ class Collector:
                 errors: list[dict[str, Any]] = []
                 costs: dict[str, int] = {}
                 for name, function in sources:
-                    if name == "cgroup" and self.cgroup_reader is None:
+                    if (
+                        name == "cgroup"
+                        and self.cgroup_reader is None
+                        and not self.cgroup_readers
+                    ):
                         continue
                     if name == "pg" and self.pg is None:
                         continue

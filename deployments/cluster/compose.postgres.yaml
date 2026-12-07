@@ -1,13 +1,23 @@
 # PostgreSQL role: the only guest that runs the database.
 #
-# The published port is bound to the service VPC address, so the host
-# firewall and the provider firewall rule for api:postgres:5432 are the
-# two independent controls that admit a client.
+# The published port is bound to both the service VPC address (for the API)
+# and guest loopback (for the role-local telemetry collector), so the host
+# firewall and the provider firewall rule for api:postgres:5432 are still the
+# two independent controls that admit a remote client. The loopback binding
+# never crosses the guest.
+#
+# `pg_stat_statements` is preloaded and `compute_query_id` is on, so the
+# read-only `f32_telemetry` role created by `init-telemetry.sh` can sample
+# statement counters without installing an extension during a trial. All
+# durability settings stay at PostgreSQL's defaults (`fsync=on`,
+# `synchronous_commit=on`, `full_page_writes=on`), and `max_connections` and
+# `shared_buffers` are unchanged.
 #
 # Required environment:
-#   DB_BIND             private IPv4 to publish on
-#   DB_ADMIN_PASSWORD   database owner credential, used by the entrypoint
-#   MESSAGING_PASSWORD  application role credential, used by the API
+#   DB_BIND                 private IPv4 to publish on
+#   DB_ADMIN_PASSWORD       database owner credential, used by the entrypoint
+#   MESSAGING_PASSWORD      application role credential, used by the API
+#   TELEMETRY_PG_PASSWORD   read-only telemetry role credential
 services:
   db:
     image: postgres:15-alpine@sha256:5fe8ca7fc662071188c30271cb870d1ce9a6ec4578c934b064697ae77a9241e1
@@ -15,11 +25,27 @@ services:
       POSTGRES_DB: messaging
       POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?run the cluster driver}
       MESSAGING_PASSWORD: ${MESSAGING_PASSWORD:?run the cluster driver}
+      TELEMETRY_PG_PASSWORD: ${TELEMETRY_PG_PASSWORD:?run the cluster driver}
     volumes:
       - data:/var/lib/postgresql/data
       - ../init-db.sh:/docker-entrypoint-initdb.d/01-role.sh:ro
+      - ./init-telemetry.sh:/docker-entrypoint-initdb.d/02-telemetry.sh:ro
     ports:
       - "${DB_BIND:?run the cluster driver}:${DB_PORT:-5432}:5432"
+      # Role-local telemetry collector only: never the VPC or public address.
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - compute_query_id=on
+      - -c
+      - pg_stat_statements.max=1000
+      - -c
+      - pg_stat_statements.track=top
+      - -c
+      - track_io_timing=on
     shm_size: 256m
     restart: unless-stopped
     healthcheck:

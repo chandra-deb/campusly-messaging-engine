@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -708,6 +709,13 @@ func TestOperationalEndpointsAndMetrics(t *testing.T) {
 		},
 		ReadyCheck: func(_ context.Context) error { return readyErr },
 		Auth:       auth.verifier,
+		DBStats: func() sql.DBStats {
+			return sql.DBStats{
+				MaxOpenConnections: 16, OpenConnections: 4, InUse: 1, Idle: 3,
+				WaitCount: 2, WaitDuration: 1500 * time.Millisecond,
+				MaxIdleClosed: 1, MaxIdleTimeClosed: 2, MaxLifetimeClosed: 3,
+			}
+		},
 	}
 	h := api.Handler()
 
@@ -745,9 +753,10 @@ func TestOperationalEndpointsAndMetrics(t *testing.T) {
 	// Drive one auth failure (401), one client error (405), and one storage error (503) to verify counters.
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/v1/conversations", strings.NewReader(`{}`)))
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodDelete, "/v1/conversations", nil))
+	sendToken := auth.token(t, "human", "alice", "send")
 	sendReq := httptest.NewRequest(http.MethodPost, "/v1/conversations/"+testRoomID+"/messages",
 		strings.NewReader(`{"client_key":"k1","text":"hello"}`))
-	sendReq.Header.Set("Authorization", "Bearer "+auth.token(t, "human", "alice", "send"))
+	sendReq.Header.Set("Authorization", "Bearer "+sendToken)
 	h.ServeHTTP(httptest.NewRecorder(), sendReq)
 
 	rec = httptest.NewRecorder()
@@ -769,9 +778,92 @@ func TestOperationalEndpointsAndMetrics(t *testing.T) {
 		"# HELP messaging_client_errors_total ",
 		"# TYPE messaging_client_errors_total counter",
 		"messaging_client_errors_total 1\n",
+		"# HELP messaging_api_requests_total ",
+		"# TYPE messaging_api_requests_total counter",
+		`messaging_api_requests_total{route="provision",status="4xx"} 1`,
+		`messaging_api_requests_total{route="method_not_allowed",status="4xx"} 1`,
+		`messaging_api_requests_total{route="send",status="5xx"} 1`,
+		`messaging_api_requests_total{route="send",status="2xx"} 0`,
+		"# HELP messaging_api_request_duration_seconds ",
+		"# TYPE messaging_api_request_duration_seconds histogram",
+		`messaging_api_request_duration_seconds_bucket{route="send",le="+Inf"} 1`,
+		`messaging_api_request_duration_seconds_count{route="send"} 1`,
+		`messaging_api_request_duration_seconds_count{route="history"} 0`,
+		`messaging_api_request_duration_seconds_count{route="other"} 2`,
+		`messaging_api_request_duration_seconds_sum{route="send"}`,
+		"# TYPE messaging_db_pool_max_open_connections gauge",
+		`messaging_db_pool_max_open_connections{role="api"} 16`,
+		`messaging_db_pool_open_connections{role="api"} 4`,
+		`messaging_db_pool_in_use_connections{role="api"} 1`,
+		`messaging_db_pool_idle_connections{role="api"} 3`,
+		`messaging_db_pool_wait_total{role="api"} 2`,
+		`messaging_db_pool_wait_seconds_total{role="api"} 1.5`,
+		`messaging_db_pool_max_idle_closed_total{role="api"} 1`,
+		`messaging_db_pool_max_idle_time_closed_total{role="api"} 2`,
+		`messaging_db_pool_max_lifetime_closed_total{role="api"} 3`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("/metrics missing %q:\n%s", want, body)
+		}
+	}
+	for _, secret := range []string{sendToken, testRoomID, "Bearer"} {
+		if strings.Contains(body, secret) {
+			t.Fatalf("/metrics leaked %q:\n%s", secret, body)
+		}
+	}
+}
+
+func TestAPIRouteMetricsDistinguishSendAndHistory(t *testing.T) {
+	auth := newTestAuth(t)
+	const secretText = "route-metric-secret-body"
+	api := &API{
+		Store: &fakeStore{
+			sendFn: func(_ context.Context, _, _, _ string, _ storage.Send) (storage.Message, error) {
+				return storage.Message{}, nil
+			},
+			historyFn: func(_ context.Context, _, _, _ string, _ int64, _ int) ([]storage.Message, error) {
+				return nil, nil
+			},
+		},
+		Auth: auth.verifier,
+	}
+	h := api.Handler()
+	tok := auth.token(t, "human", "alice", "send history")
+
+	if rec := serve(t, h, http.MethodPost, "/v1/conversations/"+testRoomID+"/messages", tok,
+		`{"client_key":"k1","text":"`+secretText+`"}`); rec.Code != http.StatusOK {
+		t.Fatalf("send status = %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := serve(t, h, http.MethodGet, "/v1/conversations/"+testRoomID+"/messages", tok, ""); rec.Code != http.StatusOK {
+		t.Fatalf("history status = %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := serve(t, h, http.MethodGet, "/v1/unknown/"+testRoomID, tok, ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("not found status = %d", rec.Code)
+	}
+	if rec := serve(t, h, http.MethodDelete, "/v1/conversations/"+testRoomID+"/messages", tok, ""); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("method not allowed status = %d", rec.Code)
+	}
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	for _, want := range []string{
+		`messaging_api_requests_total{route="send",status="2xx"} 1`,
+		`messaging_api_requests_total{route="history",status="2xx"} 1`,
+		`messaging_api_requests_total{route="not_found",status="4xx"} 1`,
+		`messaging_api_requests_total{route="method_not_allowed",status="4xx"} 1`,
+		`messaging_api_requests_total{route="provision",status="2xx"} 0`,
+		`messaging_api_request_duration_seconds_count{route="send"} 1`,
+		`messaging_api_request_duration_seconds_count{route="history"} 1`,
+		`messaging_api_request_duration_seconds_count{route="other"} 2`,
+	} {
+		if !strings.Contains(body, want+"\n") {
+			t.Fatalf("/metrics missing %q:\n%s", want, body)
+		}
+	}
+	for _, secret := range []string{tok, testRoomID, secretText} {
+		if strings.Contains(body, secret) {
+			t.Fatalf("/metrics leaked %q:\n%s", secret, body)
 		}
 	}
 }

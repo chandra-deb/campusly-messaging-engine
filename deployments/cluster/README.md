@@ -7,9 +7,9 @@ rule cannot reach a data port even if it knows the address.
 
 | Guest | Compose file | Services | Published |
 | --- | --- | --- | --- |
-| postgres | `compose.postgres.yaml` | db | `<DB_BIND>:5432` |
-| redis | `compose.redis.yaml` | redis | `<REDIS_BIND>:6379` |
-| api | `compose.api.yaml` | migrate, api, worker, ingress | `<PROXY_BIND>:18080`, loopback 8091 and 8094 |
+| postgres | `compose.postgres.yaml` | db | `<DB_BIND>:5432`, loopback 5432 |
+| redis | `compose.redis.yaml` | redis | `<REDIS_BIND>:6379`, loopback 6379 |
+| api | `compose.api.yaml` | migrate, api, worker, ingress | `<PROXY_BIND>:18080`, loopback 8090, 8091 and 8094 |
 | edge | `compose.edge.yaml` | edge | `<EDGE_BIND>:8092`, loopback 8093 |
 
 ```mermaid
@@ -30,7 +30,14 @@ flowchart LR
 The driver renders one env file per role into the journal's private
 directory. Secrets are generated once with mode 0600 and never committed.
 Each file is complete for its role; the Compose files fail fast on a
-missing value rather than falling back to a default.
+missing value rather than falling back to a default. The postgres env
+carries `TELEMETRY_PG_PASSWORD` for the read-only collector role.
+
+Two init scripts run only when the disposable PostgreSQL volume is
+created: `deployments/init-db.sh` as `01-role.sh` creates the application
+role, and `deployments/cluster/init-telemetry.sh` as `02-telemetry.sh`
+creates the `pg_stat_statements` extension and the `f32_telemetry` role.
+Recreating the volume (as `cluster.py reset` does) runs both again.
 
 `deployments/cluster/proxy` is a Go reverse proxy built as a static
 binary in a `scratch` image. It routes `/v1/ws` to the edge, every other
@@ -92,10 +99,39 @@ before the client runs and stops it afterwards. Records land in
 carries its resource samples instead of leaving them to be re-derived.
 
 Each role gets a `telemetry-<role>.env` holding only `F3_PG_DSN` and
-`F3_REDIS_URL`, both read-only: the broker user is `monitor`, which may
-not publish or subscribe. The API host also scrapes the worker and proxy
-operations endpoints, and the edge its own. The generator carries no
-service credential, only cgroup and `/proc` counters.
+`F3_REDIS_URL`, both read-only. `init-telemetry.sh` creates the
+`f32_telemetry` role when the disposable volume is first initialised,
+with `NOSUPERUSER NOCREATEDB NOCREATEROLE`, `pg_read_all_stats`, no
+direct schema grants, and a password that appears only in that role's
+env file. PostgreSQL preloads `pg_stat_statements` and enables
+`compute_query_id`, so statement counters exist from the first
+connection instead of being installed during a trial.
+
+The broker's `monitor` user is reset to zero channels: it may only
+`PING`, read `INFO` and query `PUBSUB NUMSUB`, never publish or
+subscribe. The broker is capped at one vCPU and 2 GiB (`cpus`,
+`mem_limit`, `memswap_limit`), matching the documented role envelope.
+
+The database and broker publish guest loopback as well as their VPC
+address, and the API, worker and proxy administration listeners are
+loopback-only, so the collector on each role host samples over
+`127.0.0.1`. The API host also scrapes the worker and proxy operations
+endpoints, and the edge its own. `PROXY_LOG_REQUESTS` is off so a
+high-rate trial cannot fill the Docker JSON log; upstream errors still
+log through the proxy's `ErrorHandler` and `/metrics` counts every
+request. The generator carries no service credential, only cgroup and
+`/proc` counters.
+
+On kernels without PSI (the Freestyle Linux 6.1.102 image omits
+`cpu.pressure` and `memory.pressure`), the collector records the two
+missing optional files once in `startup_errors` and then stops reading
+them, so per-sample error counts stay meaningful. `--cgroup-target
+<alias>=pid:<pid>` (or `<alias>=path:<relpath>`) is repeatable up to
+eight and labels every cgroup metric with the chosen `container` alias,
+so one collector can sample several containers without Docker
+discovery. A target that cannot be resolved is recorded per target and
+the aggregate status becomes `partial` or `error`; the remaining targets
+keep sampling.
 
 ## Validating before spending quota
 
@@ -133,9 +169,9 @@ docker compose --env-file CLUSTER/private/api.env \
 
 ## Known gaps
 
-- Resource telemetry is a separate workstream; the worker and edge
-  operations ports are published on guest loopback only, ready for a
-  role-local collector, and no collector is wired here.
+- Resource telemetry is sampled by a role-local collector, not by a
+  cluster-wide agent: a role whose collector fails keeps serving, and its
+  evidence shows the failure rather than an estimated series.
 - The engine image is built once on the controller and shipped with
   `docker save`, so both engine guests run identical bytes. Loading it
   needs roughly 30 MB of transfer per engine guest.

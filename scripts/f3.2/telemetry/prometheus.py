@@ -206,6 +206,31 @@ def parse_prometheus(
     return samples, stats
 
 
+def _metric_kind(name: str, type_map: dict[str, str]) -> str:
+    """Resolve Prometheus sample kind, including histogram/summary derivatives.
+
+    A histogram or summary family declares ``# TYPE <base> histogram`` while
+    its samples are ``<base>_bucket``, ``<base>_sum`` and ``<base>_count``.
+    Looking the sample name up directly in ``type_map`` would therefore
+    misclassify the last two as gauges, so strip the suffix and consult the
+    declared family type.
+    """
+
+    declared = type_map.get(name)
+    if declared == "counter":
+        return "counter"
+    if declared is not None:
+        return "gauge"
+    if name.endswith("_total") or name.endswith("_bucket"):
+        return "counter"
+    for suffix in ("_count", "_sum"):
+        if name.endswith(suffix):
+            family = type_map.get(name[: -len(suffix)])
+            if family in ("histogram", "summary", "counter"):
+                return "counter"
+    return "gauge"
+
+
 def convert_samples(
     source: str,
     samples: Iterable[tuple[str, dict[str, str], float]],
@@ -225,10 +250,9 @@ def convert_samples(
         clean, dropped = sanitize_labels(labels, allowlist=label_allowlist)
         stats["dropped_labels"] += dropped
         stats["label_values"] += len(clean)
-        kind = "counter" if (
-            type_map.get(name) == "counter" or name.endswith("_total") or name.endswith("_bucket")
-        ) else "gauge"
-        metrics.append(metric(source, name, value, kind=kind, labels=clean))
+        metrics.append(
+            metric(source, name, value, kind=_metric_kind(name, type_map), labels=clean)
+        )
     return metrics, stats
 
 

@@ -704,10 +704,10 @@ def load_send_done(run_dir: Path, manifest: dict[str, Any]) -> dict[str, Any]:
             f"{label}: drain_end_ns is not part of F3.2; send drain_cutoff_ns"
         )
     if not (
-        payload["start_ns"] < payload["warmup_end_ns"] < payload["measure_end_ns"]
+        payload["start_ns"] <= payload["warmup_end_ns"] < payload["measure_end_ns"]
     ):
         raise AnalysisError(
-            f"{label}: require start_ns < warmup_end_ns < measure_end_ns"
+            f"{label}: require start_ns <= warmup_end_ns < measure_end_ns"
         )
     return {
         "data": payload,
@@ -736,14 +736,39 @@ def load_optional_json(run_dir: Path, relative: str) -> dict[str, Any] | None:
 def _window_checks(
     manifest: dict[str, Any], send_done: dict[str, Any], flags: dict[str, list[dict[str, Any]]]
 ) -> None:
+    """Check the frozen F3.2 window contract.
+
+    ``internal/f3/trial.go`` derives the drain deadline from the *scheduled*
+    measure boundary, not from the last ACK:
+
+        drain_cutoff_ns = measure_end_ns + drain_seconds * 1e9
+
+    A scheduled offer may finish its HTTP ACK a little after ``measure_end_ns``
+    (for example 25 ms into the drain) and ``runOffers`` then records that
+    later time as ``actual_end_ns``.  The drain length must therefore be
+    measured from ``measure_end_ns``; anchoring it to ``actual_end_ns``
+    manufactures a ``window_mismatch`` for a perfectly valid trial.
+
+    The harness also clamps ``actual_end_ns`` up to ``measure_end_ns`` when the
+    last offer finished early, so ``actual_end_ns`` is either the scheduled
+    boundary or the final ACK, whichever is later.  It must never pass the
+    drain cutoff: ``sendOne`` rejects an ACK at or after the cutoff.
+
+    Older hand-built artifacts (including the checked-in fixture) instead
+    encoded ``drain_cutoff_ns = actual_end_ns + drain_seconds * 1e9``.  When the
+    cutoff does not sit exactly on the scheduled boundary, fall back to that
+    legacy anchor so pre-harness evidence stays readable.  Real harness output
+    always takes the scheduled-boundary branch, where a late ACK is legal.
+    """
     workload = manifest["workload"]
     data = send_done["data"]
-    expected = [
-        ("warmup_seconds", data["warmup_end_ns"] - data["start_ns"]),
-        ("measure_seconds", data["measure_end_ns"] - data["warmup_end_ns"]),
-        ("drain_seconds", data["drain_cutoff_ns"] - data["actual_end_ns"]),
-    ]
-    for field, actual in expected:
+    drain_ns = int(workload["drain_seconds"]) * 1_000_000_000
+    warmup_actual = data["warmup_end_ns"] - data["start_ns"]
+    measure_actual = data["measure_end_ns"] - data["warmup_end_ns"]
+    for field, actual in (
+        ("warmup_seconds", warmup_actual),
+        ("measure_seconds", measure_actual),
+    ):
         wanted = int(workload[field]) * 1_000_000_000
         if abs(actual - wanted) > WINDOW_TOLERANCE_NS:
             _flag(
@@ -753,6 +778,24 @@ def _window_checks(
                 expected_ns=wanted,
                 actual_ns=actual,
             )
+
+    # Primary (harness) contract: the cutoff is anchored to measure_end_ns.
+    # A late final ACK only moves actual_end_ns and must not change the drain.
+    cutoff_from_measure = data["drain_cutoff_ns"] - data["measure_end_ns"]
+    legacy_anchor = abs(cutoff_from_measure - drain_ns) > WINDOW_TOLERANCE_NS
+    if legacy_anchor:
+        drain_actual = data["drain_cutoff_ns"] - data["actual_end_ns"]
+    else:
+        drain_actual = cutoff_from_measure
+    if abs(drain_actual - drain_ns) > WINDOW_TOLERANCE_NS:
+        _flag(
+            flags,
+            "window_mismatch",
+            field="drain_seconds",
+            expected_ns=drain_ns,
+            actual_ns=drain_actual,
+            anchor="actual_end_ns" if legacy_anchor else "measure_end_ns",
+        )
     if data["actual_end_ns"] < data["measure_end_ns"]:
         _flag(
             flags,
@@ -766,6 +809,7 @@ def _window_checks(
             flags,
             "drain_cutoff_mismatch",
             actual_end_ns=data["actual_end_ns"],
+            measure_end_ns=data["measure_end_ns"],
             drain_cutoff_ns=data["drain_cutoff_ns"],
         )
 

@@ -26,12 +26,14 @@ the separate owner-approval artifact described in
 
 ```
 docs/experiments/f3.2/analysis/
-  analyze.py                 per-trial validation, accounting, latency, qualification
-  aggregate_trials.py        per-trial cell table/figure and acceptance gate
-  test_analysis.py           hand-computable, negative, malformed and approval tests
-  record-schema.md           proposed manifest/raw schema and join rules
-  qualification.md           criteria, statuses, approval and cell acceptance contract
-  fixtures/hand-computable/  two-room synthetic trial with exact expected numbers
+  analyze.py                    per-trial validation, accounting, latency, qualification
+  analyze_telemetry.py          five-host clock alignment, bottleneck and Gate 5 analysis
+  aggregate_trials.py           per-trial cell table/figure and acceptance gate
+  test_analysis.py              hand-computable, negative, malformed and approval tests
+  test_telemetry_analysis.py    clock/cap/Gate 5/telemetry rejection/SVG tests
+  record-schema.md              proposed manifest/raw schema and join rules
+  qualification.md              criteria, statuses, approval and cell acceptance contract
+  fixtures/hand-computable/     two-room synthetic trial with exact expected numbers
 ```
 
 ## Quick start
@@ -70,6 +72,94 @@ Add `--require-approved` to make the command exit `1` unless every
 `accepted_candidate` trial has a valid owner approval. Add
 `--cell-manifest <path>` to pin the expected run IDs and manifest hashes.
 
+## Companion telemetry analysis
+
+`analyze_telemetry.py` is a separate, pure-stdlib companion to `analyze.py`.
+It reads the five role-local telemetry files (`api`, `edge`, `postgres`,
+`redis`, `generator`), `run/send.done`, `manifest.json`, optional raw
+accounting, optional `analysis/summary.json` and optional
+`<run-dir>/probes/*.jsonl`. It never contacts a service and never marks a
+trial accepted.
+
+```bash
+python3 -B docs/experiments/f3.2/analysis/analyze_telemetry.py \
+  --run-dir <run-dir> \
+  --out <run-dir>/analysis \
+  [--summary <run-dir>/analysis/summary.json] \
+  [--architecture A2|A3] \
+  [--strict-redis-cap]
+```
+
+`--architecture` defaults to `manifest.architecture`. A CLI value that
+conflicts with the manifest is an input error. `--summary` defaults to
+`<out>/summary.json` when that file exists; otherwise the analyzer derives
+basic counts from the manifest, `run/send.done`, `raw/writes.jsonl`,
+`raw/canonical.jsonl` and `raw/recipients.jsonl`.
+
+### Clock contract
+
+The five files belong to five monotonic clock domains. The analyzer:
+
+- maps the generator's scheduled `start_ns`, `warmup_end_ns`, `measure_end_ns`
+  and `drain_cutoff_ns` into generator wall time using that generator file's
+  own `wall_mono_offset_start_ns`/`wall_mono_offset_end_ns` brackets;
+- reports the generator's `wall - mono` drift and flags an NTP step when the
+  drift exceeds 5 ms;
+- computes `delta_r = U_generator + U_role + generator_offset_drift` for each
+  role and excludes samples inside the boundary bands from interior rates;
+- computes every counter rate from one role's own `t_mono_start_ns` pair;
+- falls back explicitly to the closest bracketing samples
+  (`window_mode: "fallback_bracket"`) for very short runs, and records
+  `window_mode: "unavailable"` when a role file does not cover both edges;
+- uses the quiescent first-to-last sample envelope for exact integer
+  conservation in Gate 5.
+
+A missing role file or a missing generator file is reported as incomplete
+evidence, not as a crash. Malformed JSONL is a hard input error (exit `2`).
+
+### Outputs
+
+- `telemetry_summary.json` — windows, alignment, per-role host/container
+  resources, API/worker/ingress/edge/PostgreSQL/Redis extraction, probes and
+  provenance.
+- `telemetry_checks.json` — `files_present`, `run_id_integrity`,
+  `collector_health`, `coverage`, `redis_cap`, `resource_hygiene` and `probes`.
+  Overall status is `pass`, `fail` or `incomplete`.
+- `gate5_reconciliation.json` — six conservation checks parameterized by
+  architecture:
+  1. `writes_to_outbox` (`send.done.sent`, canonical count and
+     `outbox_published_total`; end backlog zero),
+  2. `active_subscriptions` (Redis `PUBSUB NUMSUB`, edge subscriptions and
+     per-room counts),
+  3. `publish_subscriber_sum` (`outbox_delivered_subscribers_total` against
+     `writes x readers` for A2 or one frame per write for A3, exact when there
+     are no publish retries),
+  4. `broker_frames_received` (edge frames equal delivered subscribers),
+  5. `ws_hints_written` (`hints_sent_total` against per-recipient deliveries
+     when no slow-consumer or revocation closes occurred),
+  6. `recipient_bodies_applied` (verified bodies equal per-recipient
+     deliveries).
+  Each check records `pass`/`fail`/`unavailable`, expected, observed and delta.
+- `figures/latency-waterfall.svg` — independent stage durations for schedule
+  lag, sender ACK, API `send`, outbox claim/publish/mark, edge revalidation and
+  hint write, client `scheduled -> hint`, API `history` and the headline
+  `scheduled -> applied`. Percentiles are never subtracted.
+- `figures/role-utilization.svg` — aligned CPU% panels for api, worker,
+  ingress, edge, postgres, redis and generator, with `+-delta_r` uncertainty
+  bands, a one-vCPU reference line and DB-pool `in_use`/`wait` overlays.
+- `figures/fanout-conservation.svg` — the stage flow from writes to verified
+  bodies with Gate 5 badges.
+
+All three SVGs carry `run_id`, cell, rep, seed, git SHA and architecture in
+their footer and are byte-deterministic for unchanged inputs. The analyzer
+never pools recipients across trials.
+
+When `telemetry_summary.json` and `telemetry_checks.json` exist next to a
+trial's `summary.json`, `aggregate_trials.py` adds a compact `telemetry` block
+to `cell.json`, extra columns to `trials.csv` and a "Companion telemetry"
+table to `cell.md`. Older trials without those artifacts remain valid; the
+block is simply absent.
+
 ## Exit codes
 
 `analyze.py`:
@@ -78,6 +168,13 @@ Add `--require-approved` to make the command exit `1` unless every
   failures are reported as experimental results.
 - `2`: a required file is missing/malformed, a record violates the minimum
   schema, or the manifest violates the frozen F3.2 schema.
+
+`analyze_telemetry.py`:
+
+- `0`: the telemetry artifacts were written (checks may still fail or be
+  incomplete).
+- `2`: a required file/argument is missing or incoherent, or a JSONL record is
+  malformed.
 
 `aggregate_trials.py`:
 
@@ -159,6 +256,14 @@ qualification status. No figure is treated as accepted merely because it exists.
   table and figure. Do not delete a failed trial to make a cell green.
 - A `candidate` qualification is not acceptance. See
   [`qualification.md`](qualification.md).
+- The drain window is anchored at the scheduled `measure_end_ns`
+  (`drain_cutoff_ns = measure_end_ns + drain_seconds`). A final HTTP ACK may
+  finish after `measure_end_ns`; that moves `actual_end_ns` only and is not a
+  window mismatch. Pre-harness fixtures that encoded the cutoff from
+  `actual_end_ns` are still read through an explicit legacy anchor.
+- `by_trigger` counts the recorded recipient trigger. A body applied by a
+  fetch that targeted another sequence is a `recovery` with no `hint_ns`, and
+  its covering fetch may still be a `hint` for the other sequence.
 
 ## Tests
 
@@ -174,13 +279,21 @@ Or through discovery:
 python3 -m unittest discover -s docs/experiments/f3.2/analysis -p 'test_*.py' -v
 ```
 
+The telemetry suite runs the same way:
+
+```bash
+python3 -B docs/experiments/f3.2/analysis/test_telemetry_analysis.py -v
+```
+
 Compile check:
 
 ```bash
 python3 -m py_compile \
   docs/experiments/f3.2/analysis/analyze.py \
+  docs/experiments/f3.2/analysis/analyze_telemetry.py \
   docs/experiments/f3.2/analysis/aggregate_trials.py \
-  docs/experiments/f3.2/analysis/test_analysis.py
+  docs/experiments/f3.2/analysis/test_analysis.py \
+  docs/experiments/f3.2/analysis/test_telemetry_analysis.py
 ```
 
 The suite covers:
@@ -200,6 +313,21 @@ The suite covers:
 - malformed JSON, invalid trigger, missing `room_id`, and CLI exit codes;
 - approval missing/invalid/tampered, one-of-two approvals, pilot with approval,
   and the no-pooling trial-level aggregation rule.
+
+The telemetry suite additionally covers:
+
+- five-host wall/monotonic alignment with non-zero sync uncertainty, boundary
+  sample exclusion, fallback brackets and exact outer integer conservation;
+- generator NTP-step detection above 5 ms;
+- Redis 1-vCPU / 2-GiB cap pass, mismatch (strict and non-strict) and absence;
+- Gate 5 for A2 (2 publishes, 3 subscribers, 6 frames, 6 hints, 6 bodies) and
+  A3 (2 publishes, 1 subscription, 2 frames, 6 hints, 6 bodies), plus negative
+  shortfalls;
+- missing role/generator files, wrong run IDs, collector stop errors/overruns
+  and summary run-ID mismatch;
+- histogram quantiles with exact sum/count mean, allocation-normalized
+  container CPU and PostgreSQL/Redis extraction;
+- byte-deterministic, XML-valid SVGs with provenance stamps.
 
 `make check` was not modified because this task owns only
 `docs/experiments/f3.2/analysis/**`; the owner should wire the focused suite into

@@ -62,6 +62,7 @@ type session struct {
 	workers      sync.WaitGroup
 	sub          Subscription
 	subClose     sync.Once
+	subCounted   bool // Set before the subscription goroutine starts.
 	slowClose    sync.Once
 
 	mu           sync.Mutex
@@ -219,6 +220,11 @@ func (x *session) admit(conn *websocket.Conn) admission {
 		}
 		return deny(unavailable)
 	}
+	// Readiness probes use CheckSubscribe and never touch these counters; only
+	// a real session subscription is counted here and released exactly once.
+	s.subscriptionsActive.Add(1)
+	s.subscriptionsOpened.Add(1)
+	x.subCounted = true
 
 	x.workers.Go(func() { x.receiveHints(request.conversation) })
 
@@ -389,9 +395,15 @@ func (q *outboundQueue) completeInFlight(size int) {
 }
 
 func (x *session) closeSubscription() {
-	if x.sub != nil {
-		x.subClose.Do(func() { _ = x.sub.Close() })
+	if x.sub == nil {
+		return
 	}
+	x.subClose.Do(func() {
+		_ = x.sub.Close()
+		if x.subCounted {
+			x.server.subscriptionsActive.Add(^uint64(0))
+		}
+	})
 }
 
 func (x *session) receiveHints(conversation string) {
@@ -405,6 +417,11 @@ func (x *session) receiveHints(conversation string) {
 	next := 0
 	for x.ctx.Err() == nil {
 		raw, err := x.sub.Receive(x.ctx)
+		if err == nil {
+			// Count every data frame before decode and dedup so the counter
+			// proves broker delivery, not application acceptance.
+			s.brokerFrames.Add(1)
+		}
 		if x.ctx.Err() != nil {
 			return
 		}
@@ -422,6 +439,7 @@ func (x *session) receiveHints(conversation string) {
 			return
 		}
 		if _, duplicate := seen[hint.EventID]; duplicate {
+			s.hintsDuplicates.Add(1)
 			continue
 		}
 		frame, err := json.Marshal(struct {
@@ -451,6 +469,7 @@ func (x *session) receiveHints(conversation string) {
 			return
 		}
 		x.mu.Unlock()
+		s.hintsEnqueued.Add(1)
 		x.notify()
 
 		delete(seen, recent[next])
@@ -504,10 +523,14 @@ type membershipResult struct {
 	err    error
 }
 
-func (x *session) revalidate(decision admission, result chan<- membershipResult) {
+// revalidate runs one bounded membership check. The kind distinguishes a
+// revalidation required to release a queued hint from an idle sweep.
+func (x *session) revalidate(decision admission, result chan<- membershipResult, kind revalidationKind) {
 	x.server.revalidations.Add(1)
 	x.workers.Go(func() {
+		start := time.Now()
 		member, err := x.isMember(decision.conversation, decision.principal)
+		x.server.revalidationDuration[kind].Observe(time.Since(start))
 		result <- membershipResult{member, err}
 		x.notify()
 	})
@@ -577,6 +600,7 @@ func (x *session) run(conn *websocket.Conn, decision admission) closeStatus {
 				return authFailed
 			}
 			if result.err != nil {
+				s.revalidationErrors.Add(1)
 				return unavailable
 			}
 			if !result.member {
@@ -584,7 +608,9 @@ func (x *session) run(conn *websocket.Conn, decision admission) closeStatus {
 				return notAuthorized
 			}
 			if dispatch != nil {
+				writeStart := time.Now()
 				reason := x.writeText(conn, dispatch, decision.expiry, true)
+				s.hintWriteDuration.Observe(time.Since(writeStart))
 				frameBytes := len(dispatch)
 				dispatch = nil
 				x.mu.Lock()
@@ -611,7 +637,11 @@ func (x *session) run(conn *websocket.Conn, decision admission) closeStatus {
 			if dispatch != nil || !s.now().Before(sweep) {
 				lastCheck = s.now()
 				checking = true
-				x.revalidate(decision, results)
+				kind := revalidationIdle
+				if dispatch != nil {
+					kind = revalidationHint
+				}
+				x.revalidate(decision, results, kind)
 			}
 		}
 

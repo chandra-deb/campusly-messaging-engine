@@ -150,6 +150,141 @@ def _valid_utc(value: str) -> bool:
     )
 
 
+def _telemetry_counter_delta(summary: dict[str, Any], engine: str,
+                             counter: str) -> float | None:
+    block = (
+        (((summary.get("engine") or {}).get(engine) or {}).get("counters_outer") or {})
+        .get(counter)
+    )
+    if isinstance(block, dict) and isinstance(block.get("delta"), (int, float)):
+        return float(block["delta"])
+    return None
+
+
+def _load_telemetry(run_dir: Path, manifest: dict[str, Any],
+                    integrity: list[str]) -> dict[str, Any]:
+    """Attach the optional companion telemetry block to one trial.
+
+    Absence is normal: F3.2 qualification predates the telemetry analyzer.
+    Presence must still agree with the manifest run_id; that is a provenance
+    failure, not a reason to silently drop the evidence.
+    """
+    result: dict[str, Any] = {
+        "present": False,
+        "summary_sha256": None,
+        "checks_sha256": None,
+        "gate5_sha256": None,
+        "checks_status": None,
+        "gate5_status": None,
+        "cpu_pct": {},
+        "redis_broker_frames": None,
+        "outbox_delivered_subscribers": None,
+        "edge_revalidations": None,
+        "edge_hints": None,
+        "db_pool_wait_rate_max": None,
+        "db_pool_wait_seconds_rate_max": None,
+        "reasons": [],
+    }
+    summary_path = run_dir / "analysis" / "telemetry_summary.json"
+    checks_path = run_dir / "analysis" / "telemetry_checks.json"
+    gate5_path = run_dir / "analysis" / "gate5_reconciliation.json"
+    if not summary_path.is_file():
+        return result
+    result["present"] = True
+    result["summary_sha256"] = _sha256(summary_path)
+    if checks_path.is_file():
+        result["checks_sha256"] = _sha256(checks_path)
+    if gate5_path.is_file():
+        result["gate5_sha256"] = _sha256(gate5_path)
+    try:
+        summary = _load_json(summary_path)
+        checks = _load_json(checks_path) if checks_path.is_file() else None
+        gate5 = _load_json(gate5_path) if gate5_path.is_file() else None
+    except AggregateError as error:
+        result["reasons"].append(str(error))
+        integrity.append("telemetry artifact is malformed")
+        return result
+    provenance = summary.get("provenance") or {}
+    summary_run_id = summary.get("run_id")
+    if (
+        summary_run_id is not None
+        and summary_run_id != manifest.get("run_id")
+    ) or provenance.get("run_id") not in (None, manifest.get("run_id")):
+        integrity.append("telemetry summary run_id does not match manifest")
+    if checks is not None:
+        checks_provenance = checks.get("provenance") or {}
+        if checks_provenance.get("run_id") not in (None, manifest.get("run_id")):
+            integrity.append("telemetry checks run_id does not match manifest")
+        result["checks_status"] = checks.get("status")
+    else:
+        result["reasons"].append("telemetry_checks.json missing")
+    if gate5 is not None:
+        gate5_provenance = gate5.get("provenance") or {}
+        if gate5_provenance.get("run_id") not in (None, manifest.get("run_id")):
+            integrity.append("gate5 run_id does not match manifest")
+        result["gate5_status"] = gate5.get("status")
+    else:
+        result["reasons"].append("gate5_reconciliation.json missing")
+    if result["checks_status"] is None:
+        result["checks_status"] = summary.get("telemetry_checks_status")
+    if result["gate5_status"] is None:
+        result["gate5_status"] = summary.get("gate5_status")
+
+    cpu: dict[str, float | None] = {}
+    for role, block in sorted((summary.get("roles") or {}).items()):
+        if not isinstance(block, dict):
+            continue
+        containers = block.get("containers") or {}
+        if containers:
+            for alias, group in sorted(containers.items()):
+                if isinstance(group, dict):
+                    cpu[alias] = group.get("cpu_pct")
+        else:
+            cpu[role] = ((block.get("host") or {}).get("cpu") or {}).get("busy_pct")
+    result["cpu_pct"] = cpu
+    result["redis_broker_frames"] = _telemetry_counter_delta(
+        summary, "edge", "messaging_ws_broker_frames_received_total"
+    )
+    result["outbox_delivered_subscribers"] = _telemetry_counter_delta(
+        summary, "worker", "messaging_outbox_delivered_subscribers_total"
+    )
+    result["edge_revalidations"] = _telemetry_counter_delta(
+        summary, "edge", "messaging_ws_revalidations_total"
+    )
+    result["edge_hints"] = _telemetry_counter_delta(
+        summary, "edge", "messaging_ws_hints_sent_total"
+    )
+
+    def pool_metric(engine: str, name: str, field: str) -> float | None:
+        pool = ((summary.get("engine") or {}).get(engine) or {}).get("db_pool") or {}
+        block = pool.get(name)
+        if not isinstance(block, dict):
+            return None
+        value = block.get(field)
+        return float(value) if isinstance(value, (int, float)) else None
+
+    # ``wait_total`` counts wait events per second; ``wait_seconds_total``
+    # measures waited seconds per second.  They are different units and must
+    # never be pooled into one "wait" maximum.
+    wait_rates = [
+        value
+        for engine in ("api", "worker", "edge")
+        for value in (pool_metric(engine, "wait_total", "rate_per_s"),)
+        if value is not None
+    ]
+    wait_seconds_rates = [
+        value
+        for engine in ("api", "worker", "edge")
+        for value in (pool_metric(engine, "wait_seconds_total", "rate_per_s"),)
+        if value is not None
+    ]
+    result["db_pool_wait_rate_max"] = max(wait_rates) if wait_rates else None
+    result["db_pool_wait_seconds_rate_max"] = (
+        max(wait_seconds_rates) if wait_seconds_rates else None
+    )
+    return result
+
+
 def _load_trial(run_dir: Path) -> dict[str, Any]:
     manifest_path = run_dir / "manifest.json"
     summary_path = run_dir / "analysis" / "summary.json"
@@ -209,7 +344,24 @@ def _load_trial(run_dir: Path) -> dict[str, Any]:
         "distinct_bodies_per_offered": None,
         "claim_scope": None,
         "approval": None,
+        "telemetry": {
+            "present": False,
+            "summary_sha256": None,
+            "checks_sha256": None,
+            "gate5_sha256": None,
+            "checks_status": None,
+            "gate5_status": None,
+            "cpu_pct": {},
+            "redis_broker_frames": None,
+            "outbox_delivered_subscribers": None,
+            "edge_revalidations": None,
+            "edge_hints": None,
+            "db_pool_wait_rate_max": None,
+            "db_pool_wait_seconds_rate_max": None,
+            "reasons": [],
+        },
     }
+    trial["telemetry"] = _load_telemetry(run_dir, manifest, integrity)
     if not summary_path.is_file():
         reasons.append("analysis/summary.json missing")
         return trial
@@ -624,6 +776,52 @@ def _write_markdown(cell: dict[str, Any], path: Path) -> None:
                 bodies=trial["distinct_bodies"],
             )
         )
+    telemetry_rows = [
+        trial for trial in cell["per_trial"]
+        if (trial.get("telemetry") or {}).get("present")
+    ]
+    if telemetry_rows:
+        lines += [
+            "",
+            "## Companion telemetry",
+            "",
+            "| run | checks | gate 5 | api % | worker % | ingress % | edge % | postgres % | redis % | generator % | broker frames | outbox deliveries | edge revalidations | db pool wait/s | db pool wait s/s |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for trial in telemetry_rows:
+            telemetry = trial["telemetry"]
+            cpu = telemetry.get("cpu_pct") or {}
+
+            def pct(role: str) -> str:
+                value = cpu.get(role)
+                return "—" if value is None else f"{value:.2f}"
+
+            lines.append(
+                "| {run} | {checks} | {gate5} | {api} | {worker} | {ingress} | "
+                "{edge} | {postgres} | {redis} | {generator} | {frames} | "
+                "{delivered} | {revalidations} | {wait_rate} | {wait_seconds} |".format(
+                    run=trial["run_id"],
+                    checks=telemetry.get("checks_status") or "—",
+                    gate5=telemetry.get("gate5_status") or "—",
+                    api=pct("api"),
+                    worker=pct("worker"),
+                    ingress=pct("ingress"),
+                    edge=pct("edge"),
+                    postgres=pct("postgres"),
+                    redis=pct("redis"),
+                    generator=pct("generator"),
+                    frames=telemetry.get("redis_broker_frames"),
+                    delivered=telemetry.get("outbox_delivered_subscribers"),
+                    revalidations=telemetry.get("edge_revalidations"),
+                    wait_rate=telemetry.get("db_pool_wait_rate_max"),
+                    wait_seconds=telemetry.get("db_pool_wait_seconds_rate_max"),
+                )
+            )
+        lines.append("")
+        lines.append(
+            "Companion telemetry never substitutes for qualification and never "
+            "pools recipients across trials."
+        )
     lines += [
         "",
         f"acceptance: **{cell['acceptance']['accepted']}** "
@@ -682,6 +880,20 @@ def aggregate(
             warnings.append(f"{trial['run_id']}: candidate is not accepted")
         if trial["run_kind"] != "accepted_candidate":
             warnings.append(f"{trial['run_id']}: {trial['run_kind']} trial retained, not eligible")
+        telemetry = trial.get("telemetry") or {}
+        if telemetry.get("present"):
+            if telemetry.get("checks_status") not in (None, "pass"):
+                warnings.append(
+                    f"{trial['run_id']}: telemetry checks {telemetry['checks_status']}"
+                )
+            if telemetry.get("gate5_status") not in (None, "pass"):
+                warnings.append(
+                    f"{trial['run_id']}: Gate 5 {telemetry['gate5_status']}"
+                )
+            for reason in telemetry.get("reasons") or []:
+                warnings.append(f"{trial['run_id']}: telemetry: {reason}")
+        elif trial["run_kind"] == "accepted_candidate":
+            warnings.append(f"{trial['run_id']}: telemetry artifacts absent")
 
     acceptance = _acceptance(trials)
 
@@ -732,6 +944,16 @@ def aggregate(
         },
         "approval_sha256": {
             trial["run_id"]: trial["approval_sha256"] for trial in trials
+        },
+        "telemetry_summary_sha256": {
+            trial["run_id"]: (trial.get("telemetry") or {}).get("summary_sha256")
+            for trial in trials
+            if (trial.get("telemetry") or {}).get("present")
+        },
+        "gate5_sha256": {
+            trial["run_id"]: (trial.get("telemetry") or {}).get("gate5_sha256")
+            for trial in trials
+            if (trial.get("telemetry") or {}).get("present")
         },
         "criteria_sha256": sorted(
             {trial["criteria_sha256"] for trial in trials if trial["criteria_sha256"]}
@@ -808,6 +1030,46 @@ def aggregate(
                 "manifest_sha256": trial["manifest_sha256"],
                 "qualification_sha256": trial["qualification_sha256"],
                 "approval_sha256": trial["approval_sha256"],
+                "telemetry_checks_status": (trial.get("telemetry") or {}).get(
+                    "checks_status"
+                ),
+                "gate5_status": (trial.get("telemetry") or {}).get("gate5_status"),
+                "api_cpu_pct": ((trial.get("telemetry") or {}).get("cpu_pct") or {}).get(
+                    "api"
+                ),
+                "worker_cpu_pct": ((trial.get("telemetry") or {}).get("cpu_pct") or {}).get(
+                    "worker"
+                ),
+                "ingress_cpu_pct": ((trial.get("telemetry") or {}).get("cpu_pct") or {}).get(
+                    "ingress"
+                ),
+                "edge_cpu_pct": ((trial.get("telemetry") or {}).get("cpu_pct") or {}).get(
+                    "edge"
+                ),
+                "postgres_cpu_pct": ((trial.get("telemetry") or {}).get("cpu_pct") or {}).get(
+                    "postgres"
+                ),
+                "redis_cpu_pct": ((trial.get("telemetry") or {}).get("cpu_pct") or {}).get(
+                    "redis"
+                ),
+                "generator_cpu_pct": ((trial.get("telemetry") or {}).get("cpu_pct") or {}).get(
+                    "generator"
+                ),
+                "redis_broker_frames": (trial.get("telemetry") or {}).get(
+                    "redis_broker_frames"
+                ),
+                "outbox_delivered_subscribers": (trial.get("telemetry") or {}).get(
+                    "outbox_delivered_subscribers"
+                ),
+                "edge_revalidations": (trial.get("telemetry") or {}).get(
+                    "edge_revalidations"
+                ),
+                "db_pool_wait_rate_max": (trial.get("telemetry") or {}).get(
+                    "db_pool_wait_rate_max"
+                ),
+                "db_pool_wait_seconds_rate_max": (trial.get("telemetry") or {}).get(
+                    "db_pool_wait_seconds_rate_max"
+                ),
             }
         )
     analyze._write_csv(

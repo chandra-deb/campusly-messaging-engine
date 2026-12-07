@@ -431,6 +431,246 @@ func TestAdminIsolationAndReadiness(t *testing.T) {
 	}
 }
 
+func adminMetrics(t *testing.T, p *proxy) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	p.adminHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/plain; version=0.0.4" {
+		t.Fatalf("admin metrics: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	return rec.Body.String()
+}
+
+func metricValue(t *testing.T, body, series string) string {
+	t.Helper()
+	for line := range strings.SplitSeq(body, "\n") {
+		if rest, ok := strings.CutPrefix(line, series+" "); ok {
+			return rest
+		}
+	}
+	t.Fatalf("missing series %q in:\n%s", series, body)
+	return ""
+}
+
+func waitForProxy(t *testing.T, what string, condition func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !condition() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestAdminMetricsAndPublicIsolation(t *testing.T) {
+	p := newProxy(testConfig(t, "http://127.0.0.1:1", "http://127.0.0.1:2"))
+	body := adminMetrics(t, p)
+	for _, want := range []string{
+		"# HELP messaging_proxy_requests_total ",
+		"# TYPE messaging_proxy_requests_total counter",
+		`messaging_proxy_requests_total{route="api",status="2xx"} 0`,
+		`messaging_proxy_requests_total{route="api",status="1xx"} 0`,
+		`messaging_proxy_requests_total{route="edge",status="1xx"} 0`,
+		`messaging_proxy_requests_total{route="rejected",status="4xx"} 0`,
+		`messaging_proxy_requests_total{route="rejected",status="5xx"} 0`,
+		`messaging_proxy_upstream_errors_total{route="api"} 0`,
+		`messaging_proxy_upstream_errors_total{route="edge"} 0`,
+		"messaging_proxy_ws_upgrades_total 0",
+		"messaging_proxy_ws_active 0",
+		"# TYPE messaging_proxy_request_duration_seconds histogram",
+		`messaging_proxy_request_duration_seconds_bucket{route="api",le="0.0005"} 0`,
+		`messaging_proxy_request_duration_seconds_bucket{route="api",le="+Inf"} 0`,
+		`messaging_proxy_request_duration_seconds_sum{route="api"} 0`,
+		`messaging_proxy_request_duration_seconds_count{route="api"} 0`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("admin metrics missing %q:\n%s", want, body)
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	p.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("public /metrics = %d, want 404", rec.Code)
+	}
+	body = adminMetrics(t, p)
+	if got := metricValue(t, body, `messaging_proxy_requests_total{route="rejected",status="4xx"}`); got != "1" {
+		t.Fatalf("rejected requests = %s, want 1", got)
+	}
+}
+
+func TestProxyUpstreamErrorsAndAPILatency(t *testing.T) {
+	dead := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	deadURL := dead.URL
+	dead.Close()
+	edge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("edge upstream received %s", r.URL.Path)
+	}))
+	defer edge.Close()
+	p := newProxy(testConfig(t, deadURL, edge.URL))
+	front := httptest.NewServer(p)
+	defer front.Close()
+
+	resp, err := http.Get(front.URL + "/v1/conversations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadGateway {
+		t.Fatalf("dead upstream status = %d, want 502", resp.StatusCode)
+	}
+	body := adminMetrics(t, p)
+	if got := metricValue(t, body, `messaging_proxy_upstream_errors_total{route="api"}`); got != "1" {
+		t.Fatalf("api upstream errors = %s, want 1", got)
+	}
+	if got := metricValue(t, body, `messaging_proxy_upstream_errors_total{route="edge"}`); got != "0" {
+		t.Fatalf("edge upstream errors = %s, want 0", got)
+	}
+	if got := metricValue(t, body, `messaging_proxy_requests_total{route="api",status="5xx"}`); got != "1" {
+		t.Fatalf("api 5xx requests = %s, want 1", got)
+	}
+	if got := metricValue(t, body, `messaging_proxy_request_duration_seconds_count{route="api"}`); got != "1" {
+		t.Fatalf("api duration count = %s, want 1", got)
+	}
+	if got := metricValue(t, body, "messaging_proxy_ws_active"); got != "0" {
+		t.Fatalf("ws active = %s, want 0", got)
+	}
+}
+
+func TestWebSocketActiveGaugeTracksClose(t *testing.T) {
+	upstream, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer upstream.Close()
+	upstreamErr := make(chan error, 1)
+	go func() {
+		conn, err := upstream.Accept()
+		if err != nil {
+			upstreamErr <- err
+			return
+		}
+		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+		tp := textproto.NewReader(bufio.NewReader(conn))
+		if _, err := tp.ReadLine(); err != nil {
+			upstreamErr <- err
+			return
+		}
+		for {
+			header, err := tp.ReadLine()
+			if err != nil {
+				upstreamErr <- err
+				return
+			}
+			if header == "" {
+				break
+			}
+		}
+		if _, err := io.WriteString(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n"); err != nil {
+			upstreamErr <- err
+			return
+		}
+		// Hold the tunnel open until the client disconnects.
+		_, _ = io.Copy(io.Discard, conn)
+		upstreamErr <- nil
+	}()
+
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("api upstream received %s", r.URL.Path)
+	}))
+	defer api.Close()
+	p := newProxy(testConfig(t, api.URL, "http://"+upstream.Addr().String()))
+	front := httptest.NewServer(p)
+	defer front.Close()
+
+	conn, err := net.Dial("tcp", strings.TrimPrefix(front.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.WriteString(conn, "GET /v1/ws HTTP/1.1\r\nHost: proxy.test\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	tp := textproto.NewReader(bufio.NewReader(conn))
+	statusLine, err := tp.ReadLine()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if statusLine != "HTTP/1.1 101 Switching Protocols" {
+		t.Fatalf("status line = %q", statusLine)
+	}
+	for {
+		header, err := tp.ReadLine()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if header == "" {
+			break
+		}
+	}
+	body := adminMetrics(t, p)
+	if got := metricValue(t, body, "messaging_proxy_ws_active"); got != "1" {
+		t.Fatalf("ws active during tunnel = %s, want 1", got)
+	}
+	if got := metricValue(t, body, "messaging_proxy_ws_upgrades_total"); got != "1" {
+		t.Fatalf("ws upgrades = %s, want 1", got)
+	}
+
+	_ = conn.Close()
+	waitForProxy(t, "ws active gauge to drain", func() bool {
+		return metricValue(t, adminMetrics(t, p), "messaging_proxy_ws_active") == "0"
+	})
+	waitForProxy(t, "edge request accounting", func() bool {
+		return metricValue(t, adminMetrics(t, p), `messaging_proxy_requests_total{route="edge",status="1xx"}`) == "1"
+	})
+	if err := <-upstreamErr; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMetricsDoNotLeakRequestData(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer api.Close()
+	edge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("edge upstream received %s", r.URL.Path)
+	}))
+	defer edge.Close()
+	p := newProxy(testConfig(t, api.URL, edge.URL))
+	front := httptest.NewServer(p)
+	defer front.Close()
+
+	const (
+		secretID    = "aaaaaaaa-1111-2222-3333-444444444444"
+		secretToken = "secret-bearer-token-value"
+	)
+	req, err := http.NewRequest(http.MethodGet, front.URL+"/v1/conversations/"+secretID+"/messages?cursor="+secretToken, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+secretToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("api status = %d", resp.StatusCode)
+	}
+
+	body := adminMetrics(t, p)
+	for _, secret := range []string{secretID, secretToken, "/v1/", "Authorization", "Bearer"} {
+		if strings.Contains(body, secret) {
+			t.Fatalf("metrics leaked %q:\n%s", secret, body)
+		}
+	}
+}
+
 func rawRequest(t *testing.T, addr, method, target string, headers map[string]string) (int, string) {
 	t.Helper()
 	conn, err := net.Dial("tcp", addr)

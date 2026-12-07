@@ -584,6 +584,146 @@ class AccountingRegressionTest(unittest.TestCase):
             self.assertGreaterEqual(len(summary["flags"]["last_seq_mismatch"]), 1)
             self.assertEqual(summary["qualification_status"], "rejected")
 
+    def test_final_ack_after_measure_end_is_not_a_window_mismatch(self) -> None:
+        # internal/f3/trial.go anchors the drain cutoff to the scheduled
+        # measure boundary. A scheduled offer may finish its HTTP ACK a few
+        # milliseconds into the drain: actual_end_ns moves past measure_end_ns
+        # while drain_cutoff_ns - measure_end_ns still equals drain_seconds.
+        with tempfile.TemporaryDirectory() as tmp:
+            run = clone_fixture(tmp, "trial")
+            done_path = run / "run" / "send.done"
+            done = json.loads(done_path.read_text(encoding="utf-8"))
+            done["measure_end_ns"] = 4000 * MS
+            done["actual_end_ns"] = 4025 * MS  # final ACK 25 ms into the drain
+            done["drain_cutoff_ns"] = 5000 * MS  # measure_end + 1 s drain
+            done_path.write_text(json.dumps(done), encoding="utf-8")
+            events_path = run / "raw" / "generator-events.jsonl"
+            events = read_jsonl(events_path)
+            for event in events:
+                if event["event"] in ("measure_end", "send_done"):
+                    event["detail"]["actual_end_ns"] = 4025 * MS
+                    event["detail"]["drain_cutoff_ns"] = 5000 * MS
+            write_jsonl(events_path, events)
+
+            summary = analyze.analyze(run)
+            self.assertEqual(summary["flags"]["window_mismatch"], [])
+            self.assertEqual(summary["flags"]["drain_cutoff_mismatch"], [])
+            self.assertEqual(summary["counts"]["drain_cutoff_mismatch"], 0)
+            self.assertEqual(summary["qualification_status"], "candidate")
+
+    def test_final_ack_past_drain_cutoff_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run = clone_fixture(tmp, "trial")
+            done_path = run / "run" / "send.done"
+            done = json.loads(done_path.read_text(encoding="utf-8"))
+            done["measure_end_ns"] = 4000 * MS
+            done["actual_end_ns"] = 5050 * MS  # past measure_end + 1 s
+            done["drain_cutoff_ns"] = 5000 * MS
+            done_path.write_text(json.dumps(done), encoding="utf-8")
+
+            summary = analyze.analyze(run)
+            self.assertGreaterEqual(len(summary["flags"]["drain_cutoff_mismatch"]), 1)
+            self.assertEqual(summary["qualification_status"], "rejected")
+
+    def test_zero_warmup_window_is_accepted_when_consistent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run = clone_fixture(tmp, "trial", run_kind="functional")
+            manifest_path = run / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["workload"]["warmup_seconds"] = 0
+            manifest["workload"]["measure_seconds"] = 3
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+            done_path = run / "run" / "send.done"
+            done = json.loads(done_path.read_text(encoding="utf-8"))
+            done["warmup_end_ns"] = done["start_ns"]
+            done["measure_end_ns"] = done["start_ns"] + 3000 * MS
+            done["actual_end_ns"] = done["measure_end_ns"]
+            done["drain_cutoff_ns"] = done["measure_end_ns"] + 1000 * MS
+            done_path.write_text(json.dumps(done), encoding="utf-8")
+
+            writes_path = run / "raw" / "writes.jsonl"
+            writes = read_jsonl(writes_path)
+            for row in writes:
+                row["phase"] = "measure"
+            write_jsonl(writes_path, writes)
+
+            events_path = run / "raw" / "generator-events.jsonl"
+            events = read_jsonl(events_path)
+            for event in events:
+                if event["event"] == "run_start":
+                    event["detail"]["warmup_end_ns"] = done["start_ns"]
+                    event["detail"]["measure_end_ns"] = done["measure_end_ns"]
+                elif event["event"] in ("measure_end", "send_done"):
+                    event["detail"]["actual_end_ns"] = done["actual_end_ns"]
+                    event["detail"]["drain_cutoff_ns"] = done["drain_cutoff_ns"]
+            write_jsonl(events_path, events)
+
+            summary = analyze.analyze(run)
+            self.assertEqual(summary["flags"]["window_mismatch"], [])
+            self.assertEqual(summary["flags"]["phase_mismatch"], [])
+            self.assertEqual(summary["qualification_status"], "not_eligible")
+
+    def test_zero_warmup_mismatch_with_nonzero_plan_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run = clone_fixture(tmp, "trial")
+            done_path = run / "run" / "send.done"
+            done = json.loads(done_path.read_text(encoding="utf-8"))
+            done["warmup_end_ns"] = done["start_ns"]
+            done_path.write_text(json.dumps(done), encoding="utf-8")
+            summary = analyze.analyze(run)
+            self.assertGreaterEqual(len(summary["flags"]["window_mismatch"]), 1)
+            self.assertEqual(summary["qualification_status"], "rejected")
+
+    def test_piggybacked_recovery_uses_recovery_trigger_without_hint(self) -> None:
+        # 61d09ec: a body applied by a fetch that targeted another sequence is
+        # a recovery, not a hint; the covering fetch may legitimately carry
+        # trigger="hint" for the other sequence. Neither the trigger nor the
+        # cross-target fetch may be reported as an inconsistency.
+        with tempfile.TemporaryDirectory() as tmp:
+            run = clone_fixture(tmp, "trial")
+            recipients = read_jsonl(run / "raw" / "recipients.jsonl")
+            r1_seq1 = next(
+                row for row in recipients
+                if row["room_id"] == A and row["seq"] == 1 and row["recipient"] == "human:r1"
+            )
+            r1_seq1.update(
+                trigger="recovery",
+                hint_ns=None,
+                applied_ns=2600 * MS,
+            )
+            r1_seq2 = next(
+                row for row in recipients
+                if row["room_id"] == A and row["seq"] == 2 and row["recipient"] == "human:r1"
+            )
+            r1_seq2["applied_ns"] = 2650 * MS
+            write_jsonl(run / "raw" / "recipients.jsonl", recipients)
+
+            fetches = [
+                row for row in read_jsonl(run / "raw" / "fetches.jsonl")
+                if not (row["room_id"] == A and row["recipient"] == "human:r1")
+            ]
+            fetches.append(
+                {
+                    "v": 1, "type": "fetch", "run_id": "trial", "rep": 0,
+                    "room_id": A, "seq": 2, "recipient": "human:r1",
+                    "attempt": 1, "after": 0,
+                    "start_ns": 2500 * MS, "end_ns": 2700 * MS,
+                    "status": 200, "pages": 1, "messages": 2, "max_seq": 2,
+                    "error": "", "trigger": "hint", "applied_through": 2,
+                }
+            )
+            write_jsonl(run / "raw" / "fetches.jsonl", fetches)
+
+            summary = analyze.analyze(run)
+            self.assertEqual(summary["flags"]["recipient_status_inconsistent"], [])
+            self.assertEqual(summary["flags"]["fetch_mismatch"], [])
+            self.assertEqual(summary["flags"]["fetch_window_mismatch"], [])
+            self.assertEqual(summary["flags"]["fetch_missing"], [])
+            self.assertEqual(summary["counts"]["verified_recipients"], 6)
+            self.assertEqual(summary["by_trigger"]["hint"]["count"], 2)
+            self.assertEqual(summary["by_trigger"]["recovery"]["count"], 1)
+
     def test_duplicate_canonical_is_reported(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             run = clone_fixture(tmp, "trial")
@@ -751,6 +891,96 @@ class AggregatorTest(unittest.TestCase):
             self.assertEqual(descriptive["median"], 900 * MS)
             self.assertEqual(descriptive["max"], 1000 * MS)
             self.assertFalse(cell["descriptive"]["pooled_recipients"])
+
+    def test_telemetry_block_is_added_only_when_present(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            first, second = self._two_trials(tmp)
+            analysis = first / "analysis"
+            summary = {
+                "run_id": "trial-a",
+                "cell": "C",
+                "rep": 0,
+                "seed": 0,
+                "provenance": {"run_id": "trial-a"},
+                "roles": {
+                    "api": {
+                        "containers": {
+                            "api": {"cpu_pct": 12.5},
+                            "worker": {"cpu_pct": 3.0},
+                            "ingress": {"cpu_pct": 1.5},
+                        }
+                    },
+                    "edge": {"containers": {"edge": {"cpu_pct": 7.0}}},
+                    "postgres": {"containers": {"postgres": {"cpu_pct": 20.0}}},
+                    "redis": {"containers": {"redis": {"cpu_pct": 4.0}}},
+                    "generator": {"containers": {"generator": {"cpu_pct": 5.0}}},
+                },
+                "engine": {
+                    "edge": {
+                        "counters_outer": {
+                            "messaging_ws_broker_frames_received_total": {"delta": 6},
+                            "messaging_ws_revalidations_total": {"delta": 6},
+                            "messaging_ws_hints_sent_total": {"delta": 6},
+                        }
+                    },
+                    "worker": {
+                        "counters_outer": {
+                            "messaging_outbox_delivered_subscribers_total": {"delta": 6}
+                        },
+                        "db_pool": {
+                            "wait_total": {"rate_per_s": 2.0},
+                            "wait_seconds_total": {"rate_per_s": 0.25},
+                        },
+                    },
+                },
+                "telemetry_checks_status": "pass",
+                "gate5_status": "pass",
+            }
+            (analysis / "telemetry_summary.json").write_text(
+                json.dumps(summary), encoding="utf-8"
+            )
+            checks = {
+                "run_id": "trial-a",
+                "status": "pass",
+                "provenance": {"run_id": "trial-a"},
+            }
+            (analysis / "telemetry_checks.json").write_text(
+                json.dumps(checks), encoding="utf-8"
+            )
+            gate5 = {
+                "run_id": "trial-a",
+                "status": "pass",
+                "provenance": {"run_id": "trial-a"},
+            }
+            (analysis / "gate5_reconciliation.json").write_text(
+                json.dumps(gate5), encoding="utf-8"
+            )
+            cell = aggregate_trials.aggregate(Path(tmp), Path(tmp) / "cell")
+            by_run = {trial["run_id"]: trial for trial in cell["per_trial"]}
+            self.assertTrue(by_run["trial-a"]["telemetry"]["present"])
+            self.assertEqual(
+                by_run["trial-a"]["telemetry"]["checks_status"], "pass"
+            )
+            self.assertEqual(by_run["trial-a"]["telemetry"]["cpu_pct"]["api"], 12.5)
+            self.assertEqual(
+                by_run["trial-a"]["telemetry"]["redis_broker_frames"], 6
+            )
+            self.assertEqual(
+                by_run["trial-a"]["telemetry"]["db_pool_wait_rate_max"], 2.0
+            )
+            self.assertEqual(
+                by_run["trial-a"]["telemetry"]["db_pool_wait_seconds_rate_max"],
+                0.25,
+            )
+            self.assertFalse(by_run["trial-b"]["telemetry"]["present"])
+            markdown = (Path(tmp) / "cell" / "cell.md").read_text(encoding="utf-8")
+            self.assertIn("Companion telemetry", markdown)
+            with (Path(tmp) / "cell" / "trials.csv").open(
+                newline="", encoding="utf-8"
+            ) as handle:
+                header = next(csv.reader(handle))
+            self.assertIn("telemetry_checks_status", header)
+            self.assertIn("gate5_status", header)
 
     def test_missing_summary_is_retained_as_incomplete(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

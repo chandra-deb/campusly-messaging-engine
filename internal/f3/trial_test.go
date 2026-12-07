@@ -516,3 +516,23 @@ func TestTrialBoundsPendingAdmissionsAndCancels(t *testing.T) {
 		t.Fatal("offered before readiness")
 	}
 }
+
+// The trial readers and sender share the same pool sizing as f3load: 512 idle
+// connections per host keeps 100-200 concurrent readers from re-handshaking.
+func TestLoadClientPoolSizing(t *testing.T) {
+	client, closeIdle := loadClient(3 * time.Second)
+	defer closeIdle()
+	transport, ok := client.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("transport = %T", client.Transport)
+	}
+	if transport.MaxIdleConns != 512 || transport.MaxIdleConnsPerHost != 512 {
+		t.Fatalf("idle pool = %d/%d, want 512/512", transport.MaxIdleConns, transport.MaxIdleConnsPerHost)
+	}
+	if !transport.DisableCompression || transport.IdleConnTimeout != 30*time.Second {
+		t.Fatalf("unexpected transport settings: %+v", transport)
+	}
+	if client.Timeout != 3*time.Second {
+		t.Fatalf("client timeout = %s", client.Timeout)
+	}
+}

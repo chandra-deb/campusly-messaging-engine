@@ -13,7 +13,7 @@ check `schema` before interpreting a file.
 | `probe.py` | Low-rate bounded TCP and certificate-validated HTTPS path probes with optional ICMP reporting. |
 | `host_gate.py` | Role-aware qualification gate using the frozen F3.1 facts, with cgroup/limits and optional Docker. |
 | `schema.py` | Version, clock brackets, label policy, JSONL writer and private env-file reader. |
-| `cgroup.py` | cgroup v2 reader (CPU, throttle, memory, OOM, pressure, pids). |
+| `cgroup.py` | cgroup v2 reader (CPU, throttle, memory, OOM, pressure, pids; optional per-container labels). |
 | `procfs.py` | `/proc` and `/sys` counters (CPU/steal, swap, FD, NIC, pressure, diskstats). |
 | `prometheus.py` | Bounded local ops parser, label filter and loopback-only scraper. |
 | `services.py` | Read-only PostgreSQL/Redis sampling and synthetic aliases. |
@@ -118,6 +118,11 @@ The exact names are intentionally mechanical and stable.  The important groups:
 | `pg` | `pg_db_xact_commit_total`, `pg_db_blocks_read_total`, `pg_db_temp_bytes_total`, `pg_wait_backends`, `pg_bg_buffers_clean_total`, `pg_wal_wal_bytes_total`, `pg_statements_calls_total`, `pg_statement_calls_total{stmt_alias=...}` |
 | `redis` | `redis_connected_clients`, `redis_used_memory`, `redis_total_commands_processed`, `redis_pubsub_numsub{room_alias="room_0001"}`, `redis_pubsub_numsub_total`, `redis_pubsub_numsub_zero` |
 
+When `--cgroup-target` is used, every `cgroup_*` metric also carries the
+operator-chosen `container` label (for example `{"scope": "explicit",
+"container": "api"}`).  Without it, the labels are exactly the legacy
+`{"scope": ...}` set.
+
 NIC and disk names are replaced by `nic0`, `disk0`, ...; the raw interface or
 device name never leaves the host.  PostgreSQL statement fingerprints are
 `stmt_` plus the first 12 hex characters of SHA-256 of `queryid`; query text,
@@ -141,6 +146,48 @@ keys and counts the drop in `ops_dropped_samples_total`.  A service therefore
 cannot add `instance`, `pod`, `ip`, `host` or a raw room/statement identifier to
 public evidence.  Metric names must match the Prometheus name grammar.
 
+## cgroup selection and optional files
+
+The legacy selectors are unchanged: `--cgroup-path REL` or `--cgroup-pid PID`,
+defaulting to the collector's own cgroup.  The collector never discovers a
+Docker or Compose container.
+
+`--cgroup-target <alias>=pid:<pid>` and
+`--cgroup-target <alias>=path:<relpath>` are repeatable (maximum eight) and
+instantiate one reader per target, all resolved under `--cgroup-root`.  The
+alias must match the safe-source grammar and is the only container identifier
+written to evidence; it becomes the `container` label on every cgroup metric.
+Aliases must be unique, and `--cgroup-target` cannot be combined with
+`--cgroup-pid`, `--cgroup-path` or `--no-cgroup`.
+
+`sample_start.config.sources.cgroup` describes the aggregate:
+
+```json
+{"enabled": true, "status": "ready",
+ "targets": [
+   {"container": "api", "scope": "explicit", "v2": true, "status": "ready"},
+   {"container": "edge", "scope": "pid", "v2": true, "status": "ready"}]}
+```
+
+`status` is `ready` when every target is readable, `partial` when only some
+are, and `error` when none is; a target that could not be constructed keeps a
+null `scope` and adds an `error` category.  All ready targets are sampled every
+tick, and `source_cost_ns.cgroup` is their combined cost.
+
+Kernels built without PSI (for example the Freestyle Linux 6.1.102 image) omit
+`cpu.pressure` and `memory.pressure`.  The reader records one
+`cgroup_missing_file` per absent optional file in `startup_errors` and then
+skips it for the rest of the run, so a one-second sample never repeats a
+condition the kernel cannot change.  The same one-shot latch covers a kernel
+booted with `psi=0`, where the files exist but every read fails with
+`EOPNOTSUPP`/`ENOTSUP`.  Missing core files (`cpu.stat`, `memory.current`, ...)
+and real read/parse failures are still reported on every sample.
+
+With repeated `--cgroup-target` selectors, every per-sample cgroup error also
+carries the `container` alias of the reader that produced it, so two targets
+failing the same file are distinguishable in evidence.  A target that could not
+be constructed keeps its alias in `startup_errors[].detail`.
+
 ## Local ops scrape
 
 `--ops alias=http://127.0.0.1:8093/metrics` is repeatable (maximum eight).
@@ -152,6 +199,13 @@ Responses are bounded by `--ops-max-bytes` (default 1 MiB) and the scrape
 timeout is bounded by `--ops-timeout` (default 1 s).  HTTPS loopback endpoints
 are certificate-validated; `--ops-ca-file` may name a lab CA.
 
+Every sample name is looked up against the exposition's `# TYPE` declarations.
+A histogram or summary declares its family name (`# TYPE <base> histogram`), so
+`<base>_bucket`, `<base>_sum` and `<base>_count` are classified as counters
+while `<base>{quantile=...}` remains a gauge.  The filter keeps every
+allowlisted dimension used by the dashboards, including `le`, `role`, `route`,
+`status`, `kind` and `container`.
+
 ## PostgreSQL and Redis contract
 
 The collector never discovers Compose services or role paths.  It reads a
@@ -159,7 +213,7 @@ private env file (or named process variables):
 
 ```dotenv
 F3_PG_DSN=postgresql://f32_telemetry:<password>@127.0.0.1:5432/messaging?sslmode=disable
-F3_REDIS_URL=redis://f32_monitor:<password>@127.0.0.1:6379/0
+F3_REDIS_URL=redis://monitor:<password>@127.0.0.1:6379/0
 ```
 
 - `--service-env FILE` must be an owner-owned regular file with mode `0600`
@@ -170,7 +224,9 @@ F3_REDIS_URL=redis://f32_monitor:<password>@127.0.0.1:6379/0
   (`/var/run/...`, `/run/...`, `/tmp/...`).  Redis endpoints must be loopback.
 - The PostgreSQL client is invoked with `PGPASSWORD` in the environment (never
   in argv), `PGOPTIONS` forcing `default_transaction_read_only=on`, a 5 s
-  statement timeout and a 1 s lock timeout.  The SQL is fixed; it is fed on
+  statement timeout and a 1 s lock timeout.  The role itself also carries
+  `default_transaction_read_only = on` (`init-telemetry.sh`), so a client that
+  omits `PGOPTIONS` is still read-only.  The SQL is fixed; it is fed on
   stdin.  `pg_stat_statements` is read only for `queryid` and numeric counters,
   never `query`.
 - Redis uses a bounded RESP2 client.  It sends only `AUTH`, optional `SELECT`,
@@ -179,6 +235,15 @@ F3_REDIS_URL=redis://f32_monitor:<password>@127.0.0.1:6379/0
 - Missing credentials, parse failures, missing `psql`, permission errors and
   unreachable services become sanitized `errors` entries, not fatal exceptions.
   The collector continues with the remaining sources.
+
+In the split-role cluster, `deployments/cluster/init-telemetry.sh` creates
+`f32_telemetry` with `NOSUPERUSER NOCREATEDB NOCREATEROLE`, no direct schema
+grants and `pg_read_all_stats`; PostgreSQL preloads `pg_stat_statements` and
+enables `compute_query_id`, so statement counters exist without installing an
+extension during a trial.  Both the database and the broker also publish guest
+loopback ports, so the collector uses `127.0.0.1` and never spends a VPC
+round trip or exposes a public service port.  The broker is capped at one vCPU
+and 2 GiB, and the `monitor` user has zero channel access.
 
 ## Probe interface
 
@@ -263,7 +328,8 @@ Suggested evidence layout:
 
 The controller supplies `--run-id`, `--cell`, `--rep`, `--clock-domain`,
 `--host-alias`, `--sync-uncertainty-ns`, the role's `--ops` aliases, the
-private `--service-env`, the `--rooms-file`, and the role's cgroup selector.
+private `--service-env`, the `--rooms-file`, and the role's cgroup selector
+(`--cgroup-pid`, `--cgroup-path`, or repeated `--cgroup-target`).
 The collector runs before load and is stopped with `--stop-file` after drain;
 the probe runs during the idle window and, at low rate, during a trial.  The
 `host_gate` output should be copied before any measured attempt.
@@ -291,8 +357,8 @@ host, omit those sources rather than exposing a public port.
   counters are the bounded set.
 - Redis TLS (`rediss://`), Sentinel/Cluster, keyspace dumps and per-room key
   names are unsupported.
-- cgroup v1 is unsupported.  Docker/Compose discovery is intentionally absent;
-  select a PID or a cgroup path explicitly.
+- cgroup v1 is unsupported. Docker/Compose discovery is intentionally absent;
+  select a PID, a cgroup path, or an explicit `--cgroup-target` alias set.
 - The gate's role floors are provisional until qualification; freeze overrides
   in the run manifest.  The gate does not prove application correctness.
 - No provider credential, cloud API, F4 aggregation, production deployment or

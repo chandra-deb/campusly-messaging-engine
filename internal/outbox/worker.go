@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"campusly.dev/messaging/internal/broker"
+	"campusly.dev/messaging/internal/metrics"
 	"campusly.dev/messaging/internal/storage"
 )
 
@@ -104,6 +105,9 @@ func (c Config) Validate() error {
 }
 
 type Worker struct {
+	// DBStats, when set before serving, exposes database pool gauges on /metrics.
+	DBStats func() sql.DBStats
+
 	cfg         Config
 	store       Store
 	pub         broker.Publisher
@@ -116,10 +120,23 @@ type Worker struct {
 	claims, publishAttempts, publishSuccess, publishErrors, zeroSubPublishes atomic.Uint64
 	published, retriesScheduled, leaseRecoveries, markConflicts              atomic.Uint64
 	claimErrors, markErrors, retryErrors, storageErrors, invalidEvents       atomic.Uint64
+	deliveredSubscribers                                                     atomic.Uint64
+	phaseDuration                                                            [phaseCount]metrics.Histogram
 
 	statsMu  sync.Mutex
 	inflight *statsRead
 }
+
+type outboxPhase int
+
+const (
+	phaseClaim outboxPhase = iota
+	phasePublish
+	phaseMark
+	phaseCount
+)
+
+var phaseNames = [phaseCount]string{"claim", "publish", "mark"}
 
 func New(cfg Config, store Store, pub broker.Publisher, readyDB func(context.Context) error) (*Worker, error) {
 	if err := cfg.Validate(); err != nil {
@@ -172,9 +189,11 @@ func (w *Worker) Run(ctx context.Context) error {
 	for ctx.Err() == nil {
 		// The database can start the lease before the claim response reaches us.
 		claimStart := w.now()
+		claimBegan := time.Now()
 		claimCtx, cancel := context.WithTimeout(ctx, w.cfg.ClaimTimeout)
 		ev, err := w.store.ClaimOutboxEvent(claimCtx, w.cfg.App, w.cfg.LeaseDuration)
 		cancel()
+		w.phaseDuration[phaseClaim].Observe(time.Since(claimBegan))
 		if err != nil {
 			if ctx.Err() != nil {
 				break
@@ -240,8 +259,10 @@ func (w *Worker) dispatch(parent context.Context, ev Event, claimStart time.Time
 	}
 	pubCtx, pubCancel := context.WithTimeout(opCtx, pubBudget)
 	w.publishAttempts.Add(1)
+	publishBegan := time.Now()
 	subs, err := w.pub.Publish(pubCtx, channel, payload)
 	pubCancel()
+	w.phaseDuration[phasePublish].Observe(time.Since(publishBegan))
 	if err != nil {
 		w.publishErrors.Add(1)
 		w.logFailure("outbox_publish", broker.ErrorCategory(err))
@@ -249,6 +270,9 @@ func (w *Worker) dispatch(parent context.Context, ev Event, claimStart time.Time
 		return publishFailed
 	}
 	w.publishSuccess.Add(1)
+	if subs > 0 {
+		w.deliveredSubscribers.Add(uint64(subs))
+	}
 	if subs == 0 {
 		w.zeroSubPublishes.Add(1)
 	}
@@ -296,7 +320,9 @@ func (w *Worker) mark(ctx context.Context, ev Event) {
 	defer cancel()
 	delays := [...]time.Duration{50 * time.Millisecond, 150 * time.Millisecond}
 	for attempt := 0; ; attempt++ {
+		markBegan := time.Now()
 		err := w.store.MarkOutboxPublished(ctx, w.cfg.App, ev.ID, ev.LeaseToken)
+		w.phaseDuration[phaseMark].Observe(time.Since(markBegan))
 		switch {
 		case err == nil:
 			w.published.Add(1)
@@ -431,4 +457,14 @@ func (w *Worker) writeMetrics(out io.Writer, s Stats) {
 	write("retry_errors_total", "counter", "Failed retry releases.", w.retryErrors.Load())
 	write("storage_errors_total", "counter", "Failed outbox storage operations.", w.storageErrors.Load())
 	write("invalid_events_total", "counter", "Claimed events with invalid hint metadata.", w.invalidEvents.Load())
+	write("delivered_subscribers_total", "counter", "Total subscriber deliveries reported by broker PUBLISH replies.", w.deliveredSubscribers.Load())
+	metrics.WriteHistogram(out, "messaging_outbox_phase_duration_seconds",
+		"Outbox phase durations in seconds.", "kind", []metrics.HistogramSeries{
+			{Label: phaseNames[phaseClaim], Hist: &w.phaseDuration[phaseClaim]},
+			{Label: phaseNames[phasePublish], Hist: &w.phaseDuration[phasePublish]},
+			{Label: phaseNames[phaseMark], Hist: &w.phaseDuration[phaseMark]},
+		})
+	if w.DBStats != nil {
+		metrics.WriteDBPool(out, "worker", w.DBStats())
+	}
 }

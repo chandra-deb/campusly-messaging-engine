@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shutil
@@ -49,9 +50,14 @@ class TcpServer:
 
 
 class TlsServer:
-    def __init__(self, cert: Path, key: Path) -> None:
+    def __init__(self, cert: Path, key: Path, status: int = 200) -> None:
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.context.load_cert_chain(str(cert), str(key))
+        reason = "OK" if status == 200 else "Declared"
+        self.response = (
+            f"HTTP/1.1 {status} {reason}\r\n"
+            "Content-Length: 2\r\nConnection: close\r\n\r\nok"
+        ).encode("ascii")
         self.server = socket.socket()
         self.server.bind(("127.0.0.1", 0))
         self.server.listen(8)
@@ -68,7 +74,7 @@ class TlsServer:
             try:
                 tls = self.context.wrap_socket(connection, server_side=True)
                 tls.recv(8192)
-                tls.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+                tls.sendall(self.response)
                 tls.close()
             except (OSError, ssl.SSLError):
                 connection.close()
@@ -263,6 +269,55 @@ class ProbeTest(unittest.TestCase):
                 self.assertFalse(attempt["tls_verified"])
             finally:
                 server.close()
+
+    def test_allowed_status_is_ok_only_when_declared(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cert, key = self_signed(root)
+            server = TlsServer(cert, key, status=404)
+            try:
+                base = [
+                    "--role",
+                    "generator",
+                    "--clock-domain",
+                    "f3.2/generator/host-a/monotonic",
+                    "--count",
+                    "1",
+                    "--interval",
+                    "0.2",
+                    "--target",
+                    f"ingress=https://127.0.0.1:{server.port}/",
+                    "--server-name",
+                    "ingress=localhost",
+                    "--ca-file",
+                    str(cert),
+                    "--quiet",
+                ]
+                default = self._run([*base, "--out", str(root / "default.jsonl")])
+                attempt = [row for row in default if row["type"] == "probe"][0]
+                self.assertFalse(attempt["ok"])
+                self.assertEqual(attempt["error_class"], "http_status")
+                self.assertEqual(attempt["http_status"], 404)
+
+                allowed = self._run(
+                    [*base, "--out", str(root / "allowed.jsonl"), "--allow-status", "404"]
+                )
+                attempt = [row for row in allowed if row["type"] == "probe"][0]
+                self.assertTrue(attempt["ok"], attempt)
+                self.assertIsNone(attempt["error_class"])
+                self.assertEqual(attempt["http_status"], 404)
+                start = [row for row in allowed if row["type"] == "probe_start"][0]
+                self.assertEqual(start["config"]["allow_status"], [404])
+            finally:
+                server.close()
+
+    def test_allow_status_accepts_only_http_status_codes(self) -> None:
+        self.assertEqual(probe._http_status("100"), 100)
+        self.assertEqual(probe._http_status("404"), 404)
+        self.assertEqual(probe._http_status("599"), 599)
+        for raw in ("99", "600", "not-a-status", ""):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                probe._http_status(raw)
 
     def test_icmp_is_reported_separately(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

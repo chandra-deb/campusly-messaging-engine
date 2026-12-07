@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import sys
 import tempfile
 import unittest
@@ -182,6 +183,104 @@ class CgroupTest(unittest.TestCase):
         self.assertEqual(cgroup.parse_cpu_max("25000 100000"), (25000, 100000))
         with self.assertRaises(ValueError):
             cgroup.parse_cpu_max("0 0")
+
+    def test_container_label_on_every_metric(self) -> None:
+        reader = cgroup.Cgroup(root=self.root, path="test", container="api")
+        metrics, errors = reader.snapshot()
+        self.assertEqual(errors, [])
+        self.assertTrue(metrics)
+        for entry in metrics:
+            self.assertEqual(entry["labels"], {"scope": "explicit", "container": "api"})
+
+    def test_container_is_optional_and_validated(self) -> None:
+        reader = cgroup.Cgroup(root=self.root, path="test")
+        self.assertIsNone(reader.container)
+        metrics, _errors = reader.snapshot()
+        self.assertTrue(all(entry["labels"] == {"scope": "explicit"} for entry in metrics))
+        for bad in ("", "api/host", "a" * 65, "../escape"):
+            with self.subTest(container=bad):
+                with self.assertRaises(cgroup.CgroupError) as raised:
+                    cgroup.Cgroup(root=self.root, path="test", container=bad)
+                self.assertEqual(raised.exception.category, "cgroup_invalid_container")
+
+    def test_missing_psi_reported_once_then_skipped(self) -> None:
+        (self.unit / "cpu.pressure").unlink()
+        (self.unit / "memory.pressure").unlink()
+        reader = cgroup.Cgroup(root=self.root, path="test")
+        first = reader.read_state()
+        details = sorted(
+            item["detail"] for item in first["errors"] if item["category"] == "cgroup_missing_file"
+        )
+        self.assertEqual(details, ["cpu.pressure", "memory.pressure"])
+        self.assertEqual(reader.missing_optional, {"cpu.pressure", "memory.pressure"})
+        for _ in range(3):
+            state = reader.read_state()
+            self.assertEqual(state["errors"], [])
+            metrics, errors = reader.snapshot(state)
+            self.assertEqual(errors, [])
+            names = {entry["name"] for entry in metrics}
+            self.assertFalse(any("pressure" in name for name in names))
+            self.assertIn("cgroup_cpu_usage_usec_total", names)
+
+    def test_unsupported_psi_is_cached_like_a_missing_file(self) -> None:
+        # A kernel booted with ``psi=0`` keeps the files but fails the read
+        # with EOPNOTSUPP; that is just as permanent as an absent file.
+        reader = cgroup.Cgroup(root=self.root, path="test")
+        original_read = reader._read
+
+        def read_with_unsupported_psi(name: str, limit: int = 256 * 1024) -> str:
+            if name in ("cpu.pressure", "memory.pressure"):
+                raise OSError(errno.EOPNOTSUPP, "Operation not supported")
+            return original_read(name, limit)
+
+        reader._read = read_with_unsupported_psi  # type: ignore[method-assign]
+        first = reader.read_state()
+        details = sorted(
+            item["detail"] for item in first["errors"] if item["category"] == "cgroup_missing_file"
+        )
+        self.assertEqual(details, ["cpu.pressure", "memory.pressure"])
+        self.assertEqual(reader.missing_optional, {"cpu.pressure", "memory.pressure"})
+        for _ in range(3):
+            state = reader.read_state()
+            self.assertEqual(state["errors"], [])
+            self.assertEqual(state["cpu_pressure"], {})
+            metrics, errors = reader.snapshot(state)
+            self.assertEqual(errors, [])
+            self.assertFalse(any("pressure" in entry["name"] for entry in metrics))
+
+    def test_pressure_read_error_is_not_cached(self) -> None:
+        reader = cgroup.Cgroup(root=self.root, path="test")
+
+        def read_with_io_error(name: str, limit: int = 256 * 1024) -> str:
+            if name == "cpu.pressure":
+                raise OSError(errno.EIO, "Input/output error")
+            return (self.unit / name).read_text(encoding="utf-8")
+
+        reader._read = read_with_io_error  # type: ignore[method-assign]
+        state = reader.read_state()
+        self.assertIn(
+            "cpu.pressure",
+            [
+                item["detail"]
+                for item in state["errors"]
+                if item["category"] == "cgroup_read"
+            ],
+        )
+        self.assertNotIn("cpu.pressure", reader.missing_optional)
+        self.assertTrue(reader.read_state()["errors"])
+
+    def test_missing_core_file_is_still_reported_each_tick(self) -> None:
+        (self.unit / "cpu.stat").unlink()
+        reader = cgroup.Cgroup(root=self.root, path="test")
+        for _ in range(3):
+            state = reader.read_state()
+            self.assertTrue(
+                any(
+                    item["category"] == "cgroup_missing_file"
+                    and item["detail"] == "cpu.stat"
+                    for item in state["errors"]
+                )
+            )
 
 
 if __name__ == "__main__":

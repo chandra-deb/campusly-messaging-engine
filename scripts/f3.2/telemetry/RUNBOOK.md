@@ -28,7 +28,7 @@ install -d -m 700 "$HOME/.config/f3.2"
 install -m 600 /dev/null "$HOME/.config/f3.2/services.env"
 cat > "$HOME/.config/f3.2/services.env" <<'EOF'
 F3_PG_DSN=postgresql://f32_telemetry:REPLACE_ME@127.0.0.1:5432/messaging?sslmode=disable
-F3_REDIS_URL=redis://f32_monitor:REPLACE_ME@127.0.0.1:6379/0
+F3_REDIS_URL=redis://monitor:REPLACE_ME@127.0.0.1:6379/0
 EOF
 chmod 600 "$HOME/.config/f3.2/services.env"
 ```
@@ -48,7 +48,7 @@ GRANT SELECT ON public.pg_stat_statements TO f32_telemetry;
 Redis ACL (the same observer shape used by F3.1, with a different name):
 
 ```text
-ACL SETUSER f32_monitor on >REPLACE_ME -@all +ping +info +pubsub
+ACL SETUSER monitor on >REPLACE_ME resetchannels -@all +ping +info +pubsub|numsub
 ```
 
 The telemetry client also sets `default_transaction_read_only=on` in

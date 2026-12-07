@@ -14,9 +14,11 @@ check:
 	if [ -n "$$unformatted" ]; then printf 'Run gofmt on:\n%s\n' "$$unformatted" >&2; exit 1; fi
 	go vet ./...
 	go test -race -count=1 ./...
+	(cd deployments/cluster/proxy && go vet ./... && go test -race -count=1 ./...)
 	python3 -B -m unittest tests/test_sdk.py
 	python3 -B docs/experiments/f3.1/analysis/test_analysis.py
 	python3 -B docs/experiments/f3.2/analysis/test_analysis.py
+	python3 -B docs/experiments/f3.2/analysis/test_telemetry_analysis.py
 	python3 -B -m unittest discover -s scripts/f3.2/telemetry/tests -t scripts/f3.2/telemetry
 f3load:
 	go build -trimpath -o .local/f3load ./cmd/f3load

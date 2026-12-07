@@ -2,7 +2,14 @@
 #
 # The worker may publish and the edge may subscribe; neither may do the
 # other, so a misconfigured role cannot impersonate its peer. The
-# published port is bound to the service VPC address.
+# published port is bound to the service VPC address, plus guest loopback
+# for the role-local telemetry collector.
+#
+# The broker is capped at one vCPU and 2 GiB, matching the documented role
+# envelope; Redis is single-threaded for command execution, so the CPU cap
+# is the honest limit and the memory cap keeps it from competing with the
+# host. The `monitor` user is the read-only telemetry credential: it can
+# ping, read INFO and query PUBSUB NUMSUB, and is reset to zero channels.
 #
 # Required environment:
 #   REDIS_BIND           private IPv4 to publish on
@@ -19,6 +26,9 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    cpus: "1.0"
+    mem_limit: 2g
+    memswap_limit: 2g
     tmpfs:
       - /data:rw,noexec,nosuid,size=16m
     environment:
@@ -39,10 +49,12 @@ services:
         user testsub on >$$REDIS_TEST_PASSWORD &messaging:v1:app:*:conv:* -@all +ping +publish +subscribe +unsubscribe
         user edge on >$$REDIS_EDGE_PASSWORD resetchannels &messaging:v1:app:demo:conv:* -@all +ping +subscribe +unsubscribe
         user testedge on >$$REDIS_TEST_PASSWORD resetchannels &messaging:v1:app:*:conv:* -@all +ping +subscribe +unsubscribe
-        user monitor on >$$REDIS_MONITOR_PASSWORD -@all +ping +info +pubsub
+        user monitor on >$$REDIS_MONITOR_PASSWORD resetchannels -@all +ping +info +pubsub|numsub
         EOF
     ports:
       - "${REDIS_BIND:?run the cluster driver}:${REDIS_PORT:-6379}:6379"
+      # Role-local telemetry collector only: never the VPC or public address.
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli --user worker -h 127.0.0.1 ping | grep -qx PONG"]

@@ -4,15 +4,28 @@ The reader never uses Docker and never prints a cgroup path.  A role process can
 be selected by explicit cgroup path (relative to the cgroup mount) or by PID;
 the default is the collector's own cgroup.  Resolved paths are confined to the
 mount root, so ``..`` or a symlink cannot read an unrelated host path.
+
+An optional operator-chosen container alias is copied onto every metric label,
+so one collector can sample several containers without exposing a Docker name.
+Optional kernel files (``cpu.pressure`` and ``memory.pressure``) are reported
+once when the kernel omits them or refuses reads (``psi=0``) and are then
+skipped for the rest of the run.
 """
 
 from __future__ import annotations
 
+import errno
 import os
 from pathlib import Path
 from typing import Any, Callable
 
-from schema import error, metric
+from schema import SAFE_SOURCE, error, metric
+
+# These kernel files are genuinely optional for the lab kernels we run on.
+# A kernel built without PSI support omits ``cpu.pressure`` and
+# ``memory.pressure`` entirely; treating that as a per-sample error would
+# flood every record with a condition that can never change.
+OPTIONAL_FILES = frozenset({"cpu.pressure", "memory.pressure"})
 
 MEMORY_STAT_BYTES = frozenset(
     {
@@ -166,7 +179,17 @@ class Cgroup:
         root: Path = Path("/sys/fs/cgroup"),
         path: str | None = None,
         pid: int | None = None,
+        container: str | None = None,
     ) -> None:
+        if container is not None and (
+            not isinstance(container, str) or not SAFE_SOURCE.fullmatch(container)
+        ):
+            raise CgroupError("cgroup_invalid_container")
+        self.container = container
+        # Optional files already known to be absent on this kernel.  They are
+        # reported once and never read again, so a PSI-less kernel does not
+        # add two errors to every one-second sample.
+        self.missing_optional: set[str] = set()
         self.root = Path(root)
         if not self.root.is_dir():
             raise CgroupError("cgroup_mount_missing")
@@ -196,6 +219,12 @@ class Cgroup:
         with (self.directory / name).open("r", encoding="utf-8", errors="replace") as source:
             return source.read(limit + 1)[:limit]
 
+    def _labels(self) -> dict[str, str]:
+        labels = {"scope": self.scope}
+        if self.container is not None:
+            labels["container"] = self.container
+        return labels
+
     def read_state(self) -> dict[str, Any]:
         errors: list[dict[str, Any]] = []
         if not self.v2:
@@ -220,12 +249,29 @@ class Cgroup:
         }
 
         def read(name: str, parser: Callable[[str], Any]) -> Any:
+            if name in self.missing_optional:
+                return None
             try:
                 return parser(self._read(name))
-            except FileNotFoundError:
-                errors.append(error("cgroup", "cgroup_missing_file", detail=name))
-            except OSError:
-                errors.append(error("cgroup", "cgroup_read", detail=name))
+            except OSError as exc:
+                # PSI files can be absent (no PSI kernel) or refuse reads with
+                # EOPNOTSUPP/ENOTSUP (kernel booted with ``psi=0``).  Both are
+                # permanent conditions for this mount, so cache the optional
+                # file as missing after reporting it once.
+                unsupported = exc.errno in (
+                    errno.EOPNOTSUPP,
+                    errno.ENOTSUP,
+                    errno.ENOENT,
+                )
+                missing = isinstance(exc, FileNotFoundError) or (
+                    name in OPTIONAL_FILES and unsupported
+                )
+                if missing:
+                    if name in OPTIONAL_FILES:
+                        self.missing_optional.add(name)
+                    errors.append(error("cgroup", "cgroup_missing_file", detail=name))
+                else:
+                    errors.append(error("cgroup", "cgroup_read", detail=name))
             except ValueError:
                 errors.append(error("cgroup", "cgroup_parse", detail=name))
             return None
@@ -245,12 +291,11 @@ class Cgroup:
         state["pids_max"] = read("pids.max", parse_limit)
         return state
 
-    @staticmethod
     def _pressure_metrics(
-        source: str, scope: str, prefix: str, pressure: dict[str, dict[str, float]]
+        self, source: str, prefix: str, pressure: dict[str, dict[str, float]]
     ) -> list[dict[str, Any]]:
         metrics: list[dict[str, Any]] = []
-        labels = {"scope": scope}
+        labels = self._labels()
         for kind in ("some", "full"):
             values = pressure.get(kind, {})
             for field in ("avg10", "avg60", "avg300"):
@@ -280,8 +325,7 @@ class Cgroup:
     def snapshot(self, state: dict[str, Any] | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         if state is None:
             state = self.read_state()
-        scope = str(state.get("scope", "self"))
-        labels = {"scope": scope}
+        labels = self._labels()
         metrics: list[dict[str, Any]] = []
         errors = list(state.get("errors", []))
 
@@ -323,7 +367,7 @@ class Cgroup:
                     )
                 )
         metrics.extend(
-            self._pressure_metrics("cgroup", scope, "cgroup_cpu", state.get("cpu_pressure") or {})
+            self._pressure_metrics("cgroup", "cgroup_cpu", state.get("cpu_pressure") or {})
         )
 
         current = state.get("memory_current")
@@ -407,9 +451,7 @@ class Cgroup:
                 metric("cgroup", name, int(value), kind=kind, labels=labels, unit=unit)
             )
         metrics.extend(
-            self._pressure_metrics(
-                "cgroup", scope, "cgroup_memory", state.get("memory_pressure") or {}
-            )
+            self._pressure_metrics("cgroup", "cgroup_memory", state.get("memory_pressure") or {})
         )
         pids_current = state.get("pids_current")
         pids_max = state.get("pids_max")

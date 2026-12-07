@@ -2,6 +2,7 @@ package edge
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1299,7 +1300,7 @@ func TestOpsReadinessAndMetrics(t *testing.T) {
 
 	code, headers, body := ops(s, "/metrics")
 	if code != 200 || headers.Get("Cache-Control") != "no-store" ||
-		headers.Get("Content-Type") != "text/plain; version=0.0.4" || strings.ContainsAny(body, "{}") {
+		headers.Get("Content-Type") != "text/plain; version=0.0.4" {
 		t.Fatalf("unexpected metrics response: %d %v %s", code, headers, body)
 	}
 	lines := strings.Split(strings.TrimSuffix(body, "\n"), "\n")
@@ -1308,14 +1309,226 @@ func TestOpsReadinessAndMetrics(t *testing.T) {
 		"hints_sent_total counter", "slow_consumer_closes_total counter", "revocation_closes_total counter",
 		"revalidations_total counter", "subscribe_errors_total counter", "drain_seconds gauge",
 	}
-	if len(lines) != 3*len(expected) {
-		t.Fatalf("expected exactly 9 metrics with metadata, got %s", body)
+	if len(lines) < 3*len(expected) {
+		t.Fatalf("expected at least 9 legacy metrics with metadata, got %s", body)
 	}
 	for i, metric := range expected {
 		name, kind, _ := strings.Cut(metric, " ")
 		name = "messaging_ws_" + name
 		if !strings.HasPrefix(lines[3*i], "# HELP "+name+" ") || lines[3*i+1] != "# TYPE "+name+" "+kind || lines[3*i+2] != name+" 0" {
 			t.Errorf("unexpected metric block %q", lines[3*i:3*i+3])
+		}
+	}
+	for _, want := range []string{
+		"# HELP messaging_ws_connections_pending ",
+		"# TYPE messaging_ws_connections_pending gauge",
+		"messaging_ws_connections_pending 0",
+		"# TYPE messaging_ws_subscriptions_active gauge",
+		"messaging_ws_subscriptions_active 0",
+		"messaging_ws_subscriptions_opened_total 0",
+		"messaging_ws_broker_frames_received_total 0",
+		"messaging_ws_hints_enqueued_total 0",
+		"messaging_ws_hints_duplicates_total 0",
+		"messaging_ws_revalidation_errors_total 0",
+		"# TYPE messaging_ws_revalidation_duration_seconds histogram",
+		`messaging_ws_revalidation_duration_seconds_count{kind="hint"} 0`,
+		`messaging_ws_revalidation_duration_seconds_count{kind="idle"} 0`,
+		"# TYPE messaging_ws_hint_write_duration_seconds histogram",
+		"messaging_ws_hint_write_duration_seconds_count 0",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/metrics missing %q", want)
+		}
+	}
+}
+
+func metricsBody(t *testing.T, s *Server) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	s.OpsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/plain; version=0.0.4" {
+		t.Fatalf("metrics response: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	return rec.Body.String()
+}
+
+func metricValue(t *testing.T, body, series string) string {
+	t.Helper()
+	for line := range strings.SplitSeq(body, "\n") {
+		if rest, ok := strings.CutPrefix(line, series+" "); ok {
+			return rest
+		}
+	}
+	t.Fatalf("missing series %q in:\n%s", series, body)
+	return ""
+}
+
+func TestSubscriptionMetricsFollowLifecycle(t *testing.T) {
+	t.Run("successful subscribe activates and close releases", func(t *testing.T) {
+		f := fixture(t, DefaultConfig(testApp))
+		f.start(t, nil)
+		c := f.dial(t, nil)
+		authenticate(t, c)
+		wantReady(t, c)
+		waitFor(t, func() bool { return f.server.subscriptionsActive.Load() == 1 })
+		body := metricsBody(t, f.server)
+		if got := metricValue(t, body, "messaging_ws_subscriptions_active"); got != "1" {
+			t.Fatalf("subscriptions_active = %s, want 1", got)
+		}
+		if got := metricValue(t, body, "messaging_ws_subscriptions_opened_total"); got != "1" {
+			t.Fatalf("subscriptions_opened_total = %s, want 1", got)
+		}
+		_ = c.Close()
+		waitFor(t, func() bool { return f.server.subscriptionsActive.Load() == 0 })
+		body = metricsBody(t, f.server)
+		if got := metricValue(t, body, "messaging_ws_subscriptions_active"); got != "0" {
+			t.Fatalf("subscriptions_active after close = %s, want 0", got)
+		}
+		if got := metricValue(t, body, "messaging_ws_subscriptions_opened_total"); got != "1" {
+			t.Fatalf("subscriptions_opened_total after close = %s, want 1", got)
+		}
+	})
+
+	t.Run("failed subscribe never counts active", func(t *testing.T) {
+		f := fixture(t, DefaultConfig(testApp))
+		f.broker.subscribe = func(context.Context, string) (Subscription, error) {
+			return nil, errors.New("broker unavailable")
+		}
+		f.start(t, nil)
+		c := f.dial(t, nil)
+		authenticate(t, c)
+		wantClose(t, c, unavailable)
+		if f.server.subscriptionsActive.Load() != 0 || f.server.subscriptionsOpened.Load() != 0 {
+			t.Fatalf("failed subscribe counted: active=%d opened=%d",
+				f.server.subscriptionsActive.Load(), f.server.subscriptionsOpened.Load())
+		}
+		body := metricsBody(t, f.server)
+		if got := metricValue(t, body, "messaging_ws_subscriptions_active"); got != "0" {
+			t.Fatalf("subscriptions_active = %s, want 0", got)
+		}
+	})
+}
+
+func TestHintDeliveryCounters(t *testing.T) {
+	f := fixture(t, DefaultConfig(testApp))
+	f.start(t, nil)
+	c := f.dial(t, nil)
+	authenticate(t, c)
+	wantReady(t, c)
+	f.sub.hints <- hint(t, 1)
+	f.sub.hints <- hint(t, 1) // duplicate event id, decodable but deduplicated
+	f.sub.hints <- hint(t, 2)
+	wantHint(t, c, 1)
+	wantHint(t, c, 2)
+	waitFor(t, func() bool { return f.server.hintsSent.Load() == 2 })
+	if got := f.server.brokerFrames.Load(); got != 3 {
+		t.Fatalf("broker frames = %d, want 3 (duplicates count as received)", got)
+	}
+	if got := f.server.hintsDuplicates.Load(); got != 1 {
+		t.Fatalf("hint duplicates = %d, want 1", got)
+	}
+	if got := f.server.hintsEnqueued.Load(); got != 2 {
+		t.Fatalf("hints enqueued = %d, want 2", got)
+	}
+	body := metricsBody(t, f.server)
+	for series, want := range map[string]string{
+		"messaging_ws_broker_frames_received_total":      "3",
+		"messaging_ws_hints_duplicates_total":            "1",
+		"messaging_ws_hints_enqueued_total":              "2",
+		"messaging_ws_hints_sent_total":                  "2",
+		"messaging_ws_hint_write_duration_seconds_count": "2",
+	} {
+		if got := metricValue(t, body, series); got != want {
+			t.Fatalf("%s = %s, want %s", series, got, want)
+		}
+	}
+}
+
+func TestRevalidationDurationKinds(t *testing.T) {
+	t.Run("hint dispatch", func(t *testing.T) {
+		cfg := DefaultConfig(testApp)
+		cfg.RevalidationInterval = 5 * time.Minute
+		cfg.PingInterval = 5 * time.Minute
+		f := fixture(t, cfg)
+		f.start(t, nil)
+		c := f.dial(t, nil)
+		authenticate(t, c)
+		wantReady(t, c)
+		f.sub.hints <- hint(t, 1)
+		wantHint(t, c, 1)
+		waitFor(t, func() bool { return f.server.revalidationDuration[revalidationHint].Count() == 1 })
+		body := metricsBody(t, f.server)
+		if got := metricValue(t, body, `messaging_ws_revalidation_duration_seconds_count{kind="hint"}`); got != "1" {
+			t.Fatalf("hint revalidations = %s, want 1", got)
+		}
+		if got := metricValue(t, body, `messaging_ws_revalidation_duration_seconds_count{kind="idle"}`); got != "0" {
+			t.Fatalf("idle revalidations = %s, want 0", got)
+		}
+	})
+
+	t.Run("idle sweep", func(t *testing.T) {
+		cfg := DefaultConfig(testApp)
+		cfg.RevalidationInterval = 100 * time.Millisecond
+		cfg.PingInterval = 5 * time.Minute
+		f := fixture(t, cfg)
+		f.start(t, nil)
+		c := f.dial(t, nil)
+		authenticate(t, c)
+		wantReady(t, c)
+		waitFor(t, func() bool { return f.server.revalidationDuration[revalidationIdle].Count() >= 1 })
+		body := metricsBody(t, f.server)
+		if got := metricValue(t, body, `messaging_ws_revalidation_duration_seconds_count{kind="hint"}`); got != "0" {
+			t.Fatalf("hint revalidations = %s, want 0", got)
+		}
+		if got := metricValue(t, body, `messaging_ws_revalidation_duration_seconds_count{kind="idle"}`); got == "0" {
+			t.Fatal("idle revalidation histogram did not advance")
+		}
+	})
+}
+
+func TestReadinessDoesNotTouchSessionCounters(t *testing.T) {
+	f := fixture(t, DefaultConfig(testApp))
+	f.start(t, nil)
+	for range 3 {
+		if code, _, _ := ops(f.server, "/readyz"); code != http.StatusOK {
+			t.Fatalf("readyz = %d", code)
+		}
+	}
+	if got := f.broker.checks.Load(); got != 3 {
+		t.Fatalf("readiness subscribe checks = %d, want 3", got)
+	}
+	if f.server.subscriptionsActive.Load() != 0 || f.server.brokerFrames.Load() != 0 {
+		t.Fatalf("readiness touched session counters: active=%d frames=%d",
+			f.server.subscriptionsActive.Load(), f.server.brokerFrames.Load())
+	}
+	body := metricsBody(t, f.server)
+	if got := metricValue(t, body, "messaging_ws_subscriptions_active"); got != "0" {
+		t.Fatalf("subscriptions_active = %s, want 0", got)
+	}
+	if got := metricValue(t, body, "messaging_ws_broker_frames_received_total"); got != "0" {
+		t.Fatalf("broker frames = %s, want 0", got)
+	}
+}
+
+func TestOpsMetricsExposeDBPoolWhenConfigured(t *testing.T) {
+	f := fixture(t, DefaultConfig(testApp))
+	if body := metricsBody(t, f.server); strings.Contains(body, "messaging_db_pool_") {
+		t.Fatalf("database pool metrics emitted without DBStats:\n%s", body)
+	}
+	f.server.DBStats = func() sql.DBStats {
+		return sql.DBStats{MaxOpenConnections: 12, OpenConnections: 3, InUse: 2, Idle: 1, WaitCount: 4, WaitDuration: 30 * time.Millisecond}
+	}
+	body := metricsBody(t, f.server)
+	for _, want := range []string{
+		`messaging_db_pool_max_open_connections{role="edge"} 12`,
+		`messaging_db_pool_open_connections{role="edge"} 3`,
+		`messaging_db_pool_in_use_connections{role="edge"} 2`,
+		`messaging_db_pool_idle_connections{role="edge"} 1`,
+		`messaging_db_pool_wait_total{role="edge"} 4`,
+		`messaging_db_pool_wait_seconds_total{role="edge"} 0.03`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("/metrics missing %q:\n%s", want, body)
 		}
 	}
 }

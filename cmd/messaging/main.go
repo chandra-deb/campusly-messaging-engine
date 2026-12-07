@@ -448,6 +448,7 @@ func runWorker(ctx context.Context, db *sql.DB, getenv func(string) string) erro
 	if err != nil {
 		return &opError{reason: "outbox worker initialization failed", err: err}
 	}
+	worker.DBStats = db.Stats
 
 	srv := &http.Server{
 		Addr:              wcfg.listenAddr,
@@ -554,6 +555,7 @@ func runEdge(ctx context.Context, db *sql.DB, getenv func(string) string) error 
 	if err != nil {
 		return &opError{reason: "edge initialization failed", err: err}
 	}
+	srvEngine.DBStats = db.Stats
 
 	// Long-lived hijacked WebSockets manage their own per-frame deadlines, so
 	// the WS server has no overall read or write timeout; ReadHeaderTimeout
@@ -714,7 +716,8 @@ func run() error {
 		ReadyCheck: func(ctx context.Context) error {
 			return migrations.CheckCompatibility(ctx, db)
 		},
-		Auth: auth,
+		Auth:    auth,
+		DBStats: db.Stats,
 	}
 	srv := &http.Server{
 		Addr:              addr,

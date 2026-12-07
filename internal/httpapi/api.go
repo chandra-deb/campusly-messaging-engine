@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"campusly.dev/messaging/internal/identity"
+	"campusly.dev/messaging/internal/metrics"
 	"campusly.dev/messaging/internal/storage"
 	"github.com/lib/pq"
 )
@@ -43,16 +45,117 @@ type Store interface {
 var _ Store = storage.Store{}
 
 type API struct {
-	Store        Store
-	ReadyCheck   func(context.Context) error
-	Auth         *identity.Verifier
+	Store      Store
+	ReadyCheck func(context.Context) error
+	Auth       *identity.Verifier
+	// DBStats, when set before serving, exposes database pool gauges on /metrics.
+	DBStats      func() sql.DBStats
 	requests     atomic.Uint64
 	failures     atomic.Uint64
 	authFailures atomic.Uint64
 	clientErrors atomic.Uint64
+	routeCounts  [operationCount][statusClassCount]atomic.Uint64
+	routeLatency [durationRouteCount]metrics.Histogram
 }
 
 type operation func(http.ResponseWriter, *http.Request, *identity.Claims) (int, error)
+
+type operationID int
+
+// The operation table is fixed so /metrics cardinality never depends on
+// request input. not_found and method_not_allowed cover the mux fallbacks.
+const (
+	opProvision operationID = iota
+	opJoin
+	opLeave
+	opRemoveMember
+	opSetMemberRole
+	opSend
+	opHistory
+	opDiscover
+	opCreateInvitation
+	opListRoomInvitations
+	opRevokeInvitation
+	opListInvitations
+	opAcceptInvitation
+	opDeclineInvitation
+	opNotFound
+	opMethodNotAllowed
+	operationCount
+)
+
+var operationNames = [operationCount]string{
+	opProvision:           "provision",
+	opJoin:                "join",
+	opLeave:               "leave",
+	opRemoveMember:        "remove_member",
+	opSetMemberRole:       "set_member_role",
+	opSend:                "send",
+	opHistory:             "history",
+	opDiscover:            "discover",
+	opCreateInvitation:    "create_invitation",
+	opListRoomInvitations: "list_room_invitations",
+	opRevokeInvitation:    "revoke_invitation",
+	opListInvitations:     "list_invitations",
+	opAcceptInvitation:    "accept_invitation",
+	opDeclineInvitation:   "decline_invitation",
+	opNotFound:            "not_found",
+	opMethodNotAllowed:    "method_not_allowed",
+}
+
+type durationRoute int
+
+const (
+	durationSend durationRoute = iota
+	durationHistory
+	durationOther
+	durationRouteCount
+)
+
+var durationRouteNames = [durationRouteCount]string{"send", "history", "other"}
+
+var operationDurationRoutes = [operationCount]durationRoute{
+	opProvision:           durationOther,
+	opJoin:                durationOther,
+	opLeave:               durationOther,
+	opRemoveMember:        durationOther,
+	opSetMemberRole:       durationOther,
+	opSend:                durationSend,
+	opHistory:             durationHistory,
+	opDiscover:            durationOther,
+	opCreateInvitation:    durationOther,
+	opListRoomInvitations: durationOther,
+	opRevokeInvitation:    durationOther,
+	opListInvitations:     durationOther,
+	opAcceptInvitation:    durationOther,
+	opDeclineInvitation:   durationOther,
+	opNotFound:            durationOther,
+	opMethodNotAllowed:    durationOther,
+}
+
+type statusClass int
+
+const (
+	status2xx statusClass = iota
+	status4xx
+	status5xx
+	statusClassCount
+)
+
+var statusClassNames = [statusClassCount]string{"2xx", "4xx", "5xx"}
+
+// statusClassOf maps every response code onto the three closed classes. The
+// API never emits 1xx or 3xx, so no other label value can appear.
+func statusClassOf(code int) statusClass {
+	switch {
+	case code >= 200 && code < 300:
+		return status2xx
+	case code >= 400 && code < 500:
+		return status4xx
+	default:
+		return status5xx
+	}
+}
 
 var (
 	uuid          = regexp.MustCompile("^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$")
@@ -111,6 +214,37 @@ func (s *statusCapture) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// statusRecorder captures the final status of one operation while delegating
+// every write unchanged. It is used only for metrics; response bytes and
+// headers are never altered.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	if r.status == 0 {
+		r.status = code
+	}
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *statusRecorder) Write(p []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	return r.ResponseWriter.Write(p)
+}
+
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// recordOperation attributes one completed operation to its fixed route and
+// status-class cell and observes its latency.
+func (a *API) recordOperation(op operationID, status int, start time.Time) {
+	a.routeCounts[op][statusClassOf(status)].Add(1)
+	a.routeLatency[operationDurationRoutes[op]].Observe(time.Since(start))
+}
+
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -149,21 +283,31 @@ func (a *API) Handler() http.Handler {
 			a.authFailures.Load(),
 			a.clientErrors.Load(),
 		)
+		writeAPIRouteMetrics(w, a)
+		metrics.WriteHistogram(w, "messaging_api_request_duration_seconds",
+			"Messaging API operation durations in seconds.", "route", []metrics.HistogramSeries{
+				{Label: durationRouteNames[durationSend], Hist: &a.routeLatency[durationSend]},
+				{Label: durationRouteNames[durationHistory], Hist: &a.routeLatency[durationHistory]},
+				{Label: durationRouteNames[durationOther], Hist: &a.routeLatency[durationOther]},
+			})
+		if a.DBStats != nil {
+			metrics.WriteDBPool(w, "api", a.DBStats())
+		}
 	})
-	mux.HandleFunc("POST /v1/conversations", a.authorize("provision", "provision", true, a.create))
-	mux.HandleFunc("POST /v1/conversations/{id}/join", a.authorize("join", "join", false, a.join))
-	mux.HandleFunc("POST /v1/conversations/{id}/leave", a.authorize("leave", "leave", false, a.leave))
-	mux.HandleFunc("POST /v1/conversations/{id}/members/remove", a.authorize("remove_member", "members:write", true, a.removeMember))
-	mux.HandleFunc("POST /v1/conversations/{id}/members/role", a.authorize("set_member_role", "members:write", true, a.setMemberRole))
-	mux.HandleFunc("POST /v1/conversations/{id}/messages", a.authorize("send", "send", false, a.send))
-	mux.HandleFunc("GET /v1/conversations/{id}/messages", a.authorize("history", "history", false, a.history))
-	mux.HandleFunc("GET /v1/discover/conversations", a.authorize("discover", "discover", false, a.discover))
-	mux.HandleFunc("POST /v1/conversations/{id}/invitations", a.authorize("create_invitation", "invites:write", false, a.createInvitation))
-	mux.HandleFunc("GET /v1/conversations/{id}/invitations", a.authorize("list_room_invitations", "invites:read", false, a.listRoomInvitations))
-	mux.HandleFunc("POST /v1/conversations/{id}/invitations/{invite_id}/revoke", a.authorize("revoke_invitation", "invites:write", false, a.revokeInvitation))
-	mux.HandleFunc("GET /v1/invitations", a.authorize("list_invitations", "invites:read", false, a.listInvitations))
-	mux.HandleFunc("POST /v1/invitations/{invite_id}/accept", a.authorize("accept_invitation", "join", false, a.acceptInvitation))
-	mux.HandleFunc("POST /v1/invitations/{invite_id}/decline", a.authorize("decline_invitation", "join", false, a.declineInvitation))
+	mux.HandleFunc("POST /v1/conversations", a.authorize(opProvision, "provision", true, a.create))
+	mux.HandleFunc("POST /v1/conversations/{id}/join", a.authorize(opJoin, "join", false, a.join))
+	mux.HandleFunc("POST /v1/conversations/{id}/leave", a.authorize(opLeave, "leave", false, a.leave))
+	mux.HandleFunc("POST /v1/conversations/{id}/members/remove", a.authorize(opRemoveMember, "members:write", true, a.removeMember))
+	mux.HandleFunc("POST /v1/conversations/{id}/members/role", a.authorize(opSetMemberRole, "members:write", true, a.setMemberRole))
+	mux.HandleFunc("POST /v1/conversations/{id}/messages", a.authorize(opSend, "send", false, a.send))
+	mux.HandleFunc("GET /v1/conversations/{id}/messages", a.authorize(opHistory, "history", false, a.history))
+	mux.HandleFunc("GET /v1/discover/conversations", a.authorize(opDiscover, "discover", false, a.discover))
+	mux.HandleFunc("POST /v1/conversations/{id}/invitations", a.authorize(opCreateInvitation, "invites:write", false, a.createInvitation))
+	mux.HandleFunc("GET /v1/conversations/{id}/invitations", a.authorize(opListRoomInvitations, "invites:read", false, a.listRoomInvitations))
+	mux.HandleFunc("POST /v1/conversations/{id}/invitations/{invite_id}/revoke", a.authorize(opRevokeInvitation, "invites:write", false, a.revokeInvitation))
+	mux.HandleFunc("GET /v1/invitations", a.authorize(opListInvitations, "invites:read", false, a.listInvitations))
+	mux.HandleFunc("POST /v1/invitations/{invite_id}/accept", a.authorize(opAcceptInvitation, "join", false, a.acceptInvitation))
+	mux.HandleFunc("POST /v1/invitations/{invite_id}/decline", a.authorize(opDeclineInvitation, "join", false, a.declineInvitation))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -188,6 +332,7 @@ func (a *API) Handler() http.Handler {
 			a.requests.Add(1)
 			a.clientErrors.Add(1)
 			problem(w, http.StatusMethodNotAllowed, "method_not_allowed")
+			a.recordOperation(opMethodNotAllowed, http.StatusMethodNotAllowed, start)
 			if strings.HasPrefix(r.URL.Path, "/v1/") {
 				slog.Info("request completed",
 					"operation", "method_not_allowed",
@@ -201,6 +346,7 @@ func (a *API) Handler() http.Handler {
 			a.requests.Add(1)
 			a.clientErrors.Add(1)
 			problem(w, http.StatusNotFound, "unavailable")
+			a.recordOperation(opNotFound, http.StatusNotFound, start)
 			if strings.HasPrefix(r.URL.Path, "/v1/") {
 				slog.Info("request completed",
 					"operation", "not_found",
@@ -215,18 +361,29 @@ func (a *API) Handler() http.Handler {
 	})
 }
 
-func (a *API) authorize(opName, scope string, serviceOnly bool, op operation) http.HandlerFunc {
+func (a *API) authorize(opName operationID, scope string, serviceOnly bool, op operation) http.HandlerFunc {
+	name := operationNames[opName]
 	return func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		a.requests.Add(1)
 		w.Header().Set("Cache-Control", "no-store")
+		rec := &statusRecorder{ResponseWriter: w}
+		// Record the completed operation after its response write, including
+		// auth denials and error mappings produced by this wrapper.
+		defer func() {
+			status := rec.status
+			if status == 0 {
+				status = http.StatusOK
+			}
+			a.recordOperation(opName, status, start)
+		}()
 
 		raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok || raw == "" || a.Auth == nil {
 			a.authFailures.Add(1)
-			problem(w, http.StatusUnauthorized, "invalid_credential")
+			problem(rec, http.StatusUnauthorized, "invalid_credential")
 			slog.Info("request completed",
-				"operation", opName,
+				"operation", name,
 				"status", http.StatusUnauthorized,
 				"outcome", "invalid_credential",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -236,9 +393,9 @@ func (a *API) authorize(opName, scope string, serviceOnly bool, op operation) ht
 		c, err := a.Auth.Verify(raw)
 		if err != nil {
 			a.authFailures.Add(1)
-			problem(w, http.StatusUnauthorized, "invalid_credential")
+			problem(rec, http.StatusUnauthorized, "invalid_credential")
 			slog.Info("request completed",
-				"operation", opName,
+				"operation", name,
 				"status", http.StatusUnauthorized,
 				"outcome", "invalid_credential",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -247,21 +404,21 @@ func (a *API) authorize(opName, scope string, serviceOnly bool, op operation) ht
 		}
 		if !c.Allows(scope) || (serviceOnly && c.Kind != "service") {
 			a.authFailures.Add(1)
-			problem(w, http.StatusForbidden, "scope_denied")
+			problem(rec, http.StatusForbidden, "scope_denied")
 			slog.Info("request completed",
-				"operation", opName,
+				"operation", name,
 				"status", http.StatusForbidden,
 				"outcome", "scope_denied",
 				"duration_ms", time.Since(start).Milliseconds(),
 			)
 			return
 		}
-		for _, name := range []string{"id", "invite_id"} {
-			if value := r.PathValue(name); value != "" && !uuid.MatchString(value) {
+		for _, key := range []string{"id", "invite_id"} {
+			if value := r.PathValue(key); value != "" && !uuid.MatchString(value) {
 				a.clientErrors.Add(1)
-				problem(w, http.StatusBadRequest, "invalid_request")
+				problem(rec, http.StatusBadRequest, "invalid_request")
 				slog.Info("request completed",
-					"operation", opName,
+					"operation", name,
 					"status", http.StatusBadRequest,
 					"outcome", "invalid_request",
 					"duration_ms", time.Since(start).Milliseconds(),
@@ -272,74 +429,74 @@ func (a *API) authorize(opName, scope string, serviceOnly bool, op operation) ht
 
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
-		status, err := op(w, r.WithContext(ctx), c)
+		status, err := op(rec, r.WithContext(ctx), c)
 		switch {
 		case err == nil:
 			slog.Info("request completed",
-				"operation", opName,
+				"operation", name,
 				"status", status,
 				"outcome", "ok",
 				"duration_ms", time.Since(start).Milliseconds(),
 			)
 		case errors.Is(err, storage.ErrInvalid):
 			a.clientErrors.Add(1)
-			problem(w, http.StatusBadRequest, "invalid_request")
+			problem(rec, http.StatusBadRequest, "invalid_request")
 			slog.Info("request completed",
-				"operation", opName,
+				"operation", name,
 				"status", http.StatusBadRequest,
 				"outcome", "invalid_request",
 				"duration_ms", time.Since(start).Milliseconds(),
 			)
 		case errors.Is(err, storage.ErrConflict):
 			a.clientErrors.Add(1)
-			problem(w, http.StatusConflict, "key_conflict")
+			problem(rec, http.StatusConflict, "key_conflict")
 			slog.Info("request completed",
-				"operation", opName,
+				"operation", name,
 				"status", http.StatusConflict,
 				"outcome", "key_conflict",
 				"duration_ms", time.Since(start).Milliseconds(),
 			)
 		case errors.Is(err, storage.ErrLastManager):
 			a.clientErrors.Add(1)
-			problem(w, http.StatusConflict, "last_manager")
+			problem(rec, http.StatusConflict, "last_manager")
 			slog.Info("request completed",
-				"operation", opName,
+				"operation", name,
 				"status", http.StatusConflict,
 				"outcome", "last_manager",
 				"duration_ms", time.Since(start).Milliseconds(),
 			)
 		case errors.Is(err, storage.ErrAlreadyMember):
 			a.clientErrors.Add(1)
-			problem(w, http.StatusConflict, "already_member")
+			problem(rec, http.StatusConflict, "already_member")
 			slog.Info("request completed",
-				"operation", opName,
+				"operation", name,
 				"status", http.StatusConflict,
 				"outcome", "already_member",
 				"duration_ms", time.Since(start).Milliseconds(),
 			)
 		case errors.Is(err, storage.ErrInvitePending):
 			a.clientErrors.Add(1)
-			problem(w, http.StatusConflict, "invite_pending")
+			problem(rec, http.StatusConflict, "invite_pending")
 			slog.Info("request completed",
-				"operation", opName,
+				"operation", name,
 				"status", http.StatusConflict,
 				"outcome", "invite_pending",
 				"duration_ms", time.Since(start).Milliseconds(),
 			)
 		case errors.Is(err, storage.ErrInviteAccepted):
 			a.clientErrors.Add(1)
-			problem(w, http.StatusConflict, "invite_accepted")
+			problem(rec, http.StatusConflict, "invite_accepted")
 			slog.Info("request completed",
-				"operation", opName,
+				"operation", name,
 				"status", http.StatusConflict,
 				"outcome", "invite_accepted",
 				"duration_ms", time.Since(start).Milliseconds(),
 			)
 		case errors.Is(err, storage.ErrHidden):
 			a.clientErrors.Add(1)
-			problem(w, http.StatusNotFound, "unavailable")
+			problem(rec, http.StatusNotFound, "unavailable")
 			slog.Info("request completed",
-				"operation", opName,
+				"operation", name,
 				"status", http.StatusNotFound,
 				"outcome", "unavailable",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -347,9 +504,9 @@ func (a *API) authorize(opName, scope string, serviceOnly bool, op operation) ht
 		default:
 			a.failures.Add(1)
 			cat := errorCategory(err)
-			problem(w, http.StatusServiceUnavailable, "storage_unavailable")
+			problem(rec, http.StatusServiceUnavailable, "storage_unavailable")
 			attrs := []any{
-				"operation", opName,
+				"operation", name,
 				"status", http.StatusServiceUnavailable,
 				"outcome", "storage_unavailable",
 				"duration_ms", time.Since(start).Milliseconds(),
@@ -357,6 +514,19 @@ func (a *API) authorize(opName, scope string, serviceOnly bool, op operation) ht
 			}
 			attrs = append(attrs, storageErrorAttrs(err)...)
 			slog.Error("storage operation failed", attrs...)
+		}
+	}
+}
+
+// writeAPIRouteMetrics emits the fixed route x status-class counter grid. All
+// cells are always present so dashboards do not depend on traffic patterns.
+func writeAPIRouteMetrics(out io.Writer, a *API) {
+	fmt.Fprint(out, "# HELP messaging_api_requests_total Total messaging API operations by route and response class.\n"+
+		"# TYPE messaging_api_requests_total counter\n")
+	for op := operationID(0); op < operationCount; op++ {
+		for class := statusClass(0); class < statusClassCount; class++ {
+			fmt.Fprintf(out, "messaging_api_requests_total{route=%q,status=%q} %d\n",
+				operationNames[op], statusClassNames[class], a.routeCounts[op][class].Load())
 		}
 	}
 }

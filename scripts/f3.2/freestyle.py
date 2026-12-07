@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import http.client
 import ipaddress
 import json
 import os
@@ -15,7 +16,7 @@ import stat
 import sys
 import time
 from pathlib import Path
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 API = "https://api.freestyle.sh"
@@ -28,6 +29,7 @@ ROLES = {
 CLUSTER_RULES = (("api", "edge", 8092), ("api", "postgres", 5432), ("edge", "postgres", 5432),
                  ("api", "redis", 6379), ("edge", "redis", 6379))
 PREFIX = re.compile(r"f32-[a-z0-9]{12}")
+TRANSIENT_STATUSES = {429, 500, 502, 503, 504}
 
 
 class APIError(Exception):
@@ -52,14 +54,24 @@ class Freestyle:
             raise ValueError("expected a single Freestyle account API key")
         self.opener = build_opener(NoRedirect())
 
-    def call(self, method, path, data=None, timeout=45):
-        try:
-            return self.request(method, path, data, timeout)
-        except (URLError, TimeoutError):
-            if method != "GET":
-                raise
-            time.sleep(0.5)
-            return self.request(method, path, data, timeout)
+    def call(self, method, path, data=None, timeout=45, retries=None):
+        safe = method == "GET" or (
+            method == "PUT" and path.endswith("/fs/write") and data and data.get("sha256")
+        )
+        # exec-await uses POST even for a read-only command. Only its caller
+        # can opt such a poll into retries. Resource creation is never replayed.
+        poll = method == "POST" and path.endswith("/exec-await") and retries is not None
+        limit = min(3, max(0, retries if retries is not None else 3)) if safe or poll else 0
+        for attempt in range(limit + 1):
+            try:
+                return self.request(method, path, data, timeout)
+            except APIError as exc:
+                if attempt == limit or exc.status not in TRANSIENT_STATUSES:
+                    raise
+            except (OSError, http.client.HTTPException):
+                if attempt == limit:
+                    raise
+            time.sleep(2 ** attempt)
 
     def request(self, method, path, data, timeout):
         body = json.dumps(data).encode() if data is not None else None
@@ -79,14 +91,17 @@ class Freestyle:
 
 
 def save(path, state):
-    if path.exists():
-        temp = path.with_name(path.name + "-" + secrets.token_hex(4))
-        with temp.open("x", encoding="utf-8") as out:
+    target = path.with_name(path.name + "-" + secrets.token_hex(4)) if path.exists() else path
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            os.fchmod(fd, 0o600)
             json.dump(state, out, indent=2, sort_keys=True)
-        temp.replace(path)
-    else:
-        with path.open("x", encoding="utf-8") as out:
-            json.dump(state, out, indent=2, sort_keys=True)
+        if target != path:
+            target.replace(path)
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
 
 
 def load(path):
@@ -285,7 +300,7 @@ def main():
         return (result.get("statusCode") or 0) if args.action == "exec" else 0
     except (APIError, ValueError) as exc:
         parser.exit(1, f"{exc}\n" if type(exc) in (APIError, ValueError) else "invalid response\n")
-    except (KeyError, OSError) as exc:
+    except (KeyError, OSError, http.client.HTTPException) as exc:
         parser.exit(1, f"Freestyle action failed ({type(exc).__name__})\n")
 
 
