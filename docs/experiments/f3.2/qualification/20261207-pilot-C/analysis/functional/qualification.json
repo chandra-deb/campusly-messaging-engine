@@ -1,0 +1,852 @@
+{
+  "acceptance_note": "Analysis never marks a trial accepted. A separate run_dir/approval.json must set decision=accept, name an approver, and reference this file's SHA-256 and criteria_sha256 before a cell aggregator can accept it.",
+  "analysis_script_sha256": "f10668eed0fca41c6da93ed4671267473edeff4e9cf45b0f36e9bf7af02a7edc",
+  "analysis_version": "f3.2-analysis-v1",
+  "cell": "C",
+  "checks": {
+    "canonical": {
+      "by_code": {
+        "canonical_client_key_mismatch": 0,
+        "canonical_duplicate": 0,
+        "canonical_extra": 0,
+        "canonical_message_id_duplicate": 0,
+        "canonical_mismatch": 0,
+        "canonical_missing": 0,
+        "canonical_sender_mismatch": 0,
+        "canonical_sender_missing": 0,
+        "canonical_sequence_gap": 0,
+        "canonical_unacked": 0
+      },
+      "criteria": {
+        "canonical_client_key_mismatch": 0,
+        "canonical_duplicate": 0,
+        "canonical_extra": 0,
+        "canonical_message_id_duplicate": 0,
+        "canonical_mismatch": 0,
+        "canonical_missing": 0,
+        "canonical_sender_mismatch": 0,
+        "canonical_sender_missing": 0,
+        "canonical_sequence_gap": 0,
+        "canonical_unacked": 0
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "client_resources": {
+      "criteria": {
+        "required_for_accepted_candidate": true
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "delivery": {
+      "by_code": {
+        "after_drain": 0,
+        "after_reader_failure": 0,
+        "applied_before_scheduled": 0,
+        "body_mismatch": 0,
+        "duplicate": 0,
+        "errors": 0,
+        "extra": 0,
+        "identity_mismatch": 0,
+        "missing": 0,
+        "recipient_status_inconsistent": 0,
+        "unknown_recipient": 0,
+        "unknown_room": 0
+      },
+      "criteria": {
+        "after_drain": 0,
+        "after_reader_failure": 0,
+        "applied_before_scheduled": 0,
+        "body_mismatch": 0,
+        "duplicate": 0,
+        "errors": 0,
+        "extra": 0,
+        "identity_mismatch": 0,
+        "missing": 0,
+        "recipient_status_inconsistent": 0,
+        "unknown_recipient": 0,
+        "unknown_room": 0
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "evidence": {
+      "criteria": {},
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "fetch": {
+      "by_code": {
+        "fetch_errors": 0,
+        "fetch_invalid_range": 0,
+        "fetch_mismatch": 0,
+        "fetch_missing": 0,
+        "fetch_window_mismatch": 56,
+        "unknown_recipient": 0,
+        "unknown_room": 0
+      },
+      "criteria": {
+        "fetch_errors": 0,
+        "fetch_invalid_range": 0,
+        "fetch_mismatch": 0,
+        "fetch_missing": 0,
+        "fetch_window_mismatch": 0,
+        "unknown_recipient": 0,
+        "unknown_room": 0
+      },
+      "items": [
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4299948538533,
+            "ranges": [
+              [
+                4299897636372,
+                4299948532643,
+                1
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-001",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 1
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4299933336598,
+            "ranges": [
+              [
+                4299896223641,
+                4299933331648,
+                1
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-002",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 1
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4299950877195,
+            "ranges": [
+              [
+                4299896158921,
+                4299950872345,
+                1
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-003",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 1
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4299930797515,
+            "ranges": [
+              [
+                4299896561771,
+                4299930788495,
+                1
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-004",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 1
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4300439811734,
+            "ranges": [
+              [
+                4300420125924,
+                4300439809424,
+                2
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-001",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 2
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4300427357482,
+            "ranges": [
+              [
+                4300419477624,
+                4300427355422,
+                2
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-002",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 2
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4300426191591,
+            "ranges": [
+              [
+                4300419600244,
+                4300426189220,
+                2
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-003",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 2
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4300426161940,
+            "ranges": [
+              [
+                4300419674154,
+                4300426155480,
+                2
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-004",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 2
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4300945909010,
+            "ranges": [
+              [
+                4300938946353,
+                4300945906110,
+                3
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-001",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 3
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4300945613720,
+            "ranges": [
+              [
+                4300938769183,
+                4300945610840,
+                3
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-002",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 3
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4300946059380,
+            "ranges": [
+              [
+                4300939250843,
+                4300946056450,
+                3
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-003",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 3
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4300945371060,
+            "ranges": [
+              [
+                4300938904513,
+                4300945366850,
+                3
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-004",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 3
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4301461767506,
+            "ranges": [
+              [
+                4301456994121,
+                4301461763856,
+                4
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-001",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 4
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4301463903398,
+            "ranges": [
+              [
+                4301457866222,
+                4301463901328,
+                4
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-002",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 4
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4301463566108,
+            "ranges": [
+              [
+                4301457021181,
+                4301463563978,
+                4
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-003",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 4
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4301463178647,
+            "ranges": [
+              [
+                4301457764352,
+                4301463175607,
+                4
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-004",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 4
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4301989884674,
+            "ranges": [
+              [
+                4301979131943,
+                4301989879884,
+                5
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-001",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 5
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4301991189195,
+            "ranges": [
+              [
+                4301978763853,
+                4301991186815,
+                5
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-002",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 5
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4301990009524,
+            "ranges": [
+              [
+                4301979130873,
+                4301990006904,
+                5
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-003",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 5
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4301990277914,
+            "ranges": [
+              [
+                4301978430642,
+                4301990275814,
+                5
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-004",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 5
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4302520178563,
+            "ranges": [
+              [
+                4302509862503,
+                4302520175033,
+                6
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-001",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 6
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4302520835994,
+            "ranges": [
+              [
+                4302509722413,
+                4302520834084,
+                6
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-002",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 6
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4302516503879,
+            "ranges": [
+              [
+                4302509902863,
+                4302516499359,
+                6
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-003",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 6
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4302520706724,
+            "ranges": [
+              [
+                4302509845693,
+                4302520704614,
+                6
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-004",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 6
+          },
+          "limit": 0
+        },
+        {
+          "code": "fetch_window_mismatch",
+          "count": 56,
+          "detail": {
+            "applied_ns": 4303034126527,
+            "ranges": [
+              [
+                4303030295253,
+                4303034123807,
+                7
+              ]
+            ],
+            "recipient": "human:f32-reader-9da97ab62bcc-001",
+            "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+            "seq": 7
+          },
+          "limit": 0
+        }
+      ],
+      "status": "fail",
+      "violations": 56
+    },
+    "generator": {
+      "criteria": {
+        "max_generator_lag_p99_ns": null
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "offers": {
+      "by_code": {
+        "ack_after_actual_end": 0,
+        "duplicate_ack": 0,
+        "duplicate_body": 0,
+        "duplicate_client_key": 0,
+        "http_failed": 0,
+        "measure_skipped": 0,
+        "negative_lag": 0,
+        "offer_duplicate": 0,
+        "offer_extra": 0,
+        "offer_gap": 0,
+        "offer_order": 0,
+        "phase_mismatch": 0,
+        "routing_mismatch": 0,
+        "unexpected_payload_size": 0,
+        "warmup_skipped": 0
+      },
+      "criteria": {
+        "ack_after_actual_end": 0,
+        "duplicate_ack": 0,
+        "duplicate_body": 0,
+        "duplicate_client_key": 0,
+        "http_failed": 0,
+        "measure_skipped": 0,
+        "negative_lag": 0,
+        "offer_duplicate": 0,
+        "offer_extra": 0,
+        "offer_gap": 0,
+        "offer_order": 0,
+        "phase_mismatch": 0,
+        "routing_mismatch": 0,
+        "unexpected_payload_size": 0,
+        "warmup_skipped": null
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "power": {
+      "criteria": {
+        "min_measure_completions": 20,
+        "require_power": true
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "reader_safety": {
+      "by_code": {
+        "admission_errors": 0,
+        "drain_timeouts": 0,
+        "fetch_after_reader_failure": 0,
+        "invalid_hints": 0,
+        "reader_failures": 0,
+        "readers_after_drain": 0,
+        "readers_done_completed_mismatch": 0,
+        "readers_done_failures": 0,
+        "readers_ready_after_start": 0,
+        "runtime_errors": 0,
+        "socket_events": 0,
+        "unclassified_failure_event": 0,
+        "unknown_reader": 0
+      },
+      "criteria": {
+        "admission_errors": 0,
+        "drain_timeouts": 0,
+        "fetch_after_reader_failure": 0,
+        "invalid_hints": 0,
+        "reader_failures": 0,
+        "readers_after_drain": 0,
+        "readers_done_completed_mismatch": 0,
+        "readers_done_failures": 0,
+        "readers_ready_after_start": 0,
+        "runtime_errors": 0,
+        "socket_events": 0,
+        "unclassified_failure_event": 0,
+        "unknown_reader": 0
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "send_done": {
+      "by_code": {
+        "counter_mismatch": 0,
+        "drain_cutoff_mismatch": 0,
+        "last_seq_mismatch": 0,
+        "last_seq_room_extra": 0,
+        "last_seq_room_missing": 0,
+        "schedule_span_mismatch": 0,
+        "window_mismatch": 2
+      },
+      "criteria": {
+        "counter_mismatch": 0,
+        "drain_cutoff_mismatch": 0,
+        "last_seq_mismatch": 0,
+        "last_seq_room_extra": 0,
+        "last_seq_room_missing": 0,
+        "schedule_span_mismatch": 0,
+        "window_mismatch": 0
+      },
+      "items": [
+        {
+          "code": "window_mismatch",
+          "count": 2,
+          "detail": {
+            "actual_ns": 4476991102,
+            "expected_ns": 4000000000,
+            "field": "drain_seconds"
+          },
+          "limit": 0
+        },
+        {
+          "code": "window_mismatch",
+          "count": 2,
+          "detail": {
+            "actual_ns": 4306279509420,
+            "expected_ns": ">= 4306756500522",
+            "field": "actual_end_ns"
+          },
+          "limit": 0
+        }
+      ],
+      "status": "fail",
+      "violations": 2
+    },
+    "structural": {
+      "by_code": {
+        "rep_mismatch": 0,
+        "run_id_mismatch": 0,
+        "seed_mismatch": 0
+      },
+      "criteria": {
+        "rep_mismatch": 0,
+        "run_id_mismatch": 0,
+        "seed_mismatch": 0
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    }
+  },
+  "contract": "f3.2-qualification/v1",
+  "criteria": {
+    "max_ack_after_actual_end": 0,
+    "max_admission_errors": 0,
+    "max_after_drain": 0,
+    "max_after_reader_failure": 0,
+    "max_applied_before_scheduled": 0,
+    "max_body_mismatch": 0,
+    "max_canonical_client_key_mismatch": 0,
+    "max_canonical_duplicate": 0,
+    "max_canonical_extra": 0,
+    "max_canonical_message_id_duplicate": 0,
+    "max_canonical_mismatch": 0,
+    "max_canonical_missing": 0,
+    "max_canonical_sender_mismatch": 0,
+    "max_canonical_sender_missing": 0,
+    "max_canonical_sequence_gap": 0,
+    "max_canonical_unacked": 0,
+    "max_counter_mismatch": 0,
+    "max_drain_cutoff_mismatch": 0,
+    "max_drain_timeouts": 0,
+    "max_duplicate": 0,
+    "max_duplicate_ack": 0,
+    "max_duplicate_body": 0,
+    "max_duplicate_client_key": 0,
+    "max_errors": 0,
+    "max_extra": 0,
+    "max_fetch_after_reader_failure": 0,
+    "max_fetch_errors": 0,
+    "max_fetch_invalid_range": 0,
+    "max_fetch_mismatch": 0,
+    "max_fetch_missing": 0,
+    "max_fetch_window_mismatch": 0,
+    "max_generator_lag_p99_ns": null,
+    "max_http_failed": 0,
+    "max_identity_mismatch": 0,
+    "max_invalid_hints": 0,
+    "max_last_seq_mismatch": 0,
+    "max_last_seq_room_extra": 0,
+    "max_last_seq_room_missing": 0,
+    "max_measure_skipped": 0,
+    "max_missing": 0,
+    "max_negative_lag": 0,
+    "max_offer_duplicate": 0,
+    "max_offer_extra": 0,
+    "max_offer_gap": 0,
+    "max_offer_order": 0,
+    "max_phase_mismatch": 0,
+    "max_reader_failures": 0,
+    "max_readers_after_drain": 0,
+    "max_readers_done_completed_mismatch": 0,
+    "max_readers_done_failures": 0,
+    "max_readers_ready_after_start": 0,
+    "max_recipient_status_inconsistent": 0,
+    "max_rep_mismatch": 0,
+    "max_routing_mismatch": 0,
+    "max_run_id_mismatch": 0,
+    "max_runtime_errors": 0,
+    "max_schedule_span_mismatch": 0,
+    "max_seed_mismatch": 0,
+    "max_socket_events": 0,
+    "max_unclassified_failure_event": 0,
+    "max_unexpected_payload_size": 0,
+    "max_unknown_reader": 0,
+    "max_unknown_recipient": 0,
+    "max_unknown_room": 0,
+    "max_warmup_skipped": null,
+    "max_window_mismatch": 0,
+    "min_measure_completions": 20,
+    "percentile_method": "nearest-rank",
+    "require_power": true
+  },
+  "criteria_sha256": "1581dae66329f54b850d039b7494090ec6b280edda923cbbe43089ce5e21b72b",
+  "eligible_for_owner_approval": false,
+  "flags_sha256": "c0b4dc83f807ba286e2bdf1314f0d1e7b8e2400c1ff83a72855506d87166affd",
+  "git_sha": "c7f702e0ff48e299e8af273002a786a7a3247c71",
+  "headline": {
+    "canonical_messages": 14,
+    "distinct_bodies": 14,
+    "http_failed": 0,
+    "measure_cohort": 48,
+    "measure_in_window": 48,
+    "measure_missing": 0,
+    "measure_through_drain": 48,
+    "measure_unverified": 0,
+    "offered": 14,
+    "p50_ns": 173640329.0,
+    "p95_ns": 311635429.0,
+    "p99_ns": 312673460.0,
+    "rates": {
+      "distinct_bodies_per_offered": {
+        "defined": true,
+        "denominator": 14,
+        "numerator": 14,
+        "value": 1.0
+      },
+      "measure_in_window_per_cohort": {
+        "defined": true,
+        "denominator": 48,
+        "numerator": 48,
+        "value": 1.0
+      },
+      "measure_through_drain_per_cohort": {
+        "defined": true,
+        "denominator": 48,
+        "numerator": 48,
+        "value": 1.0
+      }
+    },
+    "sent": 14,
+    "skipped_measure": 0,
+    "underpowered": false
+  },
+  "manifest_sha256": "1242b43b1bb1ce6a7dc5165108986197927b65c69e75d35387757da83aa6102a",
+  "owner_approval_required": true,
+  "reasons": [
+    "send_done failed",
+    "fetch failed"
+  ],
+  "rep": 0,
+  "run_id": "f3.2-cluster-functional-C-r0-s101-20261207T040937Z",
+  "run_kind": "functional",
+  "schedule": {
+    "arrival": "fixed",
+    "configured_rate_per_second": 2.0,
+    "duration_seconds": 7.0,
+    "exact": true,
+    "expected_offers": 14,
+    "interval_ns": 500000000,
+    "observed_offers": 14
+  },
+  "seed": 101,
+  "status": "rejected",
+  "summary_sha256": "b0ceccb956aa3ea11da0b6825562937b4d138029c05eb7b17baabbed36137029",
+  "windows": {
+    "actual_end_ns": 4306279509420,
+    "drain_cutoff_ns": 4310756500522,
+    "drain_seconds": 4,
+    "measure_end_ns": 4306756500522,
+    "measure_seconds": 6,
+    "start_ns": 4299756500522,
+    "warmup_end_ns": 4300756500522,
+    "warmup_seconds": 1
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "cell": "C",
+  "launch": [],
+  "plan": "/home/chandra/Projects/campusly-messaging-f3.2/.local/f3.2/qualification/cluster-20261207T034348Z/private/plan-pilot-small.json",
+  "plan_sha256": "ee988e39f06e1f34ca969b20c3d67c8945fcc44d3cff33d1df6cc80928e29fb3",
+  "rep": 0,
+  "run_dir": "/home/chandra/Projects/campusly-messaging-f3.2/.local/f3.2/qualification/cluster-20261207T034348Z/private/runs/f3.2-cluster-pilot-C-r0-s900-20261207T042302Z",
+  "run_id": "f3.2-cluster-pilot-C-r0-s900-20261207T042302Z",
+  "run_kind": "pilot",
+  "seed": 900,
+  "telemetry": {
+    "api": {
+      "bytes": 414614,
+      "records": 17
+    },
+    "edge": {
+      "bytes": 840806,
+      "records": 37
+    },
+    "generator": {
+      "bytes": 5589217,
+      "records": 270
+    },
+    "postgres": {
+      "bytes": 1960158,
+      "records": 85
+    },
+    "redis": {
+      "bytes": 2579740,
+      "records": 113
+    }
+  }
+}
