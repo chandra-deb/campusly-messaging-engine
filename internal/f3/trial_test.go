@@ -204,7 +204,7 @@ func TestTrialMixedRooms(t *testing.T) {
 		for _, f := range fetches {
 			if f.Recipient == rr.Recipient && f.RoomID == rr.RoomID && f.After < rr.Seq && rr.Seq <= *f.AppliedThrough {
 				matches++
-				if rr.Trigger != f.Trigger || f.EndNS > *rr.AppliedNS || (rr.HintNS != nil && (f.Seq != rr.Seq || f.StartNS < *rr.HintNS)) {
+				if rr.Trigger != f.Trigger || f.StartNS > *rr.AppliedNS || f.EndNS < *rr.AppliedNS || (rr.HintNS != nil && (f.Seq != rr.Seq || f.StartNS < *rr.HintNS)) {
 					t.Fatalf("bad fetch attribution %+v %+v", f, rr)
 				}
 			}

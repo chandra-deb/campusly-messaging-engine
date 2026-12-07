@@ -457,6 +457,9 @@ func catchUp(
 				break
 			}
 		}
+		// The request interval covers applying the returned bodies, so
+		// every recipient applied_ns is inside its covering fetch window.
+		fetch.EndNS = MonotonicNS()
 		if err == nil && applyErr == nil && *cursor == after {
 			fetch.Error = "not_visible"
 		}
