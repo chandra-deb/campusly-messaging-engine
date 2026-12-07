@@ -10,7 +10,10 @@ that needs it.
     cluster.py deploy  --key-file KEY --journal DIR
     cluster.py route   --key-file KEY --journal DIR
     cluster.py status  --key-file KEY --journal DIR
-    cluster.py trial   --key-file KEY --journal DIR
+    cluster.py reset   --key-file KEY --journal DIR
+    cluster.py trial   --key-file KEY --journal DIR \
+                       [--plan PLAN] [--cell C|D] [--rep N] [--seed N] \
+                       [--run-kind functional|pilot|accepted_candidate]
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import freestyle  # noqa: E402
+from trial import KINDS as TRIAL_KINDS, validate_plan as validate_trial_plan  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 CLUSTER_DIR = Path("deployments/cluster")
@@ -524,7 +528,87 @@ fi
     return report
 
 
-def trial(api: freestyle.Freestyle, state: dict, private: Path, journal: Path) -> dict:
+def probe_ready(api: freestyle.Freestyle, state: dict, role: str, url: str,
+                attempts: int = 40) -> str:
+    """Poll a role-local readiness endpoint and return its status."""
+    script = f"""
+set -u
+python3 -c 'import urllib.error, urllib.request
+try:
+    print(urllib.request.urlopen("{url}", timeout=2).status)
+except urllib.error.HTTPError as exc:
+    print(exc.code)
+except OSError as exc:
+    print(type(exc).__name__)'
+"""
+    status = ""
+    for _ in range(attempts):
+        status = execute(api, state, role, script)["stdout"].strip()
+        if status == "200":
+            return status
+        time.sleep(2)
+    fail(f"{role} readiness at {url} never returned 200: {status}")
+
+
+def reset(api: freestyle.Freestyle, state: dict, private: Path) -> dict:
+    """Return the disposable lab to one measured starting state.
+
+    The PostgreSQL volume is recreated, so ``init-db.sh`` runs again and
+    every role credential is applied to an empty database. The one-shot
+    migration is then applied before any long-lived consumer starts. Redis
+    carries no persistence, so it needs no equivalent step, but api, worker
+    and edge are recreated so no pool connection survives the reset.
+    """
+    report = {}
+
+    # 1. Drop the database volume and start PostgreSQL from an empty one.
+    execute(api, state, "postgres",
+            f"set -eu\n{compose('postgres', 'down -v --remove-orphans')}")
+    execute(api, state, "postgres",
+            f"set -eu\n{compose('postgres', 'up -d --remove-orphans')}")
+    report["postgres"] = wait_service(api, state, "postgres", "db")
+
+    # 2. Migrate the empty database synchronously. A one-off container
+    #    returns the migration exit status directly.
+    execute(api, state, "api",
+            f"set -eu\n{compose('api', 'run --rm --no-deps migrate')}")
+    report["migrate"] = "exited 0"
+
+    # 3. Recreate the long-lived roles against the fresh database. The API
+    #    verifies schema compatibility at startup, the worker checks DB and
+    #    publish, and the edge checks DB and subscribe.
+    execute(api, state, "api",
+            f"set -eu\n{compose('api', 'up -d --force-recreate --no-deps api worker ingress')}")
+    execute(api, state, "edge",
+            f"set -eu\n{compose('edge', 'up -d --force-recreate --no-deps edge')}")
+    report["api"] = wait_service(api, state, "api", "api", healthy=False)
+    report["worker"] = wait_service(api, state, "api", "worker", healthy=False)
+    report["ingress"] = wait_service(api, state, "api", "ingress", healthy=False)
+    report["edge"] = wait_service(api, state, "edge", "edge", healthy=False)
+    report["worker_ready"] = probe_ready(
+        api, state, "api", "http://127.0.0.1:8091/readyz")
+    report["proxy_ready"] = probe_ready(
+        api, state, "api", "http://127.0.0.1:8094/readyz")
+    report["edge_ready"] = probe_ready(
+        api, state, "edge", "http://127.0.0.1:8093/readyz")
+    return report
+
+
+def new_run_id(private: Path, kind: str, cell: str, rep: int, seed: int) -> str:
+    """Build a collision-free run ID from the trial identity and UTC time."""
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    base = f"f3.2-cluster-{kind}-{cell}-r{rep}-s{seed}-{stamp}"
+    run_id = base
+    suffix = 2
+    while (private / "runs" / run_id).exists():
+        run_id = f"{base}-{suffix}"
+        suffix += 1
+    return run_id
+
+
+def trial(api: freestyle.Freestyle, state: dict, private: Path, journal: Path,
+          plan_path: Path | None, cell: str, rep: int, seed: int,
+          run_kind: str) -> dict:
     domain = state["tls"]["domain"] if state["tls"] else None
     if not domain:
         fail("publish the TLS route before running a trial")
@@ -534,25 +618,36 @@ def trial(api: freestyle.Freestyle, state: dict, private: Path, journal: Path) -
         time.sleep(2)
     else:
         fail(f"the managed route for {domain} never answered with a verified certificate")
-    run_id = f"f3.2-cluster-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
-    plan = private / "plan-functional.json"
-    if not plan.exists():
-        write_private(plan, json.dumps({
-            "schema_version": 1, "architecture": "A2", "run_kind": "functional",
-            "readers": 4,
-            "workload": {"arrival": "fixed", "offered_rate_per_second": 2,
-                         "warmup_seconds": 1, "measure_seconds": 6, "drain_seconds": 4,
-                         "payload_sizes": [128], "payload_mix": [1], "max_in_flight": 4,
-                         "history_page_limit": 100, "fetch_retry_millis": 5,
-                         "fetch_timeout_millis": 2000},
-        }, indent=2) + "\n")
+    if plan_path is None:
+        if run_kind != "functional":
+            fail(f"--plan is required for a {run_kind} trial")
+        plan = private / "plan-functional.json"
+        if not plan.exists():
+            write_private(plan, json.dumps({
+                "schema_version": 1, "architecture": "A2", "run_kind": "functional",
+                "readers": 4,
+                "workload": {"arrival": "fixed", "offered_rate_per_second": 2,
+                             "warmup_seconds": 1, "measure_seconds": 6, "drain_seconds": 4,
+                             "payload_sizes": [128], "payload_mix": [1], "max_in_flight": 4,
+                             "history_page_limit": 100, "fetch_retry_millis": 5,
+                             "fetch_timeout_millis": 2000},
+            }, indent=2) + "\n")
+    else:
+        plan = plan_path.resolve()
+        if not plan.is_file():
+            fail(f"plan does not exist: {plan}")
+    document = json.loads(plan.read_bytes())
+    validate_trial_plan(document)
+    if document["run_kind"] != run_kind:
+        fail(f"plan run_kind={document['run_kind']} does not match --run-kind={run_kind}")
+    run_id = new_run_id(private, run_kind, cell, rep, seed)
     run_dir = private / "runs" / run_id
     run_dir.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     config = private / f"config-{run_id}.json"
     subprocess.run([
         sys.executable, "-B", str(ROOT / "scripts/f3.2/trial.py"), "prepare",
-        "--plan", str(plan), "--run-id", run_id, "--cell", "C", "--rep", "0",
-        "--seed", "101", "--run-dir", str(run_dir), "--private-config", str(config),
+        "--plan", str(plan), "--run-id", run_id, "--cell", cell, "--rep", str(rep),
+        "--seed", str(seed), "--run-dir", str(run_dir), "--private-config", str(config),
         "--issuer-dir", str(ROOT / ".local/issuer"),
         "--devissuer", str(ROOT / ".local/devissuer"),
         "--api", f"https://{domain}", "--websocket", f"wss://{domain}/v1/ws",
@@ -582,7 +677,7 @@ chmod 700 {REMOTE}
     upload(api, state, "generator", archive, f"{REMOTE}/trial-bundle.tar.gz")
     take_ownership(api, state, "generator")
 
-    start_telemetry(api, state, run_id, "C", 0)
+    start_telemetry(api, state, run_id, cell, rep)
     launch = execute(api, state, "generator", f"""
 set -eu
 rm -rf {REMOTE}/trial
@@ -601,17 +696,27 @@ python3 -B scripts/f3.2/trial.py run --run-dir runs/{run_id} \
     telemetry = collect_telemetry(api, state, run_dir)
     subprocess.run([sys.executable, "-B", str(ROOT / "scripts/f3.2/trial.py"), "seal",
                     "--run-dir", str(run_dir)], check=True)
-    return {"run_id": run_id, "run_dir": str(run_dir), "telemetry": telemetry,
+    return {"run_id": run_id, "run_kind": run_kind, "cell": cell, "rep": rep,
+            "seed": seed, "plan": str(plan), "plan_sha256": hashlib.sha256(
+                plan.read_bytes()).hexdigest(), "run_dir": str(run_dir),
+            "telemetry": telemetry,
             "launch": launch["stdout"].strip().splitlines()[-3:]}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for action in ("deploy", "route", "status", "trial"):
+    for action in ("deploy", "route", "status", "reset", "trial"):
         command = commands.add_parser(action)
         command.add_argument("--key-file", type=Path, required=True)
         command.add_argument("--journal", type=Path, required=True)
+        if action == "trial":
+            command.add_argument("--plan", type=Path)
+            command.add_argument("--cell", choices=("C", "D"), default="C")
+            command.add_argument("--rep", type=int, default=0)
+            command.add_argument("--seed", type=int, default=101)
+            command.add_argument("--run-kind", choices=TRIAL_KINDS,
+                                 default="functional")
     args = parser.parse_args()
     os.umask(0o077)
     journal = args.journal.resolve()
@@ -625,8 +730,11 @@ def main() -> int:
         result = deploy(api, state, private)
     elif args.action == "route":
         result = publish_route(api, state, journal)
+    elif args.action == "reset":
+        result = reset(api, state, private)
     elif args.action == "trial":
-        result = trial(api, state, private, journal)
+        result = trial(api, state, private, journal, args.plan, args.cell,
+                       args.rep, args.seed, args.run_kind)
     else:
         result = status(api, state)
     print(json.dumps(result, indent=2, sort_keys=True))

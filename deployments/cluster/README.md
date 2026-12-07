@@ -65,6 +65,14 @@ python3 -B scripts/f3.2/cluster.py deploy --key-file KEY --journal CLUSTER
 python3 -B scripts/f3.2/cluster.py route --key-file KEY --journal CLUSTER
 python3 -B scripts/f3.2/cluster.py trial --key-file KEY --journal CLUSTER
 
+# A pilot uses an explicit plan and identity. Reset the disposable database
+# between paired blocks: the volume is recreated (init-db.sh runs again), the
+# one-shot migration is applied, and the long-lived roles are recreated.
+python3 -B scripts/f3.2/cluster.py reset --key-file KEY --journal CLUSTER
+python3 -B scripts/f3.2/cluster.py trial --key-file KEY --journal CLUSTER \
+  --plan CLUSTER/private/plan-pilot.json --run-kind pilot \
+  --cell C --rep 0 --seed 101
+
 # 4. Tear down and confirm the inventory is empty.
 python3 -B scripts/f3.2/freestyle.py down --key-file KEY --journal CLUSTER/private/journal.json
 python3 -B scripts/f3.2/freestyle.py inventory --key-file KEY
