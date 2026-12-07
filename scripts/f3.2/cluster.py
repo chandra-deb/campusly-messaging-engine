@@ -273,8 +273,11 @@ def build_proxy_image(tag: str) -> Path:
     """Build the ingress proxy image once, cached against binary and tag."""
     source = ROOT / "deployments/cluster/proxy"
     binary = source / "f32proxy"
+    # The runtime image is `scratch`: a cgo-linked binary would fail at
+    # exec with ENOENT because the dynamic loader is absent.
     subprocess.run([go_binary(), "build", "-trimpath", "-ldflags=-s -w",
-                    "-o", str(binary), "."], cwd=source, check=True)
+                    "-o", str(binary), "."], cwd=source, check=True,
+                   env={**os.environ, "CGO_ENABLED": "0", "GOOS": "linux"})
     identity = f"{hashlib.sha256(binary.read_bytes()).hexdigest()} {tag}\n"
     archive = ROOT / ".local/f32-ingress-image.tar.gz"
     stamp = ROOT / ".local/f32-ingress-image.sha256"
