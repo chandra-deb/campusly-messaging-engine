@@ -76,7 +76,11 @@ services:
       # The managed route is the admission control for this listener; the
       # VM firewall admits only 80, 443 and 53 from the internet.
       PROXY_LISTEN_ADDR: 0.0.0.0:18080
-      PROXY_ADMIN_ADDR: 127.0.0.1:8094
+      # The host publishes this on 127.0.0.1 only. Binding container
+      # loopback would be unreachable through Docker's forwarding, which
+      # targets the container address; this interface stays on the
+      # private compose network.
+      PROXY_ADMIN_ADDR: 172.31.240.11:8094
       API_UPSTREAM: http://172.31.240.10:8090
       EDGE_UPSTREAM: ${EDGE_WS_URL:?run the cluster driver}
       PROXY_LOG_REQUESTS: "true"
