@@ -144,9 +144,12 @@ completion stamped on a generator clock while five guests keep their own, a
 2. The outbox `created_at` is a database timestamp and the applied time is
    monotonic on the generator. Why can they not be subtracted, and what
    does a four-sample `sync_uncertainty_ns` actually bound?
-3. Gate 5 reports `149,999` frames but `120,000/120,000` bodies. What is
-   the difference between outer-window integer conservation and
-   interior-window rate attribution?
+3. Gate 5 reports `149,999` `publish_subscriber_sum` / frames (`C-r0`) or
+   `149,975` `publish_subscriber_sum` / `149,880` WS hints (`C-r3`) while
+   `150,000/150,000` total trial bodies (`120,000/120,000` measure bodies)
+   are verified. How do raw `recipients.jsonl` and flat trailing scrapes
+   distinguish a clean-shutdown reader exit after recovery from a 1 s scrape
+   lag or a lost message?
 4. At 08:00 UTC the `overhead-on` p99 jumps to 832.6 ms while
    `probe-generator` records `tls=372.3 ms` and `http_total=547.5 ms` on a
    static `GET /` → `404`. What did that prove, and why is the 404 a

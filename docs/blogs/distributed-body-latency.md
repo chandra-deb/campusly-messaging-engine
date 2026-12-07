@@ -64,7 +64,7 @@ Freestyle TLS ingress jitter burst around `08:00 UTC`: ten probes at 50 ms or
 above, peaking at **`tls=372.3 ms` and `http_total=547.5 ms`**. Server-side
 work did not move: API history p99 was `97.2 ms` versus `95.8 ms` on the clean
 `100×5 C` run, Edge revalidation p99 `94.5 ms` versus `95.0 ms`, and client
-CPU `11.86 s` ON versus `12.00 s` OFF. The clean-ingress telemetry-ON cell
+CPU `11.86 s` ON versus `12.01 s` OFF. The clean-ingress telemetry-ON cell
 (`p50=203.8 / p99=387.6 ms`) matched or beat telemetry-OFF
 (`207.8 / 431.5 ms`). The collector was innocent; the shared ingress was not.
 
@@ -105,17 +105,22 @@ cell medians at `230.7 / 388.0 / 507.9 ms` and the paired medians at
 or which interrupted attempt you keep.
 
 Eight of the ten trials matched all six Gate 5 conservation counts to the
-exact integer. On `C-r0` and `C-r3`, the 1-second Prometheus outer scrape
-lagged the final drain write by `<0.08%` while `100%` of bodies were
-independently verified — a scrape boundary, not a lost message. No passing
-trial was re-run and no failed attempt was dropped.
+exact integer. On `C-r0` (`149,999` outbox subscriber deliveries/frames,
+`149,908` WS hints) and `C-r3` (`149,975` outbox subscriber deliveries,
+`149,974` frames, `149,880` WS hints; `750/750` outbox publishes complete on
+both), raw `recipients.jsonl` confirms that all `200/200` readers applied the
+final `seq=750` body via `trigger="recovery"` (triggered on `senderDone` /
+piggyback history fetch) and cleanly closed their WebSockets before the worker
+and edge finished delivering the final hint — a `≤0.08%` (`0.061%`/`0.080%`)
+clean-shutdown tail while `100%` of bodies were independently verified. No
+passing trial was re-run and no failed attempt was dropped.
 
 ## The twist nobody guessed before reading `pg_stat_statements`
 
 The obvious suspect for a hot room is the broker. Redis was capped at
 `1.0 vCPU / 2 GiB` precisely to make saturation visible. It never came close:
 **5.0%–6.1%** of its vCPU cap in Cell C (`2.2%–2.8%` in Cell D), `1.42–1.44 MiB`
-peak heap, `320 KB/s` outbound. Edge hint writes averaged `~0.05 ms`
+peak heap, `320 KiB/s` outbound. Edge hint writes averaged `~0.05 ms`
 (`p99 ≈ 0.496 ms`). One hundred and fifty thousand fanout frames per trial
 did not make Redis the line.
 

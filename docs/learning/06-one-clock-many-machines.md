@@ -57,7 +57,7 @@ flowchart LR
     end
     VRULES["Five explicit VPC allow rules"]
     CLIENT -->|"HTTPS and WSS 443"| PUBFW
-    GEN -->|"HTTPS GET / and WSS /v1/ws"| PUBFW
+    GEN -->|"HTTPS /v1, GET /, and WSS /v1/ws"| PUBFW
     PUBFW -->|"TLS terminated by provider"| TLS
     TLS -->|"HTTP to 18080"| PROXY
     PROXY -->|"/v1/ws"| EDGE
@@ -268,7 +268,7 @@ ingress jitter episode: ten samples at or above 50 ms, peaking at
 `100×5 C` and `200×5 C` runs peaked at `63.8 ms` and `97.9 ms`. Server-side
 work did not move: API history p99 was `97.2 ms` on the affected run versus
 `95.8 ms` on the clean run; edge revalidation p99 was `94.5 ms` versus
-`95.0 ms`. Client CPU was `11.86 s` with telemetry on and `12.00 s` with it
+`95.0 ms`. Client CPU was `11.86 s` with telemetry on and `12.01 s` with it
 off. Comparing clean-ingress telemetry-on (`p50 = 203.8 ms`,
 `p99 = 387.6 ms`) with telemetry-off (`207.8 / 431.5 ms`) showed no
 measurable collector overhead.
@@ -289,7 +289,7 @@ The obvious suspect for a hot room is the broker, so Redis was capped at
 [compose.redis.yaml:30](../../deployments/cluster/compose.redis.yaml#L30)).
 It never came close. Across the five Cell C trials Redis used `5.0%–6.1%`
 of its one-vCPU cap, held `1.42 MiB` of peak heap, and moved
-`320.0–321.1 KB/s` outbound. Worker `publish` averaged `0.75–1.16 ms`;
+`320.0–321.1 KiB/s` outbound. Worker `publish` averaged `0.75–1.16 ms`;
 edge `hint_write` averaged `0.051–0.054 ms` with p99 `0.496 ms`. Roughly
 150,000 fanout frames per trial did not make Redis the line.
 
@@ -384,7 +384,7 @@ hold the chapter to.
 | One endpoint, one clock | A hint is not a body; a sender ACK is not delivery. Cross-host timestamps cannot be subtracted. | Scheduled send and applied body are stamped in one generator process: [trial.go:25](../../internal/f3/trial.go#L25), [send.go:183](../../internal/f3/send.go#L183), [read.go:436](../../internal/f3/read.go#L436). |
 | Room-qualified identity plus an independent canonical oracle | `seq = 1` occurs once per room; a sequence-only join loses rooms and readers. ACKs cannot verify themselves. | Canonical key `(room_id, seq)`: [analyze.py:1472](../experiments/f3.2/analysis/analyze.py#L1472); recipient key `(room_id, seq, reader)`: [analyze.py:1735](../experiments/f3.2/analysis/analyze.py#L1735); post-run audit: [trial.py:301](../../scripts/f3.2/trial.py#L301); eight-room Gate 5 assertion: [cluster.py:1091](../../scripts/f3.2/cluster.py#L1091). |
 | Gate 5 six-point conservation | Writes, subscriptions, broker deliveries, received frames, WebSocket hints and applied bodies must reconcile. A missing counter is not a zero. | Six checks in [analyze_telemetry.py:2547](../experiments/f3.2/analysis/analyze_telemetry.py#L2547), invoked by the functional gate at [cluster.py:1086](../../scripts/f3.2/cluster.py#L1086). |
-| Outer window for integers, interior window for rates | The 1 s scrape can end before the final drain write, while 100% of bodies are still verified on the generator clock. | Outer first/last sample: [analyze_telemetry.py:654](../experiments/f3.2/analysis/analyze_telemetry.py#L654); interior boundary exclusion: [analyze_telemetry.py:621](../experiments/f3.2/analysis/analyze_telemetry.py#L621). |
+| Outer window for integers, interior window for rates | Outer boundaries capture whole-run monotonic deltas while interior boundaries exclude `sync_uncertainty_ns` edges for unbiased rate attribution; any early WebSocket close after recovery-fetch completion still shows up in Gate 5 while 100% of bodies are verified on the generator clock. | Outer first/last sample: [analyze_telemetry.py:654](../experiments/f3.2/analysis/analyze_telemetry.py#L654); interior boundary exclusion: [analyze_telemetry.py:621](../experiments/f3.2/analysis/analyze_telemetry.py#L621); clean reader exit after recovery: [read.go:251](../../internal/f3/read.go#L251), [read.go:286](../../internal/f3/read.go#L286). |
 | Strict Redis cgroup cap | The broker must be provably capped at `1.0 vCPU / 2 GiB`, or "Redis has headroom" is not a controlled statement. | Compose cap: [compose.redis.yaml:29](../../deployments/cluster/compose.redis.yaml#L29), [compose.redis.yaml:30](../../deployments/cluster/compose.redis.yaml#L30); analyzer reads the cgroup quota and memory limit and **fails** under `--strict-redis-cap` on a mismatch: [analyze_telemetry.py:2159](../experiments/f3.2/analysis/analyze_telemetry.py#L2159). |
 | Least-privilege telemetry | The observer must not be able to change the service or read its content. | `f32_telemetry` is `NOSUPERUSER`, has no schema rights, gets `pg_read_all_stats`, and defaults to read-only transactions: [init-telemetry.sh:13](../../deployments/cluster/init-telemetry.sh#L13), [init-telemetry.sh:21](../../deployments/cluster/init-telemetry.sh#L21); the pg client also forces `default_transaction_read_only=on` and a 5 s statement timeout: [services.py:350](../../scripts/f3.2/telemetry/services.py#L350). Redis `monitor` is `resetchannels -@all +ping +info +pubsub\|numsub`: [compose.redis.yaml:52](../../deployments/cluster/compose.redis.yaml#L52); the collector issues only `INFO` and `PUBSUB NUMSUB`: [services.py:812](../../scripts/f3.2/telemetry/services.py#L812). |
 | `require_telemetry_pass` | A trial with a telemetry hole must not become baseline evidence merely because its client numbers look good. | Declared in the frozen manifest: [manifest.json:199](../experiments/f3.2/manifest.json#L199). All ten candidate trials report `telemetry = pass` (`7/7`). **Audit note:** the flag is a manifest policy, not a branch read by the per-trial analyzer; today it is satisfied by evidence review, not by a hard eligibility gate. F4 should wire it into trial eligibility. |
@@ -410,8 +410,8 @@ stateDiagram-v2
     Planned --> PreservedAttempt: prepare fails with URLError
     Prepared --> Observing: four clock probes and collectors
     Observing --> Running: detached f3load
-    Observing --> Sealed: controller interruption but evidence recovered
     Running --> Sealed: exit code, audit and checksums
+    Running --> Sealed: controller stop interruption with evidence recovered
     Sealed --> Candidate: qualification candidate
     Sealed --> Rejected: correctness flag
     Sealed --> Incomplete: missing evidence
@@ -477,15 +477,22 @@ the preserved interruption:
    **`+34.2 / +58.4 / +103.4 ms`** (means `+38.7 / +60.7 / +126.1 ms`).
 
 Eight of ten trials matched all six Gate 5 counts to the exact integer. On
-`C-r0` and `C-r3`, the 1 s Prometheus outer scrape lagged the final drain
-write by less than `0.08%` — `149,999` frames and `149,908` hints on
-`C-r0`; `149,975` publishes, `149,974` frames and `149,880` hints on
-`C-r3` — while `100%` of bodies (`120,000/120,000` measure bodies and
-`150,000/150,000` total trial bodies) were independently verified. That is
-a scrape boundary, not a lost message. The preserved `win1 C-r2` attempt
-completed `120,000/120,000` bodies but lost its terminal `sample_stop`
-record to a controller `URLError`, failing `collector_health` and
-`run_id_integrity`; it is retained and used in the
+`C-r0` and `C-r3`, raw `recipients.jsonl` and [read.go:251](../../internal/f3/read.go#L251)
+/ [read.go:286](../../internal/f3/read.go#L286) show that all `200/200` readers
+applied the final `seq=750` body via `trigger="recovery"` (triggered on
+`senderDone` or piggyback history fetch) and cleanly closed their WebSockets
+before the worker finished publishing `seq=750` (`publish_subscriber_sum`:
+`149,999` on `C-r0`, `149,975` on `C-r3`, with `750/750` outbox publishes
+complete) and/or before the edge finished writing the final hint frame
+(`149,908` on `C-r0`, `149,880` on `C-r3`), a clean-shutdown shortfall of
+`≤0.08%` (`0.061%` / `0.080%`) while `100%` of bodies (`120,000/120,000`
+measure bodies and `150,000/150,000` total trial bodies) were independently
+verified. That is a clean-shutdown reader-exit race after recovery, not a
+lost message. The preserved `win1 C-r2` attempt completed `120,000/120,000`
+bodies (and showed the same recovery-exit pattern at `149,988` frames /
+`149,938` hints with `150,000` outbox subscriber deliveries) but lost its
+terminal `sample_stop` record to a controller `URLError`, failing
+`collector_health` and `run_id_integrity`; it is retained and used in the
 sensitivity check, not promoted.
 
 The mechanism table is equally narrow:
@@ -494,9 +501,9 @@ The mechanism table is equally narrow:
 | --- | ---: | ---: |
 | Redis cgroup CPU, share of 1 vCPU | `5.0%–6.1%` | `2.2%–2.8%` |
 | Redis peak heap | `1.42 MiB` | `1.42–1.44 MiB` |
-| Redis outbound | `320.0–321.1 KB/s` | `45.7–45.8 KB/s` |
-| Top SQL execution, 117 s interior | `17.6–22.1 s` | — |
-| PostgreSQL revalidation SQL mean | `0.036–0.054 ms` | `0.039–0.072 ms` |
+| Redis outbound | `320.0–321.1 KiB/s` | `45.7–45.8 KiB/s` |
+| Top SQL execution, 117 s interior | `17.6–22.1 s` | `5.35–5.90 s` |
+| PostgreSQL revalidation SQL mean | `0.036–0.054 ms` | `0.039–0.073 ms` |
 | PostgreSQL history SQL mean | `0.111–0.150 ms` | `0.141–0.164 ms` |
 | API history handler mean | `37.2–59.7 ms` | `16.6–18.5 ms` |
 | Edge revalidation handler mean | `41.4–44.4 ms` | `14.0–16.5 ms` |
@@ -647,17 +654,21 @@ and diagnostic, not measurements.
    publish time and the edge's host revalidation time; those are diagnostic
    witnesses with their own clock domains.
 
-2. **Gate 5 is missing one frame but all bodies are verified. How is that
-   not a lost message?** The six counts are read at the outer-window
-   boundaries. Five are monotonic counters; the subscription check uses a
-   gauge. Body completeness is verified independently from the recipient
-   records and the post-run canonical audit. A 1 s
-   scrape can end just before the final drain write; that produces
-   `149,999` instead of `150,000` frames without losing a body. The
-   distinction is only defensible because the outer/integer and
-   interior/rate windows are separate
-   ([analyze_telemetry.py:654](../experiments/f3.2/analysis/analyze_telemetry.py#L654)).
-   If the canonical audit also missed a body, the trial would fail.
+2. **Gate 5 is missing one frame (or up to 120 WS hints) on `C-r0`/`C-r3`,
+   yet all `120,000/120,000` measure bodies and `150,000/150,000` total
+   bodies are verified. How is that not a lost message?** In `C-r0` and
+   `C-r3`, raw telemetry shows `messaging_outbox_published_total` already at
+   `750/750` and active connections flat at `0` across 4–5 trailing scrapes —
+   so it is **not** a 1 s scrape-boundary lag. Instead, `raw/recipients.jsonl`
+   and [read.go:251](../../internal/f3/read.go#L251) /
+   [read.go:286](../../internal/f3/read.go#L286) prove that all `200/200`
+   readers applied `seq=750` via `trigger="recovery"` (after `senderDone` /
+   piggyback history fetch) and cleanly closed their WebSockets before the
+   worker published `seq=750` (`1` unsubscribed early on `C-r0` → `149,999`
+   `publish_subscriber_sum`; `25` on `C-r3` → `149,975`) and/or before the
+   edge finished writing the final hint frame (`149,908` / `149,880`,
+   `≤0.08%`). Because body completeness is verified independently by the
+   post-run canonical audit, a genuinely lost body would fail the trial.
 
 3. **Why does closing idle connections burn kernel CPU, and why not just
    raise `MaxIdleConns`?** Each closed connection ends a PostgreSQL backend
@@ -679,9 +690,15 @@ and diagnostic, not measurements.
    external ingress episode.
 
 5. **Why do Blocks 0 and 2 cross windows, and does the conclusion depend on
-   them?** The paired design randomizes C/D order within each block, but
-   provider windows are not infinite; two pairs landed in different
-   windows. The archived sensitivity check restricts to Blocks 1, 3 and 4,
+   them?** Window 1 completed all 10 scheduled trial attempts in `3,101 s`
+   (well within its `4,500 s` cap), so the window did not run out of time.
+   Blocks 0 and 2 crossed windows specifically because `win1 D-r0` failed
+   workstation `prepare` (`URLError`, zero load), `win1 C-r2` hit a
+   controller `stop_observers` `URLError` on `postgres` (missing
+   `sample_stop`), and `win2 C-r2` failed `prepare` (`URLError`, zero load),
+   requiring clean re-execution of those two failed slots in `win2` and
+   `win3` while preserving all three prior attempts and never re-running any
+   passing trial. The archived sensitivity check restricts to Blocks 1, 3 and 4,
    which are same-window, and the medians remain
    `+34.2 / +58.4 / +103.4 ms`. Substituting the preserved `win1 C-r2` for
    the `win3 C-r2` run also leaves the cell and paired medians unchanged.
