@@ -89,6 +89,10 @@ printf 'applying migrations\n'
 env "${env_common[@]}" .local/image/messaging migrate >"$work/logs/migrate.log" 2>&1
 
 printf 'starting api, worker, edge and ingress proxy\n'
+if ! command -v go >/dev/null; then
+  export PATH="$HOME/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.25.0.linux-amd64/bin:$PATH"
+fi
+( cd deployments/cluster/proxy && go build -trimpath -o ../../../.local/f32proxy . )
 env "${env_common[@]}" LISTEN_ADDR=127.0.0.1:18090 \
   .local/image/messaging >"$work/logs/api.log" 2>&1 &
 pids+=("$!")
@@ -100,9 +104,9 @@ env "${env_common[@]}" WS_LISTEN_ADDR=127.0.0.1:18092 OPS_LISTEN_ADDR=127.0.0.1:
   REDIS_URL="redis://edge:$REDIS_EDGE_PASSWORD@127.0.0.1:16379/0" \
   .local/image/messaging edge >"$work/logs/edge.log" 2>&1 &
 pids+=("$!")
-env PYTHONDONTWRITEBYTECODE=1 PROXY_LISTEN=127.0.0.1:18080 \
-  HTTP_TARGET=127.0.0.1:18090 WS_TARGET=127.0.0.1:18092 \
-  python3 -B deployments/cluster/ingress_proxy.py >"$work/logs/proxy.log" 2>&1 &
+env PROXY_LISTEN_ADDR=127.0.0.1:18080 PROXY_ADMIN_ADDR=127.0.0.1:18094 \
+  API_UPSTREAM=http://127.0.0.1:18090 EDGE_UPSTREAM=http://127.0.0.1:18092 \
+  .local/f32proxy >"$work/logs/proxy.log" 2>&1 &
 pids+=("$!")
 
 for _ in $(seq 1 60); do

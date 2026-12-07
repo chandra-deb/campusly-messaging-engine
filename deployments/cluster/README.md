@@ -9,7 +9,7 @@ rule cannot reach a data port even if it knows the address.
 | --- | --- | --- | --- |
 | postgres | `compose.postgres.yaml` | db | `<DB_BIND>:5432` |
 | redis | `compose.redis.yaml` | redis | `<REDIS_BIND>:6379` |
-| api | `compose.api.yaml` | migrate, api, worker, ingress | `<PROXY_BIND>:18080`, loopback 8091 |
+| api | `compose.api.yaml` | migrate, api, worker, ingress | `<PROXY_BIND>:18080`, loopback 8091 and 8094 |
 | edge | `compose.edge.yaml` | edge | `<EDGE_BIND>:8092`, loopback 8093 |
 
 ```mermaid
@@ -32,11 +32,22 @@ directory. Secrets are generated once with mode 0600 and never committed.
 Each file is complete for its role; the Compose files fail fast on a
 missing value rather than falling back to a default.
 
-`deployments/cluster/ingress_proxy.py` forwards bytes unchanged. It
-routes a request to the edge only when it carries `Upgrade: websocket`,
-which every WebSocket handshake does; everything else goes to the API on
-the same host. It terminates nothing, because the managed ingress already
-terminated TLS.
+`deployments/cluster/proxy` is a Go reverse proxy built as a static
+binary in a `scratch` image. It routes `/v1/ws` to the edge, every other
+`/v1/*` request to the API, and answers anything else itself, so the
+public listener is not a general relay to either upstream. It exposes
+`/healthz`, `/readyz` and `/metrics` on a loopback-only administration
+listener, and drains normal requests before closing hijacked WebSocket
+tunnels at shutdown.
+
+It accepts only private or loopback **IP-literal** upstreams, so the API
+is addressed over a fixed compose network (`172.31.240.10`) rather than a
+service name. The managed ingress already terminated TLS; the proxy
+forwards bytes and adds no TLS.
+
+```bash
+cd deployments/cluster/proxy && go test -race ./...
+```
 
 ## Operating it
 
@@ -80,6 +91,17 @@ that the canonical audit completes, and that the accepted write count
 equals the canonical history length. Its artifacts are disposable and
 make no capacity claim.
 
+`verify_static.py` checks the least-privilege and topology invariants
+without a cluster, and resolves every Compose file:
+
+```bash
+python3 -B deployments/cluster/verify_static.py
+```
+
+It asserts that no role receives a credential it has no use for, that
+data ports bind the private address while the proxy listens on all
+interfaces, and that the edge upstream is a private IP URL.
+
 The Compose files can be checked without a cluster once an env file
 exists for a role:
 
@@ -96,8 +118,10 @@ docker compose --env-file CLUSTER/private/api.env \
 - The engine image is built once on the controller and shipped with
   `docker save`, so both engine guests run identical bytes. Loading it
   needs roughly 30 MB of transfer per engine guest.
-- The ingress proxy is a lab shim, not a production edge. It has no
-  request limits and relies on the managed ingress for TLS and for
-  external admission.
+- The ingress proxy is a lab component, not a production edge. It has no
+  request-rate limiting and relies on the managed ingress for TLS and
+  for external admission. Its image is `scratch` with no shell, so
+  container healthchecks are impossible; the driver polls `/readyz` from
+  the host instead.
 - Migrations run once at stack start. A changed migration on a running
   disposable database needs a fresh volume.

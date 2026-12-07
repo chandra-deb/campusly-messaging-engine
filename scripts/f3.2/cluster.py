@@ -82,7 +82,8 @@ def ensure_secrets(private: Path) -> dict[str, str]:
     return values
 
 
-def role_files(private: Path, state: dict, image: str) -> dict[str, dict[str, Path]]:
+def role_files(private: Path, state: dict, image: str,
+               ingress_image: str) -> dict[str, dict[str, Path]]:
     """Render one env file per role and list what each guest receives."""
     values = ensure_secrets(private)
     guests = state["guest_specs"]
@@ -104,9 +105,10 @@ def role_files(private: Path, state: dict, image: str) -> dict[str, dict[str, Pa
                   **{key: values[key] for key in
                      ("REDIS_PASSWORD", "REDIS_TEST_PASSWORD",
                       "REDIS_EDGE_PASSWORD", "REDIS_MONITOR_PASSWORD")}},
-        "api": {**common, "MESSAGING_PASSWORD": values["MESSAGING_PASSWORD"],
+        "api": {**common, "INGRESS_IMAGE": ingress_image,
+                "MESSAGING_PASSWORD": values["MESSAGING_PASSWORD"],
                 "REDIS_PASSWORD": values["REDIS_PASSWORD"],
-                "EDGE_WS_TARGET": edge_ws,
+                "EDGE_WS_URL": f"http://{edge_ws}",
                 # The managed route, not the VPC rule, admits this port:
                 # it arrives over the guest's public path.
                 "PROXY_BIND": "0.0.0.0"},
@@ -217,17 +219,57 @@ def take_ownership(api: freestyle.Freestyle, state: dict, role: str) -> None:
             f'sudo -n chmod 700 {REMOTE}')
 
 
+def go_binary() -> str:
+    found = shutil.which("go")
+    if found:
+        return found
+    cached = Path.home() / "go/pkg/mod/golang.org/toolchain@v0.0.1-go1.25.0.linux-amd64/bin/go"
+    if cached.exists():
+        return str(cached)
+    fail("no Go toolchain found for the ingress proxy")
+
+
+def build_proxy_image(tag: str) -> Path:
+    """Build the ingress proxy image once, cached against binary and tag."""
+    source = ROOT / "deployments/cluster/proxy"
+    binary = source / "f32proxy"
+    subprocess.run([go_binary(), "build", "-trimpath", "-ldflags=-s -w",
+                    "-o", str(binary), "."], cwd=source, check=True)
+    identity = f"{hashlib.sha256(binary.read_bytes()).hexdigest()} {tag}\n"
+    archive = ROOT / ".local/f32-ingress-image.tar.gz"
+    stamp = ROOT / ".local/f32-ingress-image.sha256"
+    cached = stamp.exists() and stamp.read_text() == identity and archive.exists()
+    if not cached:
+        subprocess.run(["docker", "build", "-q", "-t", tag, "-f",
+                        str(source / "Dockerfile"), str(source)],
+                       check=True, stdout=subprocess.DEVNULL)
+        with archive.open("wb") as raw:
+            save = subprocess.Popen(["docker", "save", tag], stdout=subprocess.PIPE)
+            subprocess.run(["gzip", "-9"], stdin=save.stdout, stdout=raw, check=True)
+            save.wait()
+            if save.returncode != 0:
+                fail("docker save failed for the ingress proxy")
+        stamp.write_text(identity, encoding="utf-8")
+    os.chmod(archive, 0o600)
+    os.chmod(stamp, 0o600)
+    return archive
+
+
 def deploy(api: freestyle.Freestyle, state: dict, private: Path) -> dict:
     tag = "f32-engine:lab"
+    ingress_tag = "f32-ingress:lab"
     archive = build_image(tag)
+    ingress_archive = build_proxy_image(ingress_tag)
+    ingress_id = subprocess.check_output(
+        ["docker", "image", "inspect", "--format", "{{.Id}}", ingress_tag], text=True).strip()
     image_id = subprocess.check_output(
         ["docker", "image", "inspect", "--format", "{{.Id}}", tag], text=True).strip()
-    files = role_files(private, state, tag)
+    files = role_files(private, state, tag, ingress_tag)
     report = {"image": tag, "image_id": image_id, "guests": {}}
 
     base_images = {"postgres": ("postgres:15-alpine",),
                    "redis": ("redis:alpine",),
-                   "api": ("python:3.12-alpine",),
+                   "api": (),
                    "edge": ()}
     for role, uploads in files.items():
         execute(api, state, role,
@@ -255,6 +297,14 @@ def deploy(api: freestyle.Freestyle, state: dict, private: Path) -> dict:
                              f"docker image inspect --format '{{{{.Id}}}}' {tag}")["stdout"].strip()
             if loaded != image_id:
                 fail(f"{role} loaded image {loaded}, expected {image_id}")
+            if role == "api":
+                upload(api, state, role, ingress_archive, f"{REMOTE}/ingress.tar.gz")
+                take_ownership(api, state, role)
+                loaded = execute(api, state, role,
+                                 f"set -eu; docker load -i {REMOTE}/ingress.tar.gz >/dev/null; "
+                                 f"docker image inspect --format '{{{{.Id}}}}' {ingress_tag}")["stdout"].strip()
+                if loaded != ingress_id:
+                    fail(f"api loaded ingress image {loaded}, expected {ingress_id}")
         else:
             take_ownership(api, state, role)
         report["guests"][role] = {"files": sorted(uploads),
@@ -283,6 +333,26 @@ docker inspect -f '{{{{.State.Status}}}} {{{{.State.ExitCode}}}}' "$cid"
     report["api"] = wait_service(api, state, "api", "api", healthy=False)
     report["worker"] = wait_service(api, state, "api", "worker", healthy=False)
     report["ingress"] = wait_service(api, state, "api", "ingress", healthy=False)
+    # The proxy image is `scratch` and has no shell for a container
+    # healthcheck, so readiness is polled from the host through its
+    # loopback-only administration listener.
+    probe = """
+set -u
+python3 -c 'import urllib.request
+try:
+    print(urllib.request.urlopen("http://127.0.0.1:8094/readyz", timeout=3).status)
+except OSError as exc:
+    print(type(exc).__name__)'
+"""
+    ready = ""
+    for _ in range(30):
+        ready = execute(api, state, "api", probe)["stdout"].strip()
+        if ready == "200":
+            break
+        time.sleep(2)
+    if ready != "200":
+        fail(f"ingress proxy never reported ready: {ready}")
+    report["proxy_ready"] = ready
 
     execute(api, state, "edge", f"set -eu\n{compose('edge', 'up -d --remove-orphans')}")
     report["edge"] = wait_service(api, state, "edge", "edge", healthy=False)
