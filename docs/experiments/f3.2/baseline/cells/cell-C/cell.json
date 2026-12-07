@@ -1,13 +1,19 @@
 {
   "acceptance": {
-    "accepted": false,
-    "accepted_run_ids": [],
+    "accepted": true,
+    "accepted_run_ids": [
+      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z",
+      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z",
+      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z",
+      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z",
+      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z"
+    ],
     "approval_sha256_by_run": {
-      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": null,
-      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": null,
-      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": null,
-      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": null,
-      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": null
+      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": "2d6f136207d735c22ccd8665fd24b24b9b56540091747dc62fd31fec5aa8891c",
+      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": "e52dd67442a21fa523779bedf2e8d72928bdedc76126b2bacf81483ea2a57fc6",
+      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": "4f5d964070610a0818900ddcc861f0f5c5b14fee8abb6a4e5f250ab0c4941ad7",
+      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": "d975d61d30e9efe81c48cc33b9c0fb84c8b74c37f32486bbadaebc17f98d32f3",
+      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": "4a490c2166612efab1a355eac23122f132375e650a8ef4b7bccab02b0cad08b1"
     },
     "cell": "C",
     "contract": "f3.2-cell-acceptance/v1",
@@ -36,63 +42,51 @@
       "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": "5c685e54138d138bfcbee20a168b370536709c02c8d7d7c39820c0edfca92274",
       "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": "6a04610e2281c98595d258ad86f0099630039642aceb5b210e1fe1c112d80e41"
     },
-    "reasons": [
-      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z: owner approval missing or invalid",
-      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z: owner approval missing or invalid",
-      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z: owner approval missing or invalid",
-      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z: owner approval missing or invalid",
-      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z: owner approval missing or invalid"
-    ],
+    "reasons": [],
     "rejected_by_owner_run_ids": [],
     "rejected_run_ids": [],
-    "unapproved_run_ids": [
-      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z",
-      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z",
-      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z",
-      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z",
-      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z"
-    ]
+    "unapproved_run_ids": []
   },
   "cell": "C",
   "contract": "f3.2-cell/v1",
   "descriptive": {
-    "accepted_trial_count": 0,
+    "accepted_trial_count": 5,
     "accepted_trials": {
       "distinct_bodies_per_offered": {
-        "count": 0,
-        "max": null,
-        "median": null,
-        "min": null
+        "count": 5,
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0
       },
       "measure_in_window_rate": {
-        "count": 0,
-        "max": null,
-        "median": null,
-        "min": null
+        "count": 5,
+        "max": 0.998625,
+        "median": 0.9983583333333333,
+        "min": 0.9978416666666666
       },
       "measure_through_drain_rate": {
-        "count": 0,
-        "max": null,
-        "median": null,
-        "min": null
+        "count": 5,
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0
       },
       "p50_ns": {
-        "count": 0,
-        "max": null,
-        "median": null,
-        "min": null
+        "count": 5,
+        "max": 270871357.0,
+        "median": 230665269.0,
+        "min": 225303199.0
       },
       "p95_ns": {
-        "count": 0,
-        "max": null,
-        "median": null,
-        "min": null
+        "count": 5,
+        "max": 465328061.0,
+        "median": 387992177.0,
+        "min": 374446005.0
       },
       "p99_ns": {
-        "count": 0,
-        "max": null,
-        "median": null,
-        "min": null
+        "count": 5,
+        "max": 583659403.0,
+        "median": 507858191.0,
+        "min": 448823348.0
       }
     },
     "all_trials": {
@@ -152,9 +146,9 @@
   },
   "per_trial": [
     {
-      "accepted": false,
-      "approval_sha256": null,
-      "approval_status": "missing",
+      "accepted": true,
+      "approval_sha256": "2d6f136207d735c22ccd8665fd24b24b9b56540091747dc62fd31fec5aa8891c",
+      "approval_status": "valid",
       "cell": "C",
       "claim_scope": "baseline_candidate_pending_owner_approval",
       "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
@@ -177,9 +171,7 @@
       "p95_ns": 379111459.0,
       "p99_ns": 448823348.0,
       "qualification_sha256": "54fa74fa9d492877e0785af4a088cd3fc5c65f7b282a516a5a0f0a259c50c8b0",
-      "reasons": [
-        "approval.json missing"
-      ],
+      "reasons": [],
       "rep": 0,
       "run_id": "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z",
       "run_kind": "accepted_candidate",
@@ -215,9 +207,9 @@
       "underpowered": false
     },
     {
-      "accepted": false,
-      "approval_sha256": null,
-      "approval_status": "missing",
+      "accepted": true,
+      "approval_sha256": "e52dd67442a21fa523779bedf2e8d72928bdedc76126b2bacf81483ea2a57fc6",
+      "approval_status": "valid",
       "cell": "C",
       "claim_scope": "baseline_candidate_pending_owner_approval",
       "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
@@ -240,9 +232,7 @@
       "p95_ns": 374446005.0,
       "p99_ns": 534100449.0,
       "qualification_sha256": "724d71eca86fcad074d16abe333c377d592acb5e61a4c89269f0baf26b0febad",
-      "reasons": [
-        "approval.json missing"
-      ],
+      "reasons": [],
       "rep": 1,
       "run_id": "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z",
       "run_kind": "accepted_candidate",
@@ -278,9 +268,9 @@
       "underpowered": false
     },
     {
-      "accepted": false,
-      "approval_sha256": null,
-      "approval_status": "missing",
+      "accepted": true,
+      "approval_sha256": "4f5d964070610a0818900ddcc861f0f5c5b14fee8abb6a4e5f250ab0c4941ad7",
+      "approval_status": "valid",
       "cell": "C",
       "claim_scope": "baseline_candidate_pending_owner_approval",
       "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
@@ -303,9 +293,7 @@
       "p95_ns": 465328061.0,
       "p99_ns": 583659403.0,
       "qualification_sha256": "d45f208b7ebea18cb621d93ee650f93e6f14dbd9946fe25cde5448b1ca549bc8",
-      "reasons": [
-        "approval.json missing"
-      ],
+      "reasons": [],
       "rep": 2,
       "run_id": "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z",
       "run_kind": "accepted_candidate",
@@ -341,9 +329,9 @@
       "underpowered": false
     },
     {
-      "accepted": false,
-      "approval_sha256": null,
-      "approval_status": "missing",
+      "accepted": true,
+      "approval_sha256": "d975d61d30e9efe81c48cc33b9c0fb84c8b74c37f32486bbadaebc17f98d32f3",
+      "approval_status": "valid",
       "cell": "C",
       "claim_scope": "baseline_candidate_pending_owner_approval",
       "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
@@ -366,9 +354,7 @@
       "p95_ns": 387992177.0,
       "p99_ns": 463961095.0,
       "qualification_sha256": "5c685e54138d138bfcbee20a168b370536709c02c8d7d7c39820c0edfca92274",
-      "reasons": [
-        "approval.json missing"
-      ],
+      "reasons": [],
       "rep": 3,
       "run_id": "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z",
       "run_kind": "accepted_candidate",
@@ -404,9 +390,9 @@
       "underpowered": false
     },
     {
-      "accepted": false,
-      "approval_sha256": null,
-      "approval_status": "missing",
+      "accepted": true,
+      "approval_sha256": "4a490c2166612efab1a355eac23122f132375e650a8ef4b7bccab02b0cad08b1",
+      "approval_status": "valid",
       "cell": "C",
       "claim_scope": "baseline_candidate_pending_owner_approval",
       "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
@@ -429,9 +415,7 @@
       "p95_ns": 400927181.0,
       "p99_ns": 507858191.0,
       "qualification_sha256": "6a04610e2281c98595d258ad86f0099630039642aceb5b210e1fe1c112d80e41",
-      "reasons": [
-        "approval.json missing"
-      ],
+      "reasons": [],
       "rep": 4,
       "run_id": "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z",
       "run_kind": "accepted_candidate",
@@ -469,11 +453,11 @@
   ],
   "provenance": {
     "approval_sha256": {
-      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": null,
-      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": null,
-      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": null,
-      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": null,
-      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": null
+      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": "2d6f136207d735c22ccd8665fd24b24b9b56540091747dc62fd31fec5aa8891c",
+      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": "e52dd67442a21fa523779bedf2e8d72928bdedc76126b2bacf81483ea2a57fc6",
+      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": "4f5d964070610a0818900ddcc861f0f5c5b14fee8abb6a4e5f250ab0c4941ad7",
+      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": "d975d61d30e9efe81c48cc33b9c0fb84c8b74c37f32486bbadaebc17f98d32f3",
+      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": "4a490c2166612efab1a355eac23122f132375e650a8ef4b7bccab02b0cad08b1"
     },
     "cell_manifest": null,
     "claim_scopes": [
@@ -550,12 +534,7 @@
   },
   "trials": 5,
   "warnings": [
-    "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z: candidate is not accepted",
     "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z: Gate 5 fail",
-    "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z: candidate is not accepted",
-    "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z: candidate is not accepted",
-    "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z: candidate is not accepted",
-    "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z: Gate 5 fail",
-    "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z: candidate is not accepted"
+    "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z: Gate 5 fail"
   ]
 }

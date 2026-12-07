@@ -1,12 +1,18 @@
 {
-  "accepted": false,
-  "accepted_run_ids": [],
+  "accepted": true,
+  "accepted_run_ids": [
+    "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z",
+    "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z",
+    "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z",
+    "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z",
+    "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z"
+  ],
   "approval_sha256_by_run": {
-    "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": null,
-    "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": null,
-    "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": null,
-    "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": null,
-    "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": null
+    "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": "2d6f136207d735c22ccd8665fd24b24b9b56540091747dc62fd31fec5aa8891c",
+    "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": "e52dd67442a21fa523779bedf2e8d72928bdedc76126b2bacf81483ea2a57fc6",
+    "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": "4f5d964070610a0818900ddcc861f0f5c5b14fee8abb6a4e5f250ab0c4941ad7",
+    "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": "d975d61d30e9efe81c48cc33b9c0fb84c8b74c37f32486bbadaebc17f98d32f3",
+    "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": "4a490c2166612efab1a355eac23122f132375e650a8ef4b7bccab02b0cad08b1"
   },
   "cell": "C",
   "contract": "f3.2-cell-acceptance/v1",
@@ -35,20 +41,8 @@
     "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": "5c685e54138d138bfcbee20a168b370536709c02c8d7d7c39820c0edfca92274",
     "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": "6a04610e2281c98595d258ad86f0099630039642aceb5b210e1fe1c112d80e41"
   },
-  "reasons": [
-    "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z: owner approval missing or invalid",
-    "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z: owner approval missing or invalid",
-    "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z: owner approval missing or invalid",
-    "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z: owner approval missing or invalid",
-    "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z: owner approval missing or invalid"
-  ],
+  "reasons": [],
   "rejected_by_owner_run_ids": [],
   "rejected_run_ids": [],
-  "unapproved_run_ids": [
-    "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z",
-    "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z",
-    "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z",
-    "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z",
-    "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z"
-  ]
+  "unapproved_run_ids": []
 }

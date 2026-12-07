@@ -1,6 +1,6 @@
-# F3.2 accepted-candidate distributed A2 baseline (2026-12-07)
+# F3.2 owner-accepted distributed A2 baseline (2026-12-07)
 
-**Status: 10/10 `accepted_candidate` baseline trials (`5` Cell C + `5` Cell D) completed with `qualification_status=candidate`, `eligible_for_owner_approval=true`, `telemetry=pass` (`7/7`, strict Redis `1.0 vCPU / 2 GiB` cap), zero skipped offers, zero missing or mismatched bodies, and zero slow-consumer closes — pending explicit owner acceptance.** Analysis never marks a trial accepted; `cells/cell-C/acceptance.json` and `cells/cell-D/acceptance.json` record `accepted: false` solely because owner `approval.json` records have not yet been issued.
+**Status: OWNER-ACCEPTED on 7 December 2026 (`2026-12-07T13:43:07Z`).** All 10/10 `accepted_candidate` baseline trials (`5` Cell C + `5` Cell D) completed with `qualification_status=candidate`, `eligible_for_owner_approval=true`, `telemetry=pass` (`7/7`, strict Redis `1.0 vCPU / 2 GiB` cap), zero skipped offers, zero missing or mismatched bodies, and zero slow-consumer closes. Owner `approval.json` records (`f3.2-owner-approval/v1`, binding exact `qualification_sha256` and `criteria_sha256`) are archived under `runs/<slug>/approval.json`, and `aggregate_trials.py --require-approved` exits `0` with `accepted: true` (`5/5` eligible) in both `cells/cell-C/acceptance.json` and `cells/cell-D/acceptance.json`. Teach-back, F6 coursework assembly, submission, publication, push, and F4/F5 remain separate.
 
 ## Frozen specification and provenance
 

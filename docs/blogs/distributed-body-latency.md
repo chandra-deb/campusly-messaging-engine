@@ -162,17 +162,17 @@ share of the hot-room delta was broker work after all. Either outcome lands
 with a pinned binary, identical resources, paired blocks and the same clock
 discipline.
 
-## Status: a candidate, not an accepted result
+## Status: owner-accepted distributed A2 baseline
 
-This is the accepted-**candidate** baseline, not an accepted milestone. All
-ten trials are `qualification_status=candidate` and
-`eligible_for_owner_approval=true`, but `acceptance.json` in both cells is
-`false` because no owner `approval.json` has been issued. The candidate has
-not been accepted, merged or tagged, and F4 has not started. The remaining
-gates are a clean-tree `make check` / `make verify`, a fresh cross-family
-audit, and explicit owner milestone acceptance — each a separate event from
-the next. The numbers here are measured and reproducible; the verdict is
-still the owner's.
+This distributed A2 baseline passed clean-tree verification (`verify_static.py`
+`64/64`, `make check`, `make verify` `67/67` at `1ddebb6`), passed fresh
+cross-family audits (`PASS`), and was **owner-accepted on 7 December 2026
+(`2026-12-07T13:43:07Z`)**. All ten valid trials carry owner `approval.json`
+records (`f3.2-owner-approval/v1`), and `aggregate_trials.py --require-approved`
+exits `0` with `accepted: true` (`5/5` each) in both Cell C and Cell D. The
+baseline is locally merged to `main` and tagged `f3.2-verified` (no push);
+F6 coursework assembly, teach-back, publication, and future F4/F5 studies
+remain separate.
 
 ---
 

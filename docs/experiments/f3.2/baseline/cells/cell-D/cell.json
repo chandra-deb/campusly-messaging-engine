@@ -1,13 +1,19 @@
 {
   "acceptance": {
-    "accepted": false,
-    "accepted_run_ids": [],
+    "accepted": true,
+    "accepted_run_ids": [
+      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z",
+      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z",
+      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z",
+      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z",
+      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z"
+    ],
     "approval_sha256_by_run": {
-      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z": null,
-      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z": null,
-      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z": null,
-      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": null,
-      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": null
+      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z": "d03add04c93942687087ed0a13450d2a98d0e4d45d53d3cfd440dd27772291ea",
+      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z": "c0796532acc0ac242600c442726fd35085b38f4f527ffc620d29749815654268",
+      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z": "4d00b30d477c70ab711263a2d24623cefe021fe0fa0f93fa44a894cd15a48c78",
+      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": "ed7e9f77b7400b4e358e5f448f67e7c08e65f2393c2dcec0bb59ea74d5f46e26",
+      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": "78d7361d60ea98a1173a85cf4e762cfb8f5f3274c4a4ec85a45e67d07bd2319f"
     },
     "cell": "D",
     "contract": "f3.2-cell-acceptance/v1",
@@ -36,63 +42,51 @@
       "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": "0a71f208e79466d42caac9714dcf51d1ad728bc87669c4874faa50c6f62ea410",
       "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": "71b0d1fde734868e28439e4e99eb71c68bd373c9f32ea5a17aed2581494407cb"
     },
-    "reasons": [
-      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z: owner approval missing or invalid",
-      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z: owner approval missing or invalid",
-      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z: owner approval missing or invalid",
-      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z: owner approval missing or invalid",
-      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z: owner approval missing or invalid"
-    ],
+    "reasons": [],
     "rejected_by_owner_run_ids": [],
     "rejected_run_ids": [],
-    "unapproved_run_ids": [
-      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z",
-      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z",
-      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z",
-      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z",
-      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z"
-    ]
+    "unapproved_run_ids": []
   },
   "cell": "D",
   "contract": "f3.2-cell/v1",
   "descriptive": {
-    "accepted_trial_count": 0,
+    "accepted_trial_count": 5,
     "accepted_trials": {
       "distinct_bodies_per_offered": {
-        "count": 0,
-        "max": null,
-        "median": null,
-        "min": null
+        "count": 5,
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0
       },
       "measure_in_window_rate": {
-        "count": 0,
-        "max": null,
-        "median": null,
-        "min": null
+        "count": 5,
+        "max": 1.0,
+        "median": 0.9999333333333333,
+        "min": 0.9983333333333333
       },
       "measure_through_drain_rate": {
-        "count": 0,
-        "max": null,
-        "median": null,
-        "min": null
+        "count": 5,
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0
       },
       "p50_ns": {
-        "count": 0,
-        "max": null,
-        "median": null,
-        "min": null
+        "count": 5,
+        "max": 197270146.0,
+        "median": 196712575.0,
+        "min": 189832683.0
       },
       "p95_ns": {
-        "count": 0,
-        "max": null,
-        "median": null,
-        "min": null
+        "count": 5,
+        "max": 330685143.0,
+        "median": 329586463.0,
+        "min": 324971818.0
       },
       "p99_ns": {
-        "count": 0,
-        "max": null,
-        "median": null,
-        "min": null
+        "count": 5,
+        "max": 404856547.0,
+        "median": 360577387.0,
+        "min": 353815503.0
       }
     },
     "all_trials": {
@@ -152,9 +146,9 @@
   },
   "per_trial": [
     {
-      "accepted": false,
-      "approval_sha256": null,
-      "approval_status": "missing",
+      "accepted": true,
+      "approval_sha256": "d03add04c93942687087ed0a13450d2a98d0e4d45d53d3cfd440dd27772291ea",
+      "approval_status": "valid",
       "cell": "D",
       "claim_scope": "baseline_candidate_pending_owner_approval",
       "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
@@ -177,9 +171,7 @@
       "p95_ns": 329095108.0,
       "p99_ns": 365019686.0,
       "qualification_sha256": "3ebe821ddbd537e8d860209336bec5bafddaec11d0f7fc53ca6d75c0256fc744",
-      "reasons": [
-        "approval.json missing"
-      ],
+      "reasons": [],
       "rep": 0,
       "run_id": "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z",
       "run_kind": "accepted_candidate",
@@ -215,9 +207,9 @@
       "underpowered": false
     },
     {
-      "accepted": false,
-      "approval_sha256": null,
-      "approval_status": "missing",
+      "accepted": true,
+      "approval_sha256": "c0796532acc0ac242600c442726fd35085b38f4f527ffc620d29749815654268",
+      "approval_status": "valid",
       "cell": "D",
       "claim_scope": "baseline_candidate_pending_owner_approval",
       "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
@@ -240,9 +232,7 @@
       "p95_ns": 324971818.0,
       "p99_ns": 353815503.0,
       "qualification_sha256": "0513a3c634f13dd2cd29fada6c0f1c12c8a9e9cd251259f73976a4a88bd73f58",
-      "reasons": [
-        "approval.json missing"
-      ],
+      "reasons": [],
       "rep": 1,
       "run_id": "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z",
       "run_kind": "accepted_candidate",
@@ -278,9 +268,9 @@
       "underpowered": false
     },
     {
-      "accepted": false,
-      "approval_sha256": null,
-      "approval_status": "missing",
+      "accepted": true,
+      "approval_sha256": "4d00b30d477c70ab711263a2d24623cefe021fe0fa0f93fa44a894cd15a48c78",
+      "approval_status": "valid",
       "cell": "D",
       "claim_scope": "baseline_candidate_pending_owner_approval",
       "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
@@ -303,9 +293,7 @@
       "p95_ns": 330640111.0,
       "p99_ns": 359623493.0,
       "qualification_sha256": "36d19ea22331e2d119163fe90e79b5b38bc152a50be44fd15dd2507712f227f1",
-      "reasons": [
-        "approval.json missing"
-      ],
+      "reasons": [],
       "rep": 2,
       "run_id": "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z",
       "run_kind": "accepted_candidate",
@@ -341,9 +329,9 @@
       "underpowered": false
     },
     {
-      "accepted": false,
-      "approval_sha256": null,
-      "approval_status": "missing",
+      "accepted": true,
+      "approval_sha256": "ed7e9f77b7400b4e358e5f448f67e7c08e65f2393c2dcec0bb59ea74d5f46e26",
+      "approval_status": "valid",
       "cell": "D",
       "claim_scope": "baseline_candidate_pending_owner_approval",
       "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
@@ -366,9 +354,7 @@
       "p95_ns": 329586463.0,
       "p99_ns": 360577387.0,
       "qualification_sha256": "0a71f208e79466d42caac9714dcf51d1ad728bc87669c4874faa50c6f62ea410",
-      "reasons": [
-        "approval.json missing"
-      ],
+      "reasons": [],
       "rep": 3,
       "run_id": "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z",
       "run_kind": "accepted_candidate",
@@ -404,9 +390,9 @@
       "underpowered": false
     },
     {
-      "accepted": false,
-      "approval_sha256": null,
-      "approval_status": "missing",
+      "accepted": true,
+      "approval_sha256": "78d7361d60ea98a1173a85cf4e762cfb8f5f3274c4a4ec85a45e67d07bd2319f",
+      "approval_status": "valid",
       "cell": "D",
       "claim_scope": "baseline_candidate_pending_owner_approval",
       "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
@@ -429,9 +415,7 @@
       "p95_ns": 330685143.0,
       "p99_ns": 404856547.0,
       "qualification_sha256": "71b0d1fde734868e28439e4e99eb71c68bd373c9f32ea5a17aed2581494407cb",
-      "reasons": [
-        "approval.json missing"
-      ],
+      "reasons": [],
       "rep": 4,
       "run_id": "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z",
       "run_kind": "accepted_candidate",
@@ -469,11 +453,11 @@
   ],
   "provenance": {
     "approval_sha256": {
-      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z": null,
-      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z": null,
-      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z": null,
-      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": null,
-      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": null
+      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z": "d03add04c93942687087ed0a13450d2a98d0e4d45d53d3cfd440dd27772291ea",
+      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z": "c0796532acc0ac242600c442726fd35085b38f4f527ffc620d29749815654268",
+      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z": "4d00b30d477c70ab711263a2d24623cefe021fe0fa0f93fa44a894cd15a48c78",
+      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": "ed7e9f77b7400b4e358e5f448f67e7c08e65f2393c2dcec0bb59ea74d5f46e26",
+      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": "78d7361d60ea98a1173a85cf4e762cfb8f5f3274c4a4ec85a45e67d07bd2319f"
     },
     "cell_manifest": null,
     "claim_scopes": [
@@ -549,11 +533,5 @@
     "pilot": 0
   },
   "trials": 5,
-  "warnings": [
-    "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z: candidate is not accepted",
-    "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z: candidate is not accepted",
-    "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z: candidate is not accepted",
-    "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z: candidate is not accepted",
-    "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z: candidate is not accepted"
-  ]
+  "warnings": []
 }

@@ -1,12 +1,11 @@
 # F3.2 distributed A2 laboratory
 
-**Candidate baseline complete, pending owner acceptance.** Distributed qualification, the 13-trial pilot ladder, the owner-approved frozen manifest and the 10-trial `accepted_candidate` baseline are complete; the baseline is archived under [`baseline/`](baseline/) at commit `b483dea852fa6b1dab397e9ea34701417b3cf745`. The ten trials (5 Cell C + 5 Cell D) are `qualification_status=candidate`, `eligible_for_owner_approval=true`, `telemetry=pass` (`7/7`, strict Redis `1.0 vCPU / 2 GiB` cap), with zero skipped offers, zero missing or mismatched bodies and zero slow-consumer closes. Analysis never marks a trial accepted: both cell `acceptance.json` files record `accepted: false` solely because owner `approval.json` records have not been issued. **No F3.2 result is owner-accepted, merged or tagged.** Frozen specification: [`manifest.json`](manifest.json). Qualification and pilot ladder: [`qualification/20261207-pilot-ladder/`](qualification/20261207-pilot-ladder/). Baseline evidence: [`baseline/`](baseline/) ([`README.md`](baseline/README.md), [`summary.json`](baseline/summary.json)).
+**Owner-accepted distributed A2 baseline (7 December 2026).** Distributed qualification, the 13-trial pilot ladder, the owner-approved frozen manifest, the 10-trial `accepted_candidate` baseline, independent cross-family audits (`PASS`), clean-tree `verify_static.py`/`make check`/`make verify` (`1ddebb6`), and explicit owner acceptance (`2026-12-07T13:43:07Z`) are complete. The ten trials (5 Cell C + 5 Cell D) carry owner `approval.json` records (`f3.2-owner-approval/v1`), and both cell `acceptance.json` files record `accepted: true` (`5/5` eligible under `aggregate_trials.py --require-approved`). Local merge to `main` and local tag `f3.2-verified` are authorized; push, teach-back, F6 coursework assembly, publication, and F4/F5 remain separate. Frozen specification: [`manifest.json`](manifest.json). Qualification and pilot ladder: [`qualification/20261207-pilot-ladder/`](qualification/20261207-pilot-ladder/). Baseline evidence: [`baseline/`](baseline/) ([`README.md`](baseline/README.md), [`summary.json`](baseline/summary.json)).
 
 The source baseline is `f1d4cad43eda56a46ac966b6291973088701e58b`,
 which includes the immutable `f3.1-audited` baseline, its post-audit validation
 and the owner acceptance record. The F3.2 execution revision is
-`bfd1ea3239fc6622857190c890fd0010e1f39550`; owner acceptance and F4 readiness
-remain pending.
+`bfd1ea3239fc6622857190c890fd0010e1f39550`; F4 and F6 remain separate milestones.
 
 ## Architecture and qualification
 

@@ -2,11 +2,11 @@
 
 | run | rep | seed | kind | qualification | approval | accepted | p50 ms | p95 ms | p99 ms | measure cohort | in window | through drain | distinct bodies |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| f3.2-cluster-ac-D-r0-s3001-20261207T111723Z | 0 | 3001 | accepted_candidate | candidate | missing | False | 197.27 | 329.095 | 365.02 | 15000 | 14999 | 15000 | 750 |
-| f3.2-cluster-ac-D-r1-s3002-20261207T102943Z | 1 | 3002 | accepted_candidate | candidate | missing | False | 191.055 | 324.972 | 353.816 | 15000 | 15000 | 15000 | 750 |
-| f3.2-cluster-ac-D-r2-s3003-20261207T104053Z | 2 | 3003 | accepted_candidate | candidate | missing | False | 189.833 | 330.64 | 359.623 | 15000 | 14975 | 15000 | 750 |
-| f3.2-cluster-ac-D-r3-s3004-20261207T105605Z | 3 | 3004 | accepted_candidate | candidate | missing | False | 196.862 | 329.586 | 360.577 | 15000 | 15000 | 15000 | 750 |
-| f3.2-cluster-ac-D-r4-s3005-20261207T110626Z | 4 | 3005 | accepted_candidate | candidate | missing | False | 196.713 | 330.685 | 404.857 | 15000 | 14983 | 15000 | 750 |
+| f3.2-cluster-ac-D-r0-s3001-20261207T111723Z | 0 | 3001 | accepted_candidate | candidate | valid | True | 197.27 | 329.095 | 365.02 | 15000 | 14999 | 15000 | 750 |
+| f3.2-cluster-ac-D-r1-s3002-20261207T102943Z | 1 | 3002 | accepted_candidate | candidate | valid | True | 191.055 | 324.972 | 353.816 | 15000 | 15000 | 15000 | 750 |
+| f3.2-cluster-ac-D-r2-s3003-20261207T104053Z | 2 | 3003 | accepted_candidate | candidate | valid | True | 189.833 | 330.64 | 359.623 | 15000 | 14975 | 15000 | 750 |
+| f3.2-cluster-ac-D-r3-s3004-20261207T105605Z | 3 | 3004 | accepted_candidate | candidate | valid | True | 196.862 | 329.586 | 360.577 | 15000 | 15000 | 15000 | 750 |
+| f3.2-cluster-ac-D-r4-s3005-20261207T110626Z | 4 | 3005 | accepted_candidate | candidate | valid | True | 196.713 | 330.685 | 404.857 | 15000 | 14983 | 15000 | 750 |
 
 ## Companion telemetry
 
@@ -20,20 +20,6 @@
 
 Companion telemetry never substitutes for qualification and never pools recipients across trials.
 
-acceptance: **False** (0/5 eligible trials accepted)
+acceptance: **True** (5/5 eligible trials accepted)
 
 Percentiles are nearest-rank per trial. Cell figures are descriptive median/min/max across trials; recipients are never pooled across trials.
-
-Acceptance blockers:
-- f3.2-cluster-ac-D-r0-s3001-20261207T111723Z: owner approval missing or invalid
-- f3.2-cluster-ac-D-r1-s3002-20261207T102943Z: owner approval missing or invalid
-- f3.2-cluster-ac-D-r2-s3003-20261207T104053Z: owner approval missing or invalid
-- f3.2-cluster-ac-D-r3-s3004-20261207T105605Z: owner approval missing or invalid
-- f3.2-cluster-ac-D-r4-s3005-20261207T110626Z: owner approval missing or invalid
-
-Warnings:
-- f3.2-cluster-ac-D-r0-s3001-20261207T111723Z: candidate is not accepted
-- f3.2-cluster-ac-D-r1-s3002-20261207T102943Z: candidate is not accepted
-- f3.2-cluster-ac-D-r2-s3003-20261207T104053Z: candidate is not accepted
-- f3.2-cluster-ac-D-r3-s3004-20261207T105605Z: candidate is not accepted
-- f3.2-cluster-ac-D-r4-s3005-20261207T110626Z: candidate is not accepted

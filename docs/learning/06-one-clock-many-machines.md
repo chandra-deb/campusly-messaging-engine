@@ -2,17 +2,18 @@
 
 **Distributed complete-body measurement, conservation, and the pool-churn limit**
 
-Status: **F3.2 CANDIDATE BASELINE COMPLETE AND ARCHIVED; OWNER
-ACCEPTANCE, MERGE AND TAG PENDING.** Execution revision `bfd1ea3`
-(engine Go source identical to `1cc06b0`; telemetry analyzer `f012e79`);
-baseline archive `b483dea`. The evidence is the
+Status: **F3.2 OWNER-ACCEPTED (7 DECEMBER 2026), LOCALLY MERGED TO `main`,
+AND TAGGED `f3.2-verified` (NO PUSH).** Execution revision `bfd1ea3`
+(engine Go source identical to `1cc06b0`; telemetry analyzer `f012e79`),
+baseline evidence archive anchored at `b483dea`, verified and cross-family
+audited (`PASS`) at `1ddebb6`, with owner `approval.json` records issued
+at `2026-12-07T13:43:07Z` (`cells/cell-C/acceptance.json` and
+`cells/cell-D/acceptance.json` both `accepted: true`, `5/5` each under
+`aggregate_trials.py --require-approved`). The evidence is the
 [F3.2 ledger](../engineering/evidence/F3.2.md), the frozen
 [manifest](../experiments/f3.2/manifest.json), and the
-[baseline archive](../experiments/f3.2/baseline/README.md). This chapter
-describes a **candidate**, not an accepted milestone. Analysis never
-marks a trial accepted; `cells/cell-C/acceptance.json` and
-`cells/cell-D/acceptance.json` are `false` until owner `approval.json`
-records exist.
+[baseline archive](../experiments/f3.2/baseline/README.md). Teach-back, F6
+coursework assembly, submission, publication, push, and F4/F5 remain separate.
 
 Chapter 5 ended on one host: sender, readers, API, worker, edge,
 PostgreSQL and Redis shared a Codespace and a clock. F3.2 moves the same
