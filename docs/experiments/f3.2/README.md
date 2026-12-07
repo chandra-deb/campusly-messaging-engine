@@ -1,9 +1,12 @@
 # F3.2 distributed A2 laboratory
 
-**Preparation.** The source baseline is `f1d4cad43eda56a46ac966b6291973088701e58b`,
+**Candidate baseline complete, pending owner acceptance.** Distributed qualification, the 13-trial pilot ladder, the owner-approved frozen manifest and the 10-trial `accepted_candidate` baseline are complete; the baseline is archived under [`baseline/`](baseline/) at commit `b483dea852fa6b1dab397e9ea34701417b3cf745`. The ten trials (5 Cell C + 5 Cell D) are `qualification_status=candidate`, `eligible_for_owner_approval=true`, `telemetry=pass` (`7/7`, strict Redis `1.0 vCPU / 2 GiB` cap), with zero skipped offers, zero missing or mismatched bodies and zero slow-consumer closes. Analysis never marks a trial accepted: both cell `acceptance.json` files record `accepted: false` solely because owner `approval.json` records have not been issued. **No F3.2 result is owner-accepted, merged or tagged.** Frozen specification: [`manifest.json`](manifest.json). Qualification and pilot ladder: [`qualification/20261207-pilot-ladder/`](qualification/20261207-pilot-ladder/). Baseline evidence: [`baseline/`](baseline/) ([`README.md`](baseline/README.md), [`summary.json`](baseline/summary.json)).
+
+The source baseline is `f1d4cad43eda56a46ac966b6291973088701e58b`,
 which includes the immutable `f3.1-audited` baseline, its post-audit validation
-and the owner acceptance record. Distributed qualification, accepted
-measurements and F4 readiness are pending.
+and the owner acceptance record. The F3.2 execution revision is
+`bfd1ea3239fc6622857190c890fd0010e1f39550`; owner acceptance and F4 readiness
+remain pending.
 
 ## Architecture and qualification
 

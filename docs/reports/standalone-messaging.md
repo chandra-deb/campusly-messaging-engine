@@ -2,9 +2,13 @@
 
 Living technical report, F3.1. Verified F2.2 implementation `b506005` (`b506005db25135955224db09e5e83abc0c500b3b`); test and documentation hardening at `23619e1` (`23619e1dba6eaf3277fda06e67e4cd95357d8f0a`), with raw verification excerpts recorded unchanged at `6cd5db6` (`6cd5db6fafddc71f17f7c05bcc3beda2e621747e`) and a prose typo in `F2.2.md` (`8/4`→`12/4` edge pool default) corrected at `6c520e9`. F2.2 is implemented at `b506005`, tested by the gate recorded in its evidence, verified within the bounded local claims recorded there, **owner accepted on 5 December 2026**, and **merged to local `main` at `0c43aec`**; the annotated `f2.2-verified` tag points at the final evidence/handoff baseline. F3.1 is measured at `d5196c5`/`a6cae93`, frozen at `ba58673`, and recorded in the [F3.1 evidence](../engineering/evidence/F3.1.md); the owner authorized merge/tag and accepted the milestone on 6 December 2026. The merge is `c08ac4c`; the annotated tag `f3.1-verified` points at `283ceac`; main and tag were pushed to origin on 6 December 2026 (then `origin/main` `14984ee`). The audit remediation is owner-accepted (remediation only), merged at `87eb86e` and pushed at `feda339`; the annotated tag `f3.1-audited` is at `feda339`, while `f3.1-verified` remains at `283ceac`. A post-acceptance functional validation run confirms the corrected harness; it is not a performance result. Teach-back, academic review, submission and publication remain separately recorded and pending. An independent Gemini 4 Neon (xhigh) audit and GPT-6.2 Sol cross-check corrected pilot-derived Cell B figures, an invalid per-message bootstrap confidence interval and a batch-trigger instrumentation limitation; the complete-body headline results stand. F0–F2.2 results stay pinned to their own revisions and evidence files. The December 2026 submission requires a later evidence and formatting review.
 
+**F3.2 candidate status.** The F3.2 distributed A2 baseline is measured but **not yet owner-accepted, merged or tagged**. Its ten `accepted_candidate` trials, five paired C/D blocks, sensitivity checks and preserved interruptions are archived at `b483dea` under [the F3.2 baseline evidence](../experiments/f3.2/baseline/README.md); the owner-approved frozen manifest and the separate pilot ladder remain committed under the [F3.2 experiment workspace](../experiments/f3.2/README.md). Every cell record remains `accepted: false` because owner approval records are absent. The F3.1 claims above remain the last accepted results.
+
 ## Abstract
 
 Moving a WebSocket listener into a separate process changes where connections terminate. A sender can still lose the ability to commit messages when the business application stops. This study separates those two architectural decisions. The prototype owns a PostgreSQL database, verifies signed credentials locally and records a message and its pending event in one transaction. F1.1 adds group leave, service-authorized removal and roles, a uniform last-manager guard, and a revocation contract for sends and history. F1.2 adds an expiring single-use invitation lifecycle, public discovery of group structure without message history, durable service-scoped group provisioning with conflict detection, and a v3 schema that upgrades populated v1 and v2 databases. Local tests exercise concurrent retries, access denial, removal and invitation races, expiry at a lock boundary, pagination ties, provisioning conflicts and recovery with synthetic participants. On real PostgreSQL, a removal and a racing send share one commit order, an in-flight, lock-free history read keeps a single snapshot, an acceptance that waits past expiry admits nobody, and a repeated provisioning key returns one group or a conflict rather than a duplicate. F2.1 implements the durable handoff from a committed outbox row to live transport without making Redis a second source of truth. A separate `messaging worker` subcommand claims one unpublished row under a short `READ COMMITTED` lease, publishes a seven-field metadata-only Hint v1 to Redis Pub/Sub, and marks PostgreSQL only after the broker accepts the publish; the HTTP API keeps no Redis client and serves committed writes and history through a broker outage. On real PostgreSQL and Redis the worker survived a broker outage, a real `SIGKILL` between publish and mark with a duplicate `event_id` and lease recovery, and two-worker `SKIP LOCKED` contention; stale tokens could not mutate reclaimed rows, zero-subscriber publishes did not pin the backlog, and a populated v3 database upgraded losslessly to schema v4. Hint delivery is at-least-once and may arrive out of `seq` order; Redis Pub/Sub is ephemeral; consumers must deduplicate by `event_id` and read canonical order from history. F2.2 closes the live edge. A separate `messaging edge` process admits exactly one authenticated `(app, conversation)` subscription per socket through six ordered admission steps, forwards metadata-only Hint v1 frames, rechecks membership immediately before every write and on a 15-second idle sweep, bounds each queue at 256 hints or 64 KiB including the in-flight frame, and closes a slow consumer with `4409` or a transport-level close instead of growing memory. The credential travels in a 4096-byte first frame within five seconds, never in a URL; expiry uses `exp + 5s`; the Redis user is read-only; and the HTTP API remains Redis-free. On real PostgreSQL 15.16, Redis 8.6.1 and real WebSocket connections, direct and group members both received hints, a manager demoted to member kept a working socket, removed and departed members were closed on the next dispatch or idle sweep, a two-second token closed with `4401` where writable, a stalled reader was evicted with `4409` or a transport-level close, an over-cap socket received `4429`, Redis loss closed sockets with `4503` where writable while the API kept serving, and the pure-stdlib `RoomSyncer` recovered a genuinely missed hint through history and reconciled a hint that arrived before its sender's HTTP acknowledgement. Live delivery now exists; F3.1 adds the complete-body measurement that F2.2 left open. With one PostgreSQL core, the stable A2 cell is 20 readers at 10 sends/s: p50 245 ms, p95 491 ms, p99 619 ms, and all 118,600 measured recipient bodies complete. At 20 sends/s the one-core database saturated, 220 measured offers were skipped, and the run is preserved as invalid. Giving PostgreSQL two cores made 20 sends/s stable at p50 187 ms, p95 384 ms, p99 474 ms, with all 238,840 measured bodies complete and zero skipped offers; Cell B used 50.1% per core and about 1.00 cores of total database CPU. The batch-trigger diagnostic reports send→hint p50 195/161 ms and hint→body p50 16/9 ms, but 70%/81% of completions piggyback on a multi-message history fetch and the reader stamped the triggering hint on every message in the batch; those sub-intervals are diagnostics, not a clean per-message decomposition. The history-fetch tail under database contention is 231/148 ms p99. The cost is database-bound at this scale. These are cell-specific, single-host, synthetic results; A3/A4 comparisons, 50-reader scale, subscription aggregation and replica/broker/issuer fault matrices remain future work. The historical gateway experiment supplies a comparison design and an independent coursework fallback.
+
+F3.2 extends the complete-body baseline to a five-guest distributed A2 lab. At 200 readers and 5 sends/s, the single hot room completed **600,000/600,000** measured bodies at median p50/p95/p99 **230.7 / 388.0 / 507.9 ms**, and the eight-room cell completed **75,000/75,000** at **196.7 / 329.6 / 360.6 ms**; all five paired blocks had `C > D` at every percentile (median Δ **+34.2 / +58.4 / +103.4 ms**). Redis stayed at `5.0%–6.1%` of its one-vCPU cap and PostgreSQL SQL execution at `3.8%–4.7%` of four vCPUs in the hot cell, while stock Go `MaxIdleConns=4` connection churn (`62–76` idle closes/s) and pool queueing dominated handler time. These are candidate results pending owner acceptance, not an A3 aggregation comparison.
 
 ## Motivation, problem and research questions
 
@@ -195,17 +199,235 @@ Three findings matter for the architecture. First, the database was the first li
 
 **PENDING** — A3/A4 aggregation comparisons, 50-reader fan-out, queue saturation, replica/issuer/broker fault matrices, and the Core or historical-B0 comparison. F3.1 supplies the bounded A2 baseline only.
 
-### Distributed A2 baseline preparation
+### Distributed A2 baseline (F3.2)
 
-F3.2 keeps the F3.1 complete-body endpoint and introduces candidate
-distributed A2 cells with one hot room and eight balanced rooms at a
-matched offered rate, total reader count and infrastructure. This changes
-recipient fanout and conversation-lock placement together. The complete
-body interval stays on a single Linux generator clock. Separately timed
-network and host observations characterize trial conditions. Qualification
-and accepted comparison status are tracked in the [F3.2
-evidence](../engineering/evidence/F3.2.md). F4 will rerun A2 and A3
-within each frozen cell to test the effect of subscription aggregation.
+F3.2 keeps the F3.1 complete-body end point—scheduled send on the single
+Linux generator clock to contiguous canonical body applied, measured
+through drain—and moves it to a five-guest Freestyle Free cluster. The
+`api` guest (`2 vCPU / 4 GiB`) hosts the API, outbox worker and TLS ingress
+proxy; `edge` (`2 vCPU / 4 GiB`) hosts one Go edge; `postgres`
+(`4 vCPU / 8 GiB`) runs a dedicated PostgreSQL 15 with `pg_stat_statements`
+and `track_io_timing`; `redis` (`2 vCPU / 4 GiB` host) runs a container
+strictly capped at `1.0 vCPU / 2 GiB`; and `generator` (`2 vCPU / 4 GiB`,
+bare host, cgroup disabled) runs all readers on one `CLOCK_MONOTONIC`.
+Database and broker ports are private-VPC only, and the generator reaches
+the same managed `style.dev` TLS ingress as an external client. Telemetry
+is least privilege: the collector reads PostgreSQL through the
+`f32_telemetry` role (`pg_monitor`, `pg_stat_statements`) and Redis through
+a read-only `monitor` ACL (`resetchannels -@all +ping +info +pubsub|numsub`,
+zero channel access), so no service credential is reused. Two probe lanes
+separate client-visible ingress from service-internal paths:
+`probe-generator` issues certificate-verified `GET /` requests every two
+seconds to the managed route, where a declared `404` proves DNS, TCP, TLS
+and HTTP time-to-first-byte end to end without adding a request to a
+measured API route; `probe-internal` repeatedly connects from the API guest
+to PostgreSQL `5432`, Redis `6379` and the edge WS port `8092`. Across the
+ten baseline trials those private TCP medians stayed within `0.35–0.56 ms`
+(PostgreSQL), `0.39–0.69 ms` (Redis) and `0.45–0.69 ms` (edge).
+
+The owner approved a frozen manifest on 7 December 2026: `200` readers,
+`5` sends/s, `30 s` warmup / `120 s` measure / `10 s` drain, `128 B` fixed
+arrival bodies, a `100`-message history page, `256` maximum in flight, and
+stock Go `database/sql` pools (`api` `16/4`, `edge` `12/4`, `worker` `4/2`
+as max-open/max-idle, `5 m` idle and `30 m` lifetime). Five balanced,
+randomized paired C/D blocks use seeds `3001..3005`; Cell C routes every
+reader into one hot room, while Cell D spreads the same `200` readers
+across eight rooms. Both cells therefore use identical infrastructure,
+offered rate and reader count but change recipient fanout and
+conversation-lock placement together. The [pilot ladder](../experiments/f3.2/qualification/20261207-pilot-ladder/)
+qualified the lab at `1cc06b0` with 13 live trials, zero skips, zero
+missing or mismatched bodies, a verified Redis cap and exact Gate 5
+checkpoints in both cells; those runs are qualification, not baseline
+measurements. The 10 baseline `accepted_candidate` trials then ran at
+`bfd1ea3` across three windows (`13.607 vCPU-h`, `27.213 GiB-h`), and all
+three interrupted attempts remain preserved. Analysis never marks a trial
+accepted: every cell record is `accepted: false` solely because no owner
+`approval.json` exists yet. The frozen specification is
+[manifest.json](../experiments/f3.2/manifest.json); the machine-readable
+result is [summary.json](../experiments/f3.2/baseline/summary.json), and
+the trial-level record is [Cell C](../experiments/f3.2/baseline/cells/cell-C/cell.md)
+and [Cell D](../experiments/f3.2/baseline/cells/cell-D/cell.md). The
+qualification and implementation record is the [F3.2
+evidence](../engineering/evidence/F3.2.md).
+
+**Table 2. F3.2 distributed A2 baseline cells and paired block deltas.**
+Per-recipient scheduled-send → contiguous canonical body applied
+(`measure_through_drain`, nearest-rank per trial) on the single Linux
+generator clock. Cell statistics summarize five independent trial-level
+percentiles (`n = 5`); recipients are never pooled across trials. Paired
+rows compare Cell C and Cell D within one randomized block; blocks 0 and 2
+are cross-window, and the sensitivity rows check that the ordering does not
+depend on that boundary or on the preserved interruption. Deltas are
+`C − D`.
+
+| Series | n | p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Cell C — median | 5 | **230.665** | **387.992** | **507.858** |
+| Cell C — min–max | 5 | 225.303–270.871 | 374.446–465.328 | 448.823–583.659 |
+| Cell C — IQR | 5 | 15.377 | 21.816 | 70.139 |
+| Cell C — mean | 5 | 239.723 | 401.561 | 507.680 |
+| Cell D — median | 5 | **196.713** | **329.586** | **360.577** |
+| Cell D — min–max | 5 | 189.833–197.270 | 324.972–330.685 | 353.816–404.857 |
+| Cell D — IQR | 5 | 5.807 | 1.545 | 5.397 |
+| Cell D — mean | 5 | 194.347 | 328.996 | 368.779 |
+| Block 0 · seed 3001 · C `win1` → D `win2` (cross-window) · Δ | 1 | +30.929 | +50.016 | +83.803 |
+| Block 1 · seed 3002 · both `win1` · Δ | 1 | +34.248 | +49.474 | +180.284 |
+| Block 2 · seed 3003 · C `win3` → D `win1` (cross-window) · Δ | 1 | +81.038 | +134.688 | +224.036 |
+| Block 3 · seed 3004 · both `win1` · Δ | 1 | +46.714 | +58.406 | +103.384 |
+| Block 4 · seed 3005 · both `win1` · Δ | 1 | +33.952 | +70.242 | +103.001 |
+| All 5 paired blocks — Δ median | 5 | **+34.248** | **+58.406** | **+103.384** |
+| All 5 paired blocks — Δ min–max | 5 | +30.929–+81.038 | +49.474–+134.688 | +83.803–+224.036 |
+| All 5 paired blocks — Δ IQR | 5 | 12.762 | 20.226 | 77.283 |
+| All 5 paired blocks — Δ mean | 5 | +45.376 | +72.565 | +138.902 |
+| Sensitivity: same-window blocks 1/3/4 — Δ median | 3 | +34.248 | +58.406 | +103.384 |
+| Sensitivity: same-window blocks 1/3/4 — Δ min–max | 3 | +33.952–+46.714 | +49.474–+70.242 | +103.001–+180.284 |
+| Sensitivity: same-window blocks 1/3/4 — Δ mean | 3 | +38.305 | +59.374 | +128.890 |
+| Sensitivity: substituted `win1 C-r2` cell C — median | 5 | 230.665 | 387.992 | 507.858 |
+| Sensitivity: substituted `win1 C-r2` cell C — min–max | 5 | 225.303–243.576 | 374.446–405.854 | 448.823–534.100 |
+| Sensitivity: substituted `win1 C-r2` cell C — IQR | 5 | 9.270 | 21.816 | 55.705 |
+| Sensitivity: substituted `win1 C-r2` cell C — mean | 5 | 233.042 | 389.666 | 494.882 |
+| Sensitivity: substituted `win1 C-r2` paired Δ — median | 5 | +34.248 | +58.406 | +103.384 |
+| Sensitivity: substituted `win1 C-r2` paired Δ — min–max | 5 | +30.929–+47.636 | +49.474–+75.214 | +83.803–+180.284 |
+| Sensitivity: substituted `win1 C-r2` paired Δ — mean | 5 | +38.696 | +60.670 | +126.103 |
+
+![Figure 3. Cell C: F3.2 hot-room complete-body latency by trial.](../experiments/f3.2/baseline/cells/cell-C/cell.svg)
+
+Figure 3. Cell C (`200` readers, one hot room) per-trial p50/p95/p99 for
+the complete-body end point. Runs
+`f3.2-cluster-ac-C-r0-s3001-20261207T102455Z`,
+`f3.2-cluster-ac-C-r1-s3002-20261207T103509Z`,
+`f3.2-cluster-ac-C-r2-s3003-20261207T112729Z`,
+`f3.2-cluster-ac-C-r3-s3004-20261207T105104Z` and
+`f3.2-cluster-ac-C-r4-s3005-20261207T110109Z`; measurement revision
+`bfd1ea3239fc6622857190c890fd0010e1f39550`; criteria SHA-256
+`65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d`;
+archive SHA-256
+`62ada890ac7b652d5daa90a7abbe2a6c6f6756b91b6ffc061093ad27a9776810`;
+regenerated by `docs/experiments/f3.2/analysis/aggregate_trials.py` from
+[cell.json](../experiments/f3.2/baseline/cells/cell-C/cell.json). The SVG
+footer records each run ID, Git SHA, manifest and qualification SHA-256;
+red dashed outlines mark non-accepted candidate status because owner
+approval records are absent.
+
+![Figure 4. Cell D: F3.2 balanced-room complete-body latency by trial.](../experiments/f3.2/baseline/cells/cell-D/cell.svg)
+
+Figure 4. Cell D (`200` readers, eight balanced rooms) per-trial
+p50/p95/p99 for the same end point. Runs
+`f3.2-cluster-ac-D-r0-s3001-20261207T111723Z`,
+`f3.2-cluster-ac-D-r1-s3002-20261207T102943Z`,
+`f3.2-cluster-ac-D-r2-s3003-20261207T104053Z`,
+`f3.2-cluster-ac-D-r3-s3004-20261207T105605Z` and
+`f3.2-cluster-ac-D-r4-s3005-20261207T110626Z`; measurement revision
+`bfd1ea3239fc6622857190c890fd0010e1f39550`; criteria SHA-256
+`65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d`;
+archive SHA-256
+`62ada890ac7b652d5daa90a7abbe2a6c6f6756b91b6ffc061093ad27a9776810`;
+regenerated by `docs/experiments/f3.2/analysis/aggregate_trials.py` from
+[cell.json](../experiments/f3.2/baseline/cells/cell-D/cell.json). Caption
+provenance is identical in kind to Figure 3.
+
+![Figure 5. Run C-r1: independent stage durations, not additive percentiles.](../experiments/f3.2/baseline/analysis/C-r1-s3002/figures/latency-waterfall.svg)
+
+Figure 5. The `C-r1-s3002` latency waterfall (run
+`f3.2-cluster-ac-C-r1-s3002-20261207T103509Z`, Cell C repetition 1, seed
+3002, Git SHA `bfd1ea3239fc6622857190c890fd0010e1f39550`). Each row is
+measured on the host that owns it; server histogram rows are 13-bucket
+linear approximations and client rows are exact nearest-rank percentiles.
+Percentiles are never subtracted or pooled across hosts or trials, so the
+panel is a set of independent stage durations, not a decomposition. The
+SVG footer records the run ID, Git SHA and manifest SHA-256
+`dc3ead1547176534ee93b2807b495a763f39764a96cb5bc210e59b5b6242cdb1`;
+archive SHA-256
+`62ada890ac7b652d5daa90a7abbe2a6c6f6756b91b6ffc061093ad27a9776810`;
+generated by `docs/experiments/f3.2/analysis/analyze_telemetry.py` from the
+sealed telemetry streams.
+
+![Figure 6. Run C-r1: role utilization across five clock domains.](../experiments/f3.2/baseline/analysis/C-r1-s3002/figures/role-utilization.svg)
+
+Figure 6. `C-r1-s3002` role utilization (run
+`f3.2-cluster-ac-C-r1-s3002-20261207T103509Z`, Git SHA
+`bfd1ea3239fc6622857190c890fd0010e1f39550`, archive SHA-256
+`62ada890ac7b652d5daa90a7abbe2a6c6f6756b91b6ffc061093ad27a9776810`).
+Container CPU is percent of one vCPU with the dashed Redis
+`1 vCPU` cap; host CPU is percent of all logical CPUs; each role uses its
+own monotonic pair and samples inside the alignment band are excluded.
+Missing container evidence is absent, not zero. The SVG footer records the
+run ID, Git SHA and manifest SHA-256
+`dc3ead1547176534ee93b2807b495a763f39764a96cb5bc210e59b5b6242cdb1`;
+generated by `docs/experiments/f3.2/analysis/analyze_telemetry.py`.
+
+Three empirical findings define the F3.2 candidate baseline.
+
+**(a) Cell C versus Cell D operating profile and paired consistency.**
+All ten baseline trials passed telemetry `7/7` under the strict Redis cap,
+and all ten completed their measured cohorts with zero skipped offers, zero
+missing or mismatched bodies and zero slow-consumer closes: **600,000/600,000**
+Cell C and **75,000/75,000** Cell D measured bodies. Cell C's median
+per-trial p50/p95/p99 was **230.7 / 388.0 / 507.9 ms**, against
+**196.7 / 329.6 / 360.6 ms** in Cell D. **5/5** paired blocks have `C > D`
+at p50, p95 and p99; the median block deltas are **+34.2 / +58.4 /
++103.4 ms**. The ordering is invariant under both sensitivity checks:
+restricting to strictly same-window blocks 1, 3 and 4 gives the same
+median deltas (`+34.248 / +58.406 / +103.384 ms`, `n = 3`), and
+substituting the preserved `win1 C-r2` (`237.5 / 405.9 / 519.7 ms`) for
+`win3 C-r2` leaves the Cell C medians at `230.7 / 388.0 / 507.9 ms` and
+the paired medians identical. The hot room is consistently slower than
+the balanced rooms at every measured tail, but this is a joint operating
+profile: fanout and conversation-lock placement change together.
+
+**(b) Bottleneck migration and the stock Go `MaxIdleConns=4` pool-churn
+mechanism.** Redis, capped at `1.0 vCPU / 2 GiB`, never approached
+saturation: `5.0%–6.1%` of its cap in Cell C (`2.2%–2.8%` in Cell D),
+`1.42–1.44 MiB` peak used memory (`12.88–13.00 MiB` RSS) and
+`320.0–321.1 KB/s` outbound in Cell C (`45.7–45.8 KB/s` in Cell D).
+Cell C worker `publish` averaged `0.75–1.16 ms` and edge `hint_write`
+`0.051–0.054 ms` (`p99 = 0.496 ms`); Cell D's corresponding ranges were
+`0.59–0.91 ms` and `0.056–0.075 ms`. In Cell C, the top
+`pg_stat_statements` statements executed for only `17.6–22.1 s` across the
+`~117 s` interior window—`3.8%–4.7%` of four vCPUs—with cache hit
+`0.999976–0.999978` and zero deadlocks; per-hint edge revalidation
+averaged `0.036–0.054 ms` and API history `0.111–0.150 ms` (Cell D
+executed `5.3–5.9 s` of SQL in total). Yet stock
+`MaxIdleConns=4` forced roughly `62–76` idle connection closes per second
+(`api` `44.4–46.5/s` plus `edge` `29.2–29.7/s` in Cell C; `api`
+`31.7–35.2/s` plus `edge` `29.9–30.3/s` in Cell D), pushing PostgreSQL
+kernel `system` CPU (`25.3%–28.4%` in C, `16.8%–17.9%` in D) above `user`
+CPU (`18.1%–19.6%` in C, `9.2%–9.9%` in D). In Cell C the same imbalance
+produced `20.6–32.9 s/s` of API pool wait and `37.5–39.9 s/s` of edge pool
+wait, inflating `API history` to `37.2–59.7 ms` mean and edge
+revalidation to `41.4–44.4 ms` mean—roughly `300×–1,000×` the raw SQL
+execution time. The bottleneck migrated: the broker and the SQL engine
+are not saturated, but Go's stock idle-connection policy turns each
+handler's pool acquire into PostgreSQL backend churn and queueing.
+
+**(c) External ingress probe discipline.** At `08:00 UTC` during pilot
+`overhead-on`, `probe-generator` observed an external Freestyle public TLS
+ingress burst on a static `GET /` → `404` (`tls=372.3 ms`,
+`http=547.5 ms`) while server-side API and edge histograms and `f3load`
+client CPU stayed flat. Without that probe lane the burst could have been
+misattributed to the service. Across the ten baseline trials the ingress
+lane recorded zero failures and clean median HTTP latency of
+`1.95–3.17 ms` (occasional public-path tail spikes remained, for example
+`tls=391.9 ms` / `http=202.3 ms` maximum on `C-r4`). The lane also exposed
+a placement shift in `win3 C-r2`: its API CPU (`24.7%`), API pool wait
+(`32.88 s/s`) and probe HTTP p50 (`3.17 ms`) are all at the high end of
+Cell C, consistent with a slightly different guest placement rather than
+an ingress fault; the cell-level conclusion survives substituting the
+preserved same-window attempt.
+
+The F3.2 result makes the F4 experiment concrete. In Cell C, `750` offers
+at `200` recipients each produced `150,000` broker frames over `200`
+per-socket Redis subscriptions. A3 room-level aggregation would reduce
+that to one subscription per active room per edge replica (`200 → 1`) and
+`750` broker frames while preserving per-recipient membership checks
+immediately before each of the `150,000` hint writes and the same
+authorized history reads. Because the measured SQL execution
+(`17.6–22.1 s`) and connection churn (`62–76` idle closes/s) sit outside
+Redis, aggregation should lower Redis CPU, network and edge subscription
+ingress but leave the PostgreSQL kernel CPU and stock-pool queueing that
+dominated Cell C. F4 should therefore test bottleneck migration, not only
+broker traffic: if A3 leaves the complete-body p99 unchanged, that is
+evidence that the pool path—not fanout—is the binding constraint.
 
 ## Bottlenecks, failures and discussion
 
@@ -215,15 +437,25 @@ F3.1 locates the first limit at the measured fanout. With 20 Go readers plus 5 p
 
 The F4 implication needs care. A2's per-socket Redis subscription and one-`PUBLISH`-per-event worker did not dominate at this scale; the database membership checks and history reads did. Subscription aggregation may reduce broker subscriptions and hint copies without moving the reader-visible p99 unless it also reduces database work. A membership cache or change feed, or batching the history read, is a different design question. F4 should therefore test whether aggregation reaches the reader, not only whether it lowers broker traffic. The 50-reader cell, queue saturation, and replica/issuer/broker faults remain unmeasured.
 
+F3.2 relocates that database-bound observation onto a distributed five-guest topology and sharpens it. In Cell C, the measured SQL work is only `3.8%–4.7%` of four vCPUs across the interior window, Redis stays below `6.1%` of its one-vCPU cap, worker `publish` averages `0.75–1.16 ms` and edge `hint_write` `0.051–0.054 ms`. The dominant cost is instead the Go client's stock `database/sql` policy. `MaxIdleConns=4` sits far below `MaxOpenConns` (`16` API, `12` edge), so both pools discard and re-dial connections between bursts; PostgreSQL forks and tears down `62–76` backends per second, kernel `system` CPU exceeds `user` CPU, and handler means inflate by roughly `300×–1,000×` over raw SQL execution. The stock pools were frozen deliberately as the baseline configuration, not tuned, so this is an operating-profile finding about the client policy, not a claim that PostgreSQL SQL execution is slow. It also contributes to why the hot room is slower than the balanced rooms: the same pool and kernel cost is paid alongside a larger per-message fanout.
+
+The F4 bridge is a matched intervention on the broker side only. In Cell C, `200` per-socket subscriptions and `150,000` broker frames collapse under A3 to one room subscription per active edge replica (`200 → 1`) and `750` frames, while the `150,000` pre-write per-recipient membership revalidations, the per-sender history fetch and the stock pool path remain. The explicit prediction is **bottleneck migration**: Redis CPU, network and edge subscription ingress fall sharply, but complete-body p99 moves little unless pool queueing or revalidation cost also falls. F4 tests that prediction by rerunning A2 and A3 within both frozen cells under the same seeds and allocations. A null aggregation effect would be informative: it would locate the binding constraint in the PostgreSQL pool path rather than the broker. Attributing the churn itself requires a separate pool experiment outside F4.
+
+
 ## Threats to validity and future work
 
 All F0, F1.1 and F1.2 identities are synthetic and the environment uses local networking. There is one API process and one PostgreSQL instance. The barrier tests order two HTTP requests inside that instance; they do not exercise network partitions, database failover, multiple replicas, a real issuer or live sockets. The RLS execution gate is test instrumentation, not a production policy. Status-level anti-enumeration does not hide lock-wait timing. Invitation expiry was exercised with one-second and four-second TTLs and a test-held lock, not a long-horizon clock test or client clock skew. A multi-page discovery walk is a sequence of snapshots and does not include rows inserted after its first page. Discovery is one app-local page, not search or ranking. Invitation delivery and notification are absent, so acceptance measures a server decision, not user receipt. The role model has only `member` and `manager`; peer member-manager powers remain deferred pending explicit owner approval. The provisioning fingerprint is an internal canonical form; changing it requires a new version rather than a silent reinterpretation. A real issuer adapter, live mobile recovery and user behavior need different checks. F2.1 was exercised on one PostgreSQL instance and one Redis 8.6.1 container with synthetic apps; the two-worker test covers contention, not sustained horizontal scale or broker failover. The broker outage is a stopped container, not a network partition. Redis is deliberately ephemeral, so no durability or persistence result exists. Crash recovery uses `SIGKILL` at one specific mark barrier, not an exhaustive crash matrix. Hint duplicates and out-of-order delivery are expected, not anomalies. The historical trial generator and active-connection distribution constrain historical comparisons. The publication literature has not been systematically reviewed.
 
 F2.2 was exercised on one edge process, one PostgreSQL instance and one Redis container, with loopback TCP and synthetic credentials. The WebSocket tests cover admission, expiry, revocation, backpressure and drain, but not TLS termination inside the edge (the lab runs plaintext `ws://` behind the assumption of a trusted ingress), not a real mobile network, not a load balancer, not multiple edge replicas and not Redis Sentinel or Cluster. Revocation latency was observed at a 400-millisecond sweep and a 60-second sweep with a dispatch trigger; the suite does not measure a p99 revocation-to-close time, and a peer-visible close cannot be guaranteed on blocked TCP. The stalled-consumer test uses a small `SO_RCVBUF`; it demonstrates boundedness, not the probability of a real phone stalling. The 1,000-connection default and 128-pending default are configuration bounds, not a capacity result. A leave and rejoin that both commit between two membership checks remain unobservable under schema v4, and no membership change feed exists. The pre-write membership check and the write are not atomic either: a removal committing between the check's snapshot and the write can still allow that one frame, and the next check closes. A malformed Hint, or a valid Hint for another app or room published on a conversation channel, fails closed for every subscriber of that conversation with `4503`; the publisher ACL is the trust boundary. The 128 pending admissions can be exhausted by unauthenticated clients for the five-second admission window, producing `4429` and then `503`; ingress rate limiting is assumed but not implemented. The edge's per-dispatch database cost, per-socket Redis fanout and 64 KiB memory bound were measured by F3.1 at two cells, not at 50 readers or under faults. F3.1 used one Codespace with four logical CPUs (two physical cores × two SMT threads), 15.6 GiB usable RAM (host memory check `warn`), loopback TCP, one API/worker/edge/PostgreSQL/Redis, synthetic identities and bodies, and no TLS, mobile client, load balancer, replica, issuer outage, broker partition or crash matrix; the collector and Python parity clients were unpinned. The accepted cells differ in offered rate, PostgreSQL cores, service placement and generator in-flight cap (8 versus 16); the preserved 20/20 one-core pilot also used in-flight 8. A future one-core 20/20 cell with in-flight 16 would isolate the generator cap from the database saturation, but it was not run. Cell A has one warmup-only skipped offer in repetition 501; every measure window has zero skips. Per-recipient p99 is powered per repetition; the per-message p99 is exploratory, and the archived per-message bootstrap CI is invalid (corrected intervals are in the evidence). The `send→hint` / `hint→body` split is a batch-trigger diagnostic, not a per-message decomposition; the complete-body interval stands. No comparison against Core or historical B0 is made. **PENDING** — F4 subscription aggregation; F5 replica, issuer and broker fault matrices; peer member-manager removal and role assignment; F7 Core adapter and integration; F8 durable acknowledged consumers. No general throughput, 50-reader, fanout, replica or Core behavior is claimed beyond F3.1's cell-specific results.
 
+F3.2 is a candidate baseline on five disposable Freestyle Free guests, not an accepted result. Two of the five paired blocks are cross-window: Block 0 pairs `win1 C-r0` with `win2 D-r0`, and Block 2 pairs `win3 C-r2` with `win1 D-r2`. The baseline plan paired C and D within a block, but a workstation-side IPv6 `prepare` `URLError` zeroed the first `win1 D-r0` and the `win2 C-r2` attempt and forced those pairs across windows; the preserved `win1 C-r2` also ended with a controller `stop_observers` `URLError` that left `postgres.jsonl` without its terminal `sample_stop` (`telemetry=fail 5/7`). All three interrupted attempts are preserved, and both sensitivity checks—strictly same-window blocks 1/3/4 (`n = 3`) and substituting preserved `win1 C-r2`—leave the `C > D` ordering and median deltas unchanged, so the cross-window pairing does not drive the conclusion. On 2 of 10 Gate 5 runs (`C-r0` and `C-r3`), the one-second Prometheus outer-scrape boundary lagged the final drain write by `<0.08%` while 100% of measure bodies and total trial bodies were independently verified applied; this is an accounting-boundary artifact, not a body loss. The baseline covers one offered rate (`200 readers × 5 sends/s`), five repetitions and descriptive paired statistics, not a confidence interval or a rate curve; the pilot ladder's other rates are qualification evidence, not baseline cells. The stock `database/sql` pools were frozen deliberately and never tuned, so the pool-churn mechanism is inferred from client queue, idle-close and PostgreSQL kernel-counter observations rather than manipulated as an experimental factor. Redis is ephemeral, with no persistence, failover or cluster test. All identities are synthetic and all bodies are 128-byte fixed payloads. The guests are multi-tenant Freestyle Free VMs without provider-wide isolation guarantees; TLS terminates at the managed ingress, not inside the edge; and cross-host resource samples carry separate clock domains and are used only as diagnostics, never as substitutes for the generator's complete-body clock. Cell C versus Cell D changes fanout and conversation-lock placement together, so the paired difference is an operating profile, not a single-variable causal estimate. No A3/F4 aggregation comparison, pool-tuned rerun, real mobile network, load balancer, replica, broker partition, issuer outage, database failover, Core adapter or historical-B0 comparison exists yet. **F3.2 is not owner-accepted, merged or tagged, and none of its candidate numbers should be cited as an accepted milestone result.**
+
+
 ## Conclusion
 
 A human or agent can send a durable message without a running Campusly Core, and another authorized participant can recover it through history. The founding implementation gives that statement a reproducible test. F1.1 adds a second: removal and a racing send have one commit order, last-manager preservation holds under concurrent exits, and an in-flight history read sees a single snapshot rather than a torn authorization state. F1.2 adds a third: an acceptance that waits past expiry admits nobody, an accepted invitation cannot be revoked as if it were merely pending, an identical provisioning retry returns one group while changed parameters conflict, and public discovery reveals structure without message history or membership. F2.1 adds a fourth: a committed event survives a broker outage and a worker killed between publish and mark, a stale lease cannot overwrite a reclaimed row, and a zero-subscriber publish does not pin the backlog; the accepted price is at-least-once, possibly out-of-order hints that consumers must reconcile with canonical history. F2.2 adds a fifth: an authorized member of either a direct or group room can receive metadata-only hints live, a demoted manager keeps a socket that grants no extra authority, a removed member is closed on the next dispatch check or idle sweep (a frame already past the check may still be written), an expired credential closes after the same five-second grace as HTTP where writable, and a stalled client is disconnected at a fixed bound instead of growing the process; the accepted price is that a hint is still only a wake-up signal, so the client must fetch history, reconcile the `after` cursor and tolerate duplicate or reordered hints. F3.1 adds a sixth, bounded result: at 20 readers and 10 sends/s with PostgreSQL on one core, an authorized reader had the complete body at p50 245 ms, p95 491 ms and p99 619 ms, with every measured recipient body complete; at 20 sends/s the one-core topology saturated the database and is preserved as invalid, while giving PostgreSQL two cores made 20 sends/s stable at p50 187 ms, p95 384 ms and p99 474 ms with zero skipped offers. The cost is database-bound at this scale. The batch-trigger diagnostic suggested the worker poll/hint path contributed most of the median, but the reader stamped the triggering hint on every message in a multi-message fetch, so that split is not a clean per-message causal decomposition; the complete-body wait is the defensible result. This establishes an A2 baseline and a resource sensitivity, not general superiority over Core or the historical B0; A3/A4 comparisons, 50-reader scale, subscription aggregation, replica/broker/issuer faults and the comparative question remain open.
+
+F3.2 adds a seventh, distributed candidate result: at `200` readers and `5` sends/s, the hot room completed **600,000/600,000** measured bodies at median p50/p95/p99 **230.7 / 388.0 / 507.9 ms**, and the eight-room cell completed **75,000/75,000** at **196.7 / 329.6 / 360.6 ms**, with zero skips, missing bodies, mismatches or slow-consumer closes and `10/10` telemetry passes under the strict Redis cap. The hot-room penalty was `+34.2 / +58.4 / +103.4 ms` at the median, positive in `5/5` blocks and invariant under both sensitivity checks. The broker was not the limit: in the hot cell, Redis stayed at `5.0%–6.1%` of one vCPU, worker `publish` at `0.75–1.16 ms` and edge `hint_write` at `0.051–0.054 ms`, while PostgreSQL SQL execution used only `3.8%–4.7%` of four vCPUs. The binding cost was the stock Go `database/sql` policy: `MaxIdleConns=4` forced `62–76` idle closes/s, kernel `system` CPU exceeded `user` CPU, `20.6–39.9 s/s` of pool wait accumulated in the hot cell, and handler means ran roughly `300×–1,000×` above SQL time. This is a candidate baseline pending owner acceptance, not an A3 comparison, an accepted milestone or a general capacity claim. Its main experimental value is the concrete F4 prediction: room aggregation cuts `200` subscriptions to `1` and `150,000` frames to `750` without removing the `150,000` per-recipient revalidations or the stock pool queueing, so the next experiment can distinguish broker savings from the binding PostgreSQL path.
 
 ## Current boundary, remaining work and acceptance
 
@@ -231,13 +463,14 @@ F2.2 is **IMPLEMENTED** at `b506005`, **TESTED** by the commands above and the `
 
 - **F2.2 — live transport (VERIFIED locally):** authenticated read-only WebSocket edge, one conversation subscription per socket, six-step admission with two membership checks and pre-`ready` buffering, per-dispatch and idle-sweep revalidation, `exp + 5s` expiry, bounded count/byte queues with `4409`, connection caps with `4429`, read-only Redis ACL, edge-specific readiness/metrics, graceful `1012` drain, pure-stdlib Python catch-up, and real-Redis/client heartbeat keepalive coverage. Merged at `0c43aec`; tagged `f2.2-verified` at the final evidence/handoff baseline.
 - **F3.1 — complete-body baseline and two-core resource cell (MEASURED, VERIFIED, OWNER-AUTHORIZED, MERGED AND PUSHED, OWNER-ACCEPTED 6 DECEMBER 2026):** parity table, hand-computable hint-before-ACK and missing-fetch fixture, deleted/duplicated-record negative tests, open-loop Go generator and readers, 5 Python parity syncers, per-write/per-recipient records, one monotonic clock, generator headroom, one invalid 20/20 one-core pilot, a 5/5 measure-valid 20 readers/10 sends/s one-core cell, and a 5/5 valid 20 readers/20 sends/s two-core resource cell. Evidence archive and cell summaries are in the [F3.1 evidence](../engineering/evidence/F3.1.md); implementation at `d5196c5`/`a6cae93`, gate at `ba58673`. Original baseline merged at `c08ac4c`; tag `f3.1-verified` at `283ceac`; the original push left `origin/main` at `14984ee`. The audit remediation and `f3.1-audited` are pushed at `feda339`; a post-acceptance functional validation run is recorded. The F3.1 milestone was owner-accepted on 6 December 2026; teach-back, academic review, submission and publication remain pending; the Neon/Sol audit corrections are recorded in the evidence.
-- **F3.2 — distributed A2 baseline (IN PROGRESS):** split lab, room-aware verification and distributed qualification. Report-critical measurements require owner approval of the frozen plan and independently reproducible evidence. [F3.2 handoff](../handoff/F3.2.md)
-- **F4 — matched aggregation experiment (PENDING):** rerun the two F3.2 cells using both modes in one binary after separate authorization. F3.1 identified the database as the first limit in its 20-reader environment.
+- **F3.2 — distributed A2 candidate baseline (MEASURED, CANDIDATE, PENDING OWNER ACCEPTANCE; NOT MERGED OR TAGGED):** five-guest Freestyle Free topology (`api` 2c/4G hosting API, worker and ingress; `edge` 2c/4G; `postgres` 4c/8G; `redis` 2c/4G host with a strict `1.0 vCPU / 2 GiB` container cap; `generator` 2c/4G bare host), least-privilege telemetry, external and internal probes, a frozen `200 readers × 5 sends/s` manifest, 30/120/10 s phases, 128-byte bodies, stock Go pools (`api 16/4`, `edge 12/4`, `worker 4/2`), five balanced randomized paired blocks and seeds `3001..3005`. The lab was qualified at `1cc06b0` (13 pilot-ladder trials, including exact-Gate-5 `200×5` checkpoints in both cells), and the 10 valid candidate trials ran at `bfd1ea3` in three windows (`13.607 vCPU-h` baseline, about `43.4 / 200 vCPU-h` cumulative) with all three interrupted attempts preserved. Cell C completed `600,000/600,000` measured bodies at median `230.7 / 388.0 / 507.9 ms`; Cell D completed `75,000/75,000` at `196.7 / 329.6 / 360.6 ms`; `5/5` paired blocks had `C > D` at every percentile (median Δ `+34.2 / +58.4 / +103.4 ms`), invariant under both sensitivity checks. The measured binding cost was stock `MaxIdleConns=4` pool churn, not Redis or SQL execution. The baseline archive commit is `b483dea`; see the [baseline evidence](../experiments/f3.2/baseline/README.md), [manifest](../experiments/f3.2/manifest.json), [pilot ladder](../experiments/f3.2/qualification/20261207-pilot-ladder/) and [F3.2 handoff](../handoff/F3.2.md). Owner acceptance, merge and tag remain outstanding.
+- **F4 — matched aggregation experiment (PENDING):** rerun both frozen F3.2 cells with A2 and A3 in one binary after separate authorization. F3.2 predicts bottleneck migration: room aggregation cuts `200` Redis subscriptions to `1` and `150,000` frames to `750` while per-recipient PostgreSQL revalidations and stock pool queueing remain, so F4 must test whether aggregation reaches complete-body latency, not merely broker traffic.
 - **F5 — replica and fault experiments (DEFERRED):** separate research block after F6.
 - **F6 — evidence freeze (PENDING):** figure-to-raw-input verification, course-template transfer and final limitations.
 - **F7–F8 — separately authorized integration (PENDING):** the Core signed-token adapter and TypeScript client, and a durable acknowledged consumer with its own cursor, retention, redelivery and quarantine policy.
 - **Not claimed in F2.2:** exactly-once hint delivery, cross-worker hint ordering, Redis or broker durability, message bodies or sends on the socket, multi-room multiplexing, subscription aggregation, TLS termination inside the edge, push notifications, a measured revocation p99, throughput or tail latency, or any performance result. PostgreSQL remains the sole source of truth; Hint v1 is at-least-once, may arrive out of `seq` order, and must be reconciled through history.
 - **Not claimed in F3.1:** general throughput or tail latency beyond the two cells; 50-reader fan-out; queue saturation; replica, issuer or broker fault recovery; TLS, mobile or load-balancer behavior; a clean single-variable causal effect of the second PostgreSQL core; Core or historical-B0 comparison; a clean per-message decomposition of `send→hint` and `hint→body`; or validity of the archived per-message bootstrap CI. The two cells are cell-specific, the 20/20 one-core run is an invalid saturation observation, and the sub-interval diagnostics are batch-trigger measurements. The corrected per-message CIs and the instrumentation erratum are in the F3.1 evidence.
+- **Not claimed in F3.2:** owner acceptance, merge, an annotated tag, F4 readiness sign-off or any accepted-milestone status; an A3 aggregation effect; general throughput beyond one offered rate and five paired repetitions; a single-variable causal effect of fanout because Cell C versus Cell D changes fanout and conversation-lock placement together; pool-tuned behavior, since `MaxIdleConns=4` was frozen stock policy and the churn mechanism is inferred rather than manipulated; Redis durability, persistence, failover or cluster behavior; TLS termination inside the edge; real mobile networks, load balancers or multiple edge replicas; replica, issuer, broker or database fault recovery; Core or historical-B0 comparison; provider-wide or multi-tenant isolation guarantees; or any production capacity claim. The three interrupted attempts, the cross-window pairs (Blocks 0 and 2), the `<0.08%` Prometheus outer-scrape lag on two Gate 5 runs, and both sensitivity checks are recorded in the baseline evidence; the candidate numbers must not be cited as an accepted milestone result.
 
 ## References
 
@@ -256,5 +489,7 @@ F2.2 is **IMPLEMENTED** at `b506005`, **TESTED** by the commands above and the `
 Start with [README](../../README.md), the [F3.1 handoff](../handoff/F3.1.md), the [F2.2 handoff](../handoff/F2.2.md), the revision, commands and failure record in [F3.1 evidence](../engineering/evidence/F3.1.md) and [F2.2 evidence](../engineering/evidence/F2.2.md), the problem-oriented essays [hint-is-not-the-body.md](../blogs/hint-is-not-the-body.md) and [live-edge-and-reconnect-gaps.md](../blogs/live-edge-and-reconnect-gaps.md), and the story-driven [Chapter 5](../learning/05-measuring-the-last-mile.md) and [Chapter 4](../learning/04-live-transport-and-websocket-edge.md), indexed from the [learning field guide](../learning/field-guide.md). The historical F0 baseline remains at [F0 evidence](../engineering/evidence/F0.md); its code revision is `64f0a99`, and tag `f0-verified` points at the evidence commit `7777cb1`. The F1.1 implementation revision is `d7db8fc`; evidence was recorded at `8ca7014`; the milestone was merged on `main` at `e15e45b`, where tag `f1.1-verified` points. The F1.2 implementation and test revision is `cbdfa9f`; evidence was recorded at `c8c8ccf`; the milestone was merged on `main` at `e407365`, where tag `f1.2-verified` points. The F2.1 implementation and test revision is `3658167`; evidence was recorded at `b36e1a3`; the milestone was merged on `main` at `2c9b08e`, where tag `f2.1-verified` points. The F2.2 implementation revision is `b506005`; test and documentation hardening is `23619e1`; raw evidence excerpts were recorded at `6cd5db6` (with `F2.2.md`'s `8/4`→`12/4` pool-default prose fix at `6c520e9`), the hardened-gate excerpts are [check](../engineering/evidence/check-23619e1.txt) and [integration](../engineering/evidence/integration-23619e1.txt), and the final merge-gate excerpts are [check](../engineering/evidence/check-0c43aec.txt) and [integration](../engineering/evidence/integration-0c43aec.txt). The local merge is `0c43aec`; the annotated `f2.2-verified` tag points at the final evidence/handoff baseline. The F2.2 merge and tag are recorded; the F3.1 merge/tag/push are recorded above. Reproduce with `make check` (157 Go tests across 9 packages under `-race`, 63 Python SDK tests) and `make verify` (smoke including `PASS edge live hint and history sync`, plus 67 real-PostgreSQL, real-Redis and real-edge integration tests at `23619e1`). Schema checksums are `88c049327923268c77ced5d5461c2a389e42ac01a7fa4e5283060e159b8be539` for migration 001, `ebb822889891befe22476d0efd9f38955a0bb5d3e8e3df3fd19647cf5b263ccb` for migration 002, `83b1c4c1c83deae2614bdc33793f616234370b91d37a62eeab7c7468c34aaac9` for migration 003, and `bad92cbf32aafd8cd576d97f3268460e3be6195563fa88c105a09cbdedd5ed9d` for migration 004. For historical claims use Core at 46f25b7, docs/experiments/m3/manifest.json, raw/, analyze.py, results/ and docs/reports/CLOUD_REPORT_DRAFT.md. Do not relabel its figures as standalone findings.
 
 F3.1's measurement code is `d5196c5` (one-core cells, pilots and smoke) and `a6cae93` (two-core resource cell and per-core CPU accounting); the evidence and analysis freeze is `ba58673`; the original baseline merge is `c08ac4c`; the annotated tag `f3.1-verified` points at `283ceac`; the audit remediation and `f3.1-audited` are pushed at `feda339`; this validation addendum is later; the full record is [F3.1 evidence](../engineering/evidence/F3.1.md). The complete 13-run archive (15 directories including the two cell aggregates) is [f3.1-evidence-20261206.tar.gz](../experiments/f3.1/runs/f3.1-evidence-20261206.tar.gz), SHA-256 `89a8e044cb7995fbf7af58c7f49c52508881596d6ace00569a69ab11b6dc20d6`, 36,219,296 bytes. The accepted cell summaries are [Cell A](../experiments/f3.1/cells/f3.1-baseline-cell/cell.md) and [Cell B](../experiments/f3.1/cells/f3.1-b2c-cell/cell.md); the first two-core pilot's small summary is [here](../experiments/f3.1/pilots/f3.1-pilot-b2c-001/), with its 52 MB raw kept outside git on the measurement host; it is absent from this checkout, so the summary cannot be regenerated from git alone. Extract the archive to `.local/f3.1/restore`, verify a run with `sha256sum -c checksums.sha256`, regenerate with `analysis/analyze.py`, and regenerate the cells with `analysis/aggregate_cell.py`. The corrected per-message CIs and the batch-trigger instrumentation erratum are in [`analysis/ERRATA.md`](../experiments/f3.1/analysis/ERRATA.md) and [`analysis/corrected/`](../experiments/f3.1/analysis/corrected/). A post-acceptance functional validation run, [`f3.1-validation-20261205T204213Z`](../experiments/f3.1/validation/f3.1-validation-20261205T204213Z/), exercised the corrected reader (zero before-send/ACK flags, one fetch row per request), pinned collector/parity and `measure-window-v2` headroom, and exited 0; it is underpowered and is not a baseline. `make check` and `make verify` at `ba58673` exit 0 with 63/63 SDK tests, 13/13 F3.1 analysis tests, three smoke PASS lines and 67/67 integration tests; the merge gate at `c08ac4c` repeats the gate with 67/67 integration tests in 242.129 s. Raw excerpts are [check](../engineering/evidence/check-f3.1-ba58673.txt), [integration](../engineering/evidence/integration-f3.1-ba58673.txt), [merge check](../engineering/evidence/check-f3.1-c08ac4c.txt) and [merge integration](../engineering/evidence/integration-f3.1-c08ac4c.txt). The F3.1 runs did not change the schema; migrations 001–004 and their checksums are unchanged. No measurement is claimed on a different host, and no Core or historical-B0 comparison is made. The problem-oriented F3.1 essay is [hint-is-not-the-body.md](../blogs/hint-is-not-the-body.md); the story-driven chapter is [Chapter 5](../learning/05-measuring-the-last-mile.md), indexed from the [learning field guide](../learning/field-guide.md).
+
+F3.2's execution revision is `bfd1ea3239fc6622857190c890fd0010e1f39550`; the engine Go source is identical to `1cc06b055c52f6d0ff425072b1e5c9b425571ea9`, and the telemetry analyzer was hardened at `f012e7917f0de6bd2805ff722a0fa04a78b8c3fc`. The engine image on both `api` and `edge` is `sha256:c8feee66b464fc196a99777bd0e2a9d9fe1d782cb4323c4be41b57b839fed8da`; the Linux `f3load` binary is SHA-256 `0f9f8e619bcc5703b0fd6046466d288499cdf0a46fb9af49756ef18092897a1c`. The baseline evidence archive commit is `b483dea852fa6b1dab397e9ea34701417b3cf745`. The complete sealed raw bundle is `.local/f3.2/archives/f3.2-baseline-20261207.tar.gz` (`56,004,407` bytes, SHA-256 `62ada890ac7b652d5daa90a7abbe2a6c6f6756b91b6ffc061093ad27a9776810`), preserving all `13` sealed runs and `272` checksum-verified files (the 10 valid baseline trials plus the 3 preserved attempts). The committed compact archive under [`docs/experiments/f3.2/baseline/`](../experiments/f3.2/baseline/) contains `342` checksum-verified files, with [summary.json](../experiments/f3.2/baseline/summary.json), per-run [Cell C](../experiments/f3.2/baseline/cells/cell-C/cell.md) and [Cell D](../experiments/f3.2/baseline/cells/cell-D/cell.md) aggregates, analysis SVGs, and the [pilot ladder](../experiments/f3.2/qualification/20261207-pilot-ladder/). The baseline consumed `13.607 vCPU-h` / `27.213 GiB-h`; cumulative F3.2 usage is approximately `43.4 / 200 vCPU-h`. Reproduce by extracting the raw bundle to `.local/f3.2/restore`, verifying each run with `sha256sum -c checksums.sha256`, and regenerating analyses with [`analysis/analyze.py`](../experiments/f3.2/analysis/analyze.py), [`analysis/analyze_telemetry.py`](../experiments/f3.2/analysis/analyze_telemetry.py) and [`analysis/aggregate_trials.py`](../experiments/f3.2/analysis/aggregate_trials.py). The story-driven chapter is [Chapter 6](../learning/06-one-clock-many-machines.md), and the problem-oriented essay is [distributed-body-latency.md](../blogs/distributed-body-latency.md). F3.2 is a **candidate baseline pending owner acceptance**; it is not merged, not tagged, and no cell record is accepted.
 
 Two local copies of Final_Report_Template.docx (November and December) have identical SHA-256 9e66fecf13320392efa7172066765e32489c9845712f46f4face80fef37ef008 and identify Introduction to Cloud Computing. The template contains a cover, abstract, keywords, numbered citations, a reference list, captions below figures and above tables. Its example year, class and bibliography are placeholders. The template does not specify a minimum page count or submission channel. The owner supplied the December 8 PDF and print deadline. Verify the current course notice for the remaining rules before final assembly. This Markdown is the research source; template transfer, rendered PDF inspection, printing and submission remain pending.

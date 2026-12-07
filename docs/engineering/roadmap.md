@@ -8,7 +8,7 @@ F0 is the authorized bootstrap. Subsequent milestones are proposals until select
 | F1 • F0 reviewed | Close group lifecycle. F1.1 handles revocation and roles. F1.2 adds invitations, public discovery and idempotent group provisioning. No public history or Core role checks. | Concurrent remove/send/history, last-manager policy, closed DMs, cross-app denials, historical-data migration; repeat provision with conflict detection. | Revocation ordering, admission criteria, privacy trade-offs; blog on the last authorized write. |
 | F2 • F1 membership boundaries verified | Worker, Redis hints, authenticated WebSockets and history catch-up. Start with one broker subscription per authorized socket. | Two identities and a revoked member, duplicate publish, expiry, client stall, restart, full-body sync and shutdown. Record distinct commit/publish/hint/body events. No optimization study. | Event distribution, live-auth diagram, blog on gaps after reconnect. |
 | F3 • F2 parity checks pass | Go load generator, instrumentation and Python analysis; a small approved A2 baseline. Preserve every pilot. | Check expected fanout against canonical history, validate percentiles on a hand-computable fixture, demonstrate generator headroom. Freeze manifest before collecting raw trials; regenerate a figure and table independently. | Method, baseline and uncertainty, blog on notification vs body latency. |
-| F3.2 • F3.1 accepted | Qualify a disposable distributed lab and freeze a reproducible A2 baseline. Keep one API, worker, edge, PostgreSQL and Redis. | Compare workload feasibility across hot-room and balanced-room cells. Preserve all attempts, publish a trial-level analysis and obtain independent review and owner acceptance. | Distributed timing, qualification, room fanout, and an executable F4 handoff. |
+| F3.2 • F3.1 accepted | Qualify a disposable distributed lab and freeze a reproducible A2 baseline. Keep one API, worker, edge, PostgreSQL and Redis. **Candidate complete (7 December 2026):** five-guest Freestyle Free lab, owner-approved frozen `200 readers × 5 sends/s` manifest, and 10 `accepted_candidate` trials in 5 paired C/D blocks; explicit owner acceptance is pending. | Compare hot-room and balanced-room feasibility. Done for the candidate: `600,000/600,000` Cell C and `75,000/75,000` Cell D measure bodies, `5/5` paired `C > D` at every percentile, all 3 interrupted attempts preserved, and both sensitivity checks invariant. Remaining gate: independent review, owner acceptance, merge and tag. | Distributed timing, qualification, room fanout, stock Go pool churn, and an executable F4 bottleneck-migration prediction. |
 | F4 • F3.2 accepted and separately authorized | Room-level subscription aggregation behind a same-binary switch. Preserve per-hint and history authorization, queues, and durable writes. | Rerun A2 and A3 within both frozen cells under matched allocations and trial seeds. Verify concurrent join, final unsubscribe, revocation, bounded fanout and recovery. Preserve regressions. | Broker frames, edge cost, database contention, complete-body latency, and paired trial deltas. |
 | F5 • deferred until after F6 | Fixed replica/fault experiments with one shared messaging DB and broker. | Compare one, two and four replicas under equal budgets and under additional resources. Measure recovery and correctness across the deferred fault matrix below. | Failure isolation and horizontal scale. |
 | F6 • available audited evidence | Freeze defensible claims, references, reproduction appendix and course-template derivative. No new features. | Verify each figure against raw inputs and rendered captions. Check course notice, body-page rule and print/PDF. Owner reviews, studies and submits separately. | Final discussion, negative results, limitations; prepare supervisor walkthrough. |
@@ -29,10 +29,11 @@ Before collecting timings, produce a parity table for the exact operations being
 
 ## Research sequence
 
-F3.2 establishes the distributed A2 baseline. After separate authorization, F4
-reruns matched A2 and A3 under the frozen infrastructure, instrumentation and
-workload. F6 synthesizes available audited evidence. F5 and the research
-extensions below follow the current report cycle as separately scoped studies.
+F3.2 has measured the distributed A2 candidate baseline, pending explicit
+owner acceptance. After separate authorization, F4 reruns matched A2 and
+A3 under the frozen infrastructure, instrumentation and workload. F6
+synthesizes available audited evidence. F5 and the research extensions
+below follow the current report cycle as separately scoped studies.
 
 ## Deferred research
 
@@ -56,6 +57,21 @@ An event-driven design must account for missing or delayed invalidations,
 process failure, and leave/rejoin races. Retain transactional write
 authorization and authorized history reads unless a separately authorized
 study deliberately changes those guarantees.
+
+### Database connection-pool churn
+
+The F3.2 candidate baseline found that stock Go `database/sql` settings
+(`MaxIdleConns=4` against `MaxOpenConns=16` on the API and `12` on the
+edge) force roughly `62–76` idle connection closes and PostgreSQL backend
+re-forks per second, with `20.6–39.9 s/s` of pool wait in the hot cell and
+kernel `system` CPU above `user` CPU. This is a client-policy mechanism,
+distinct from the F4 aggregation question. A separately authorized study
+should vary `MaxIdleConns`, `MaxOpenConns`, `ConnMaxIdleTime` and
+`ConnMaxLifetime` one factor at a time under matched A2 trials, and may
+compare direct pooling against an external pooler. Report SQL execution,
+backend churn, kernel CPU, pool wait and complete-body latency together,
+and preserve regressions. Do not fold pool tuning into F4's A2/A3
+contrast, and do not claim a pool result before that study exists.
 
 ### Horizontal scale and recovery
 

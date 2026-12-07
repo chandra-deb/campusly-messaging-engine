@@ -11,7 +11,7 @@ This guide is the entry point to the story-driven engineering chapters for the s
 - **Chapter 4: Live Transport, WebSocket Edge & Reconnect** — [04-live-transport-and-websocket-edge.md](04-live-transport-and-websocket-edge.md)
 - **Chapter 5: Measuring the Last Mile** — [05-measuring-the-last-mile.md](05-measuring-the-last-mile.md)
 
-- **Chapter 6: Measuring One Conversation Across Many Machines** — [06-one-clock-many-machines.md](06-one-clock-many-machines.md)
+- **Chapter 6: One Clock, Many Machines** — [06-one-clock-many-machines.md](06-one-clock-many-machines.md)
 
 ## How to use this guide
 
@@ -33,7 +33,7 @@ The chapters are teaching material, not a substitute for the evidence files. Eve
 | F2.1 | 3 | Separate `messaging worker`, schema v4 leases, token-fenced publication, metadata-only Hint v1, Redis ACL hardening, singleflight metrics, and bounded drain at revision `3658167` | [F2.1.md](../engineering/evidence/F2.1.md), evidence commit `b36e1a3`, tag `f2.1-verified` at `2c9b08e` | Locally verified; acceptance recorded separately |
 | F2.2 | 4 | Authenticated WebSocket edge, six-step admission, Hint v1 fanout, per-dispatch and idle-sweep revocation, credential expiry, bounded backpressure, read-only Redis ACL, graceful drain, and client catch-up at revision `b506005` | [F2.2.md](../engineering/evidence/F2.2.md), raw excerpts `6cd5db6`, `F2.2.md` typo fix `6c520e9` | Owner accepted on 5 December 2026; merged at `0c43aec`; tag `f2.2-verified` at the final evidence/handoff baseline |
 | F3.1 | 5 | Parity table, hand-computable fixture, deleted/duplicated-record tests, Go open-loop generator and readers, 5 Python parity syncers, one-clock instrumentation, generator headroom, a 5/5 measure-valid 20/10 one-core cell and a 5/5 valid 20/20 two-core resource cell; one preserved 20/20 one-core saturation failure | [F3.1.md](../engineering/evidence/F3.1.md), archive `f3.1-evidence-20261206.tar.gz`, gate `ba58673` | Owner authorized merge/tag; merged and pushed at `c08ac4c`; tag `f3.1-verified` at `283ceac`; `origin/main` `14984ee`. Audit remediation owner-accepted; merged and pushed at `feda339`; tag `f3.1-audited`; post-acceptance validation recorded. Milestone owner-accepted 6 December 2026; teach-back, academic review, submission and publication pending |
-| F3.2 | 6 | Distributed A2 lab, one client monotonic clock, aligned room-aware correctness evidence | [F3.2.md](../engineering/evidence/F3.2.md) | Qualification and baseline in progress |
+| F3.2 | 6 | Five Freestyle guests, one generator monotonic clock, 4-sample cross-host uncertainty, room-qualified identity and canonical audit, six-point Gate 5 conservation, strict Redis cap, and the `MaxIdleConns=4` backend-fork churn limit; 10/10 candidate trials and 5/5 paired C/D blocks | [F3.2.md](../engineering/evidence/F3.2.md), [baseline archive](../experiments/f3.2/baseline/README.md) at `b483dea` | Candidate baseline completed and archived at `b483dea` (`675,000/675,000` measure bodies; Cell C `230.7/388.0/507.9 ms` vs Cell D `196.7/329.6/360.6 ms`; median paired deltas `+34.2/+58.4/+103.4 ms`); owner acceptance, merge and tag pending |
 | F4–F8 | — | Aggregation, fault isolation, report freeze, Core integration, and durable acknowledged consumers | [roadmap.md](../engineering/roadmap.md) | Separate authorization and scope |
 
 Chapter 3 is pinned to the F2.1 revision `3658167`; its statements that F2.2 is "proposed" describe that checkout, not the F2.2 branch. Chapter 4 is the F2.2 chapter and supersedes that status. Chapter 5 is the F3.1 measurement chapter; it uses the F2.2 edge but does not add engine features.
@@ -131,6 +131,41 @@ Chapter 5 follows a sender's `200`, a hint that arrives before the ACK, a first 
 
 [Read Chapter 5: Measuring the Last Mile →](05-measuring-the-last-mile.md)
 
+## F3.2 teach-back teaser
+
+Chapter 6 follows eight rooms whose first messages are all `seq=1`, a
+completion stamped on a generator clock while five guests keep their own, a
+547 ms public-ingress spike at 08:00 UTC, and a database whose SQL takes
+0.04 ms while a handler waits 42 ms. Before reading it, try these:
+
+1. Cell D has eight canonical messages with `seq=1`. Why does a join on
+   sequence alone produce a plausible, wrong table, and which two
+   identifiers must qualify the join?
+2. The outbox `created_at` is a database timestamp and the applied time is
+   monotonic on the generator. Why can they not be subtracted, and what
+   does a four-sample `sync_uncertainty_ns` actually bound?
+3. Gate 5 reports `149,999` frames but `120,000/120,000` bodies. What is
+   the difference between outer-window integer conservation and
+   interior-window rate attribution?
+4. At 08:00 UTC the `overhead-on` p99 jumps to 832.6 ms while
+   `probe-generator` records `tls=372.3 ms` and `http_total=547.5 ms` on a
+   static `GET /` → `404`. What did that prove, and why is the 404 a
+   feature rather than a failure?
+5. Redis uses `5.0%–6.1%` of its 1 vCPU cap and the revalidation SQL
+   averages `0.04 ms`, yet the edge handler mean is `42 ms`. Where did the
+   time go, and which `sql.DBStats` counters expose it?
+6. Why is PostgreSQL kernel `system` CPU above `user` CPU when every SQL
+   statement is sub-millisecond, and why must F4 not simply raise
+   `MaxIdleConns` inside the A3 comparison?
+7. Why does the cell report five per-trial nearest-rank percentiles instead
+   of pooling 675,000 recipients, and why do the same-window Blocks 1, 3
+   and 4 matter to the paired conclusion?
+8. What will A3 change in F4, what will it leave untouched, and why is a
+   flat p99 with 200× fewer broker frames a result rather than a failed
+   experiment? Where is the line between `candidate` and `accepted`?
+
+[Read Chapter 6: One Clock, Many Machines →](06-one-clock-many-machines.md)
+
 ## F2.1 glossary
 
 These terms are used throughout Chapter 3. The earlier glossary still applies.
@@ -192,6 +227,23 @@ These terms are used throughout Chapter 4. The earlier glossaries still apply.
 | `RoomSyncer` catch-up invariant | Page history while `len(page) == limit` or `max_hint_seq > cursor`; apply only `seq == cursor + 1`; advance contiguously; stop only when the page is short and no hint is above the cursor. The trigger is `hint.seq > cursor`, never `hint.seq > cursor + 1`. |
 | Hint-before-ACK | A sender's live hint can advance the cursor before its HTTP ACK returns. `record_sent_message` ignores `s <= cursor`, applies `s == cursor + 1`, and buffers `s > cursor + 1` while fetching the missing range; it never jumps the cursor. |
 
+## F3.2 glossary
+
+These terms are used throughout Chapter 6. The earlier glossaries still apply.
+
+| Term | Concrete meaning here |
+| --- | --- |
+| One-clock distributed endpoint | Scheduled send to contiguous canonical body applied, with both timestamps taken from the generator's `CLOCK_MONOTONIC`. The five-machine path is inside one interval, not stitched together from host clocks. |
+| Gate 5 conservation | Six per-trial counts reconciled in one contract: writes to outbox, active subscriptions, publish subscriber sum, broker frames received, WebSocket hints written, and recipient bodies applied. The outer window uses exact integers; a missing counter is unavailable, not zero. |
+| `sync_uncertainty_ns` | Per-guest bound from four RTT probes: `skew + rtt/2` of the tightest sample. It bounds clock-alignment error; it does not synchronize clocks or license subtracting host time from the end-to-end interval. |
+| Interior vs outer window | Interior keeps only samples at least `delta` inside the warmup and measure edges and is used for rates. Outer is the first and last sample and is used for exact integer conservation. |
+| `MaxIdleConns` backend-fork churn | Stock pools `api 16/4`, `edge 12/4`, `worker 4/2`. At high concurrency the four idle slots are exceeded, returned connections are closed, PostgreSQL forks replacement backends, and kernel `system` CPU rises around sub-millisecond SQL. |
+| `probe-generator` | A separate prober on the generator that polls `GET /` on the managed TLS ingress and accepts `404`. It proves DNS, TCP, TLS and HTTP TTFB without adding a request to the API or the measured route. |
+| Least-privilege `f32_telemetry` | A PostgreSQL login with `NOSUPERUSER`, no schema rights, `pg_read_all_stats`, and read-only default transactions; Redis `monitor` may only `ping`, read `INFO` and query `PUBSUB NUMSUB`. The observer cannot change service state or read message content. |
+| Strict Redis cgroup cap | The Redis container is fixed at `cpus: "1.0"`, `mem_limit: 2g`, `memswap_limit: 2g`; the analyzer fails under `--strict-redis-cap` if the cgroup quota or memory limit does not match. |
+| Trial-level non-pooled aggregation | Cell statistics summarize five independent per-trial nearest-rank percentiles. Recipients are never pooled across trials; the trial is the independent unit and the spread is part of the result. |
+| `candidate` vs `accepted` separation | `candidate` means qualification and eligibility are complete. `accepted` requires an owner `approval.json` binding the qualification and criteria SHA-256. Analysis never accepts; merge, tag and push are further separate authorizations. |
+
 ## Reading list and evidence
 
 - [Chapter 1: Group Lifecycle, Revocation & Lock Ordering](01-group-lifecycle-and-revocation.md)
@@ -199,13 +251,15 @@ These terms are used throughout Chapter 4. The earlier glossaries still apply.
 - [Chapter 3: Outbox Worker, Leases & Redis Hints](03-outbox-worker-and-redis-hints.md)
 - [Chapter 4: Live Transport, WebSocket Edge & Reconnect](04-live-transport-and-websocket-edge.md)
 - [Chapter 5: Measuring the Last Mile](05-measuring-the-last-mile.md)
+- [Chapter 6: One Clock, Many Machines](06-one-clock-many-machines.md)
 - [F2.1 local verification evidence](../engineering/evidence/F2.1.md)
 - [F2.2 local verification evidence](../engineering/evidence/F2.2.md)
 - [F3.1 local verification evidence](../engineering/evidence/F3.1.md)
+- [F3.2 cloud lab evidence](../engineering/evidence/F3.2.md)
 - [Outbox delivery decision](../decisions/outbox-delivery.md)
 - [Live transport decision](../decisions/live-transport.md)
 - [Messaging v1 contract](../contracts/protocol.md)
 - [Standalone messaging report](../reports/standalone-messaging.md)
 - [Roadmap](../engineering/roadmap.md)
 
-Owner comprehension remains pending until the owner can explain the paths and limitations of each verified milestone. F2.1 is locally verified at `3658167` with evidence commit `b36e1a3` and tag `f2.1-verified` at `2c9b08e`. F2.2 is locally verified at `b506005` with raw evidence excerpts at `6cd5db6` (`F2.2.md` `12/4` pool-default prose fix at `6c520e9`); it is **merged to `main` at `0c43aec`**, **tagged `f2.2-verified` at `3f3e24f`**, and **owner accepted on 5 December 2026**; teach-back remains separate. F3.1 is measured at `d5196c5`/`a6cae93`, frozen at `ba58673`, merged and pushed at `c08ac4c` with tag `f3.1-verified` at `283ceac`. The audit remediation is owner-accepted, merged at `87eb86e` and pushed at `feda339`, tagged `f3.1-audited`; `f3.1-verified` remains the pre-audit baseline. A post-acceptance functional validation run is recorded in the evidence. F3.1 is owner-accepted on 6 December 2026; teach-back, academic review, submission and publication are pending. F4–F8 remain separately authorized and out of scope for these chapters.
+Owner comprehension remains pending until the owner can explain the paths and limitations of each verified milestone. F2.1 is locally verified at `3658167` with evidence commit `b36e1a3` and tag `f2.1-verified` at `2c9b08e`. F2.2 is locally verified at `b506005` with raw evidence excerpts at `6cd5db6` (`F2.2.md` `12/4` pool-default prose fix at `6c520e9`); it is **merged to `main` at `0c43aec`**, **tagged `f2.2-verified` at `3f3e24f`**, and **owner accepted on 5 December 2026**; teach-back remains separate. F3.1 is measured at `d5196c5`/`a6cae93`, frozen at `ba58673`, merged and pushed at `c08ac4c` with tag `f3.1-verified` at `283ceac`. The audit remediation is owner-accepted, merged at `87eb86e` and pushed at `feda339`, tagged `f3.1-audited`; `f3.1-verified` remains the pre-audit baseline. A post-acceptance functional validation run is recorded in the evidence. F3.1 is owner-accepted on 6 December 2026; teach-back, academic review, submission and publication are pending. F3.2 is measured as a **candidate** at execution `bfd1ea3` (engine `1cc06b0`, telemetry analyzer `f012e79`) and archived at `b483dea`: 10/10 `accepted_candidate` trials, `5/5` paired C/D blocks, and `675,000/675,000` measure bodies, with three interrupted prior attempts preserved. Both cells' `acceptance.json` are `false` because no owner `approval.json` exists; owner acceptance, a clean-tree `make check`/`make verify`, a fresh cross-family audit, merge to `main`, the `f3.2-verified` tag and publication all remain pending and separate. F4–F8 remain separately authorized and out of scope for these chapters.

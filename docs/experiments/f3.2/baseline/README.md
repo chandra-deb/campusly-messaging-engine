@@ -17,9 +17,9 @@
 
 | Window | UTC span | Duration | Quota (12 vCPU / 24 GiB) | Managed route | Outcome | Post-window inventory |
 | --- | --- | ---: | ---: | --- | --- | --- |
-| `win1` | `2026-12-07T10:19:33Z`–`11:11:15Z` | `3,102 s` | `10.340 vCPU-h` / `20.680 GiB-h` | `f32-232707648221.style.dev` | 8/10 valid (`C-r0`, `D-r1`, `C-r1`, `D-r2`, `C-r3`, `D-r3`, `C-r4`, `D-r4`); `D-r0` failed workstation `prepare` (`URLError`, zero load); `C-r2` finished `trial_exit=0` (`120,000/120,000` bodies) but hit controller `stop_observers` `URLError` on `postgres` (`sample_stop` missing, `telemetry=fail 5/7`) | `{"tls": 0, "vms": 0, "vpcs": 0}` |
+| `win1` | `2026-12-07T10:19:34Z`–`11:11:15Z` | `3,101 s` | `10.337 vCPU-h` / `20.673 GiB-h` | `f32-232707648221.style.dev` | 8/10 valid (`C-r0`, `D-r1`, `C-r1`, `D-r2`, `C-r3`, `D-r3`, `C-r4`, `D-r4`); `D-r0` failed workstation `prepare` (`URLError`, zero load); `C-r2` finished `trial_exit=0` (`120,000/120,000` bodies) but hit controller `stop_observers` `URLError` on `postgres` (`sample_stop` missing, `telemetry=fail 5/7`) | `{"tls": 0, "vms": 0, "vpcs": 0}` |
 | `win2` | `2026-12-07T11:14:48Z`–`11:23:46Z` | `538 s` | `1.793 vCPU-h` / `3.587 GiB-h` | `f32-d13d335312e8.style.dev` | `D-r0-s3001` valid (`candidate`, `telemetry=pass 7/7`, `gate5=pass`); `C-r2` attempt hit workstation `prepare` `URLError` (zero load) | `{"tls": 0, "vms": 0, "vpcs": 0}` |
-| `win3` | `2026-12-07T11:25:00Z`–`11:32:23Z` | `442 s` | `1.473 vCPU-h` / `2.947 GiB-h` | `f32-c8922f6f1b64.style.dev` | `C-r2-s3003` valid (`candidate`, `telemetry=pass 7/7`, `gate5=pass`) | `{"tls": 0, "vms": 0, "vpcs": 0}` |
+| `win3` | `2026-12-07T11:25:00Z`–`11:32:23Z` | `443 s` | `1.477 vCPU-h` / `2.953 GiB-h` | `f32-c8922f6f1b64.style.dev` | `C-r2-s3003` valid (`candidate`, `telemetry=pass 7/7`, `gate5=pass`) | `{"tls": 0, "vms": 0, "vpcs": 0}` |
 | **Total** | — | **`4,082 s`** | **`13.607 vCPU-h`** / **`27.213 GiB-h`** | — | **10/10 valid candidate trials** (~`43.4 / 200 vCPU-h` cumulative F3.2) | **`0 / 0 / 0`** |
 
 No passing trial was ever re-run, and no failed or interrupted attempt was dropped: all three prior attempts (`win1-D-r0-s3001-prep-fail`, `win1-C-r2-s3003-telemetry-stop-fail`, and `win2-C-r2-s3003-prep-fail`) are preserved in `preserved-attempts/` and in the raw tarball, with sensitivity checks reported below.
