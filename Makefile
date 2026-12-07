@@ -16,6 +16,8 @@ check:
 	go test -race -count=1 ./...
 	python3 -B -m unittest tests/test_sdk.py
 	python3 -B docs/experiments/f3.1/analysis/test_analysis.py
+	python3 -B docs/experiments/f3.2/analysis/test_analysis.py
+	python3 -B -m unittest discover -s scripts/f3.2/telemetry/tests -t scripts/f3.2/telemetry
 f3load:
 	go build -trimpath -o .local/f3load ./cmd/f3load
 f3-fixture:

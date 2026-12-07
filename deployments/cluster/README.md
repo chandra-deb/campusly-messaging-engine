@@ -76,6 +76,19 @@ compiled client, the short-lived client config and `trial.py` to the
 generator. The generator runs the trial, the driver collects the run
 directory and seals it on the controller.
 
+## Telemetry
+
+The trial starts one `scripts/f3.2/telemetry/collector.py` per role
+before the client runs and stops it afterwards. Records land in
+`<run-dir>/telemetry/<role>.jsonl`, inside the sealed evidence, so a run
+carries its resource samples instead of leaving them to be re-derived.
+
+Each role gets a `telemetry-<role>.env` holding only `F3_PG_DSN` and
+`F3_REDIS_URL`, both read-only: the broker user is `monitor`, which may
+not publish or subscribe. The API host also scrapes the worker and proxy
+operations endpoints, and the edge its own. The generator carries no
+service credential, only cgroup and `/proc` counters.
+
 ## Validating before spending quota
 
 `loopback_smoke.sh` runs the same four roles on one host with the same

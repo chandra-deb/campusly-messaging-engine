@@ -125,9 +125,24 @@ def role_files(private: Path, state: dict, image: str,
             "env": env_path,
         }
     files["postgres"]["init"] = ROOT / "deployments/init-db.sh"
-    files["api"]["proxy"] = ROOT / CLUSTER_DIR / "ingress_proxy.py"
     for role in ("api", "edge"):
         files[role]["public"] = ROOT / ".local/issuer/public.json"
+
+    # Role-local telemetry credentials: the monitor user is read-only, and
+    # the collector never writes a credential into its output.
+    pg_dsn = (f"postgres://messaging:{values['MESSAGING_PASSWORD']}@{db_host}:5432"
+              f"/messaging?sslmode=disable&connect_timeout=5")
+    redis_url = f"redis://monitor:{values['REDIS_MONITOR_PASSWORD']}@{redis_host}:6379/0"
+    telemetry = {
+        "api": {"F3_PG_DSN": pg_dsn, "F3_REDIS_URL": redis_url},
+        "edge": {"F3_PG_DSN": pg_dsn, "F3_REDIS_URL": redis_url},
+        "postgres": {"F3_PG_DSN": pg_dsn},
+        "redis": {"F3_REDIS_URL": redis_url},
+    }
+    for role, env in telemetry.items():
+        path = private / f"telemetry-{role}.env"
+        write_private(path, "".join(f"{name}={value}\n" for name, value in env.items()))
+        files[role]["telemetry_env"] = path
     return files
 
 
@@ -279,7 +294,7 @@ def deploy(api: freestyle.Freestyle, state: dict, private: Path) -> dict:
             # the container; secrets and the image stay owner-only.
             if name == "init":
                 destination, mode = f"{REMOTE}/init-db.sh", 0o644
-            elif name in ("public", "proxy"):
+            elif name == "public":
                 destination, mode = f"{REMOTE}/cluster/{source.name}", 0o644
             else:
                 destination, mode = f"{REMOTE}/cluster/{source.name}", 0o600
@@ -289,6 +304,11 @@ def deploy(api: freestyle.Freestyle, state: dict, private: Path) -> dict:
         for image in base_images[role]:
             execute(api, state, role,
                     f"set -eu; docker image inspect {image} >/dev/null 2>&1 || docker pull -q {image}")
+        upload(api, state, role, telemetry_archive(private), f"{REMOTE}/telemetry.tar.gz")
+        take_ownership(api, state, role)
+        execute(api, state, role,
+                f"set -eu; mkdir -p {REMOTE}/telemetry-tool; "
+                f"tar -xzf {REMOTE}/telemetry.tar.gz -C {REMOTE}/telemetry-tool")
         if role in ("api", "edge"):
             upload(api, state, role, archive, f"{REMOTE}/image.tar.gz")
             take_ownership(api, state, role)
@@ -434,6 +454,76 @@ def https_status(domain: str, timeout: float = 5.0) -> int | None:
         return None
 
 
+TELEMETRY_ROLES = ("api", "edge", "postgres", "redis", "generator")
+
+
+def telemetry_archive(private: Path) -> Path:
+    source = ROOT / "scripts/f3.2/telemetry"
+    archive = private / "telemetry.tar.gz"
+    if not archive.exists():
+        members = [(path, path.name) for path in sorted(source.glob("*.py"))]
+        archive.write_bytes(tar_bytes(members))
+        os.chmod(archive, 0o600)
+    return archive
+
+
+def start_telemetry(api: freestyle.Freestyle, state: dict, run_id: str,
+                    cell: str, rep: int) -> None:
+    for role in TELEMETRY_ROLES:
+        alias = f"{state['prefix']}-{role}"
+        clock = f"{run_id}/{role}/{alias}/monotonic"
+        ops = {
+            "api": "--ops worker=http://127.0.0.1:8091 --ops proxy=http://127.0.0.1:8094",
+            "edge": "--ops edge=http://127.0.0.1:8093",
+        }.get(role, "")
+        service = ""
+        if role in ("api", "edge", "postgres", "redis"):
+            service = f"--service-env {REMOTE}/cluster/telemetry-{role}.env"
+        script = f"""
+set -eu
+mkdir -p {REMOTE}/telemetry
+rm -f {REMOTE}/telemetry/stop
+nohup python3 -B {REMOTE}/telemetry-tool/collector.py \
+  --role {role} --clock-domain {clock} \
+  --out {REMOTE}/telemetry/{role}.jsonl --stop-file {REMOTE}/telemetry/stop \
+  --run-id {run_id} --cell {cell} --rep {rep} --host-alias {alias} \
+  --interval 1 --duration 900 {ops} {service} \
+  >{REMOTE}/telemetry/{role}.log 2>&1 &
+printf 'started\\n'
+"""
+        execute(api, state, role, script)
+
+
+def collect_telemetry(api: freestyle.Freestyle, state: dict, run_dir: Path) -> dict:
+    """Stop every collector and copy its JSONL into the run directory."""
+    destination = run_dir / "telemetry"
+    destination.mkdir(mode=0o700, exist_ok=True)
+    report = {}
+    for role in TELEMETRY_ROLES:
+        script = f"""
+set -u
+touch {REMOTE}/telemetry/stop
+for _ in $(seq 1 20); do
+  pgrep -f 'telemetry-tool/collector.py' >/dev/null 2>&1 || break
+  sleep 0.5
+done
+if [ -s {REMOTE}/telemetry/{role}.jsonl ]; then
+  base64 -w0 {REMOTE}/telemetry/{role}.jsonl
+else
+  printf 'missing'
+fi
+"""
+        payload = execute(api, state, role, script)["stdout"].strip()
+        if payload == "missing":
+            report[role] = "missing"
+            continue
+        data = base64.b64decode(payload)
+        (destination / f"{role}.jsonl").write_bytes(data)
+        records = data.count(b"\n")
+        report[role] = {"records": records, "bytes": len(data)}
+    return report
+
+
 def trial(api: freestyle.Freestyle, state: dict, private: Path, journal: Path) -> dict:
     domain = state["tls"]["domain"] if state["tls"] else None
     if not domain:
@@ -492,6 +582,7 @@ chmod 700 {REMOTE}
     upload(api, state, "generator", archive, f"{REMOTE}/trial-bundle.tar.gz")
     take_ownership(api, state, "generator")
 
+    start_telemetry(api, state, run_id, "C", 0)
     launch = execute(api, state, "generator", f"""
 set -eu
 rm -rf {REMOTE}/trial
@@ -507,9 +598,10 @@ python3 -B scripts/f3.2/trial.py run --run-dir runs/{run_id} \
     payload = base64.b64decode(collected["stdout"].strip())
     with tarfile.open(fileobj=io.BytesIO(payload), mode="r:gz") as bundle_in:
         bundle_in.extractall(private, filter="data")
+    telemetry = collect_telemetry(api, state, run_dir)
     subprocess.run([sys.executable, "-B", str(ROOT / "scripts/f3.2/trial.py"), "seal",
                     "--run-dir", str(run_dir)], check=True)
-    return {"run_id": run_id, "run_dir": str(run_dir),
+    return {"run_id": run_id, "run_dir": str(run_dir), "telemetry": telemetry,
             "launch": launch["stdout"].strip().splitlines()[-3:]}
 
 

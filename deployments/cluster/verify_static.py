@@ -62,6 +62,17 @@ def main() -> int:
     check("both engine hosts receive the engine image", all(
         envs[role].get("ENGINE_IMAGE") == "f32-engine:check" for role in ("api", "edge")))
 
+    # Telemetry credentials are read-only and never carry the worker or
+    # database-owner secrets.
+    telemetry_envs = {role: cluster.parse_env(paths["telemetry_env"])
+                      for role, paths in files.items() if "telemetry_env" in paths}
+    check("telemetry env carries only service URLs", all(
+        set(env) <= {"F3_PG_DSN", "F3_REDIS_URL"} for env in telemetry_envs.values()))
+    check("telemetry broker URL uses the read-only monitor user", all(
+        "//monitor:" in env.get("F3_REDIS_URL", "") for env in telemetry_envs.values()
+        if "F3_REDIS_URL" in env))
+    check("generator carries no telemetry credential", "generator" not in telemetry_envs)
+
     # Topology: the managed route, not the VPC, admits the proxy listener,
     # while data ports stay bound to the private address.
     check("proxy listens on all interfaces", envs["api"].get("PROXY_BIND") == "0.0.0.0")
