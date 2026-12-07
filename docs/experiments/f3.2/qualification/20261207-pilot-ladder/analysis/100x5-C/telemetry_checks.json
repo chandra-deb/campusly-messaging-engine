@@ -1,0 +1,579 @@
+{
+  "analysis_version": "f3.2-telemetry-analysis-v1",
+  "cell": "C",
+  "checks": {
+    "collector_health": {
+      "detail": {
+        "roles": {
+          "api": {
+            "actionable_stop_errors": 0,
+            "configured_ops": [
+              "api",
+              "worker",
+              "proxy"
+            ],
+            "enabled_source_startup_errors": [],
+            "missing_required_sources": [],
+            "ok": true,
+            "optional_capability_notices": [
+              {
+                "category": "pressure_missing",
+                "detail": "cpu",
+                "source": "host"
+              },
+              {
+                "category": "pressure_missing",
+                "detail": "memory",
+                "source": "host"
+              },
+              {
+                "category": "pressure_missing",
+                "detail": "io",
+                "source": "host"
+              }
+            ],
+            "overruns": 0,
+            "parse_errors": [],
+            "sample_error_counts": {},
+            "sample_stop_errors": 3,
+            "schema_errors": 0,
+            "startup_errors": [
+              {
+                "category": "cgroup_missing_file",
+                "detail": "cpu.pressure",
+                "source": "cgroup"
+              },
+              {
+                "category": "cgroup_missing_file",
+                "detail": "memory.pressure",
+                "source": "cgroup"
+              },
+              {
+                "category": "cgroup_missing_file",
+                "detail": "cpu.pressure",
+                "source": "cgroup"
+              },
+              {
+                "category": "cgroup_missing_file",
+                "detail": "memory.pressure",
+                "source": "cgroup"
+              },
+              {
+                "category": "cgroup_missing_file",
+                "detail": "cpu.pressure",
+                "source": "cgroup"
+              },
+              {
+                "category": "cgroup_missing_file",
+                "detail": "memory.pressure",
+                "source": "cgroup"
+              }
+            ],
+            "stop_reason": "stop_file"
+          },
+          "edge": {
+            "actionable_stop_errors": 0,
+            "configured_ops": [
+              "edge"
+            ],
+            "enabled_source_startup_errors": [],
+            "missing_required_sources": [],
+            "ok": true,
+            "optional_capability_notices": [
+              {
+                "category": "pressure_missing",
+                "detail": "cpu",
+                "source": "host"
+              },
+              {
+                "category": "pressure_missing",
+                "detail": "memory",
+                "source": "host"
+              },
+              {
+                "category": "pressure_missing",
+                "detail": "io",
+                "source": "host"
+              }
+            ],
+            "overruns": 0,
+            "parse_errors": [],
+            "sample_error_counts": {},
+            "sample_stop_errors": 3,
+            "schema_errors": 0,
+            "startup_errors": [
+              {
+                "category": "cgroup_missing_file",
+                "detail": "cpu.pressure",
+                "source": "cgroup"
+              },
+              {
+                "category": "cgroup_missing_file",
+                "detail": "memory.pressure",
+                "source": "cgroup"
+              }
+            ],
+            "stop_reason": "stop_file"
+          },
+          "generator": {
+            "actionable_stop_errors": 0,
+            "configured_ops": [],
+            "enabled_source_startup_errors": [],
+            "missing_required_sources": [],
+            "ok": true,
+            "optional_capability_notices": [
+              {
+                "category": "pressure_missing",
+                "detail": "cpu",
+                "source": "host"
+              },
+              {
+                "category": "pressure_missing",
+                "detail": "memory",
+                "source": "host"
+              },
+              {
+                "category": "pressure_missing",
+                "detail": "io",
+                "source": "host"
+              }
+            ],
+            "overruns": 0,
+            "parse_errors": [],
+            "sample_error_counts": {},
+            "sample_stop_errors": 3,
+            "schema_errors": 0,
+            "startup_errors": [],
+            "stop_reason": "stop_file"
+          },
+          "postgres": {
+            "actionable_stop_errors": 0,
+            "configured_ops": [],
+            "enabled_source_startup_errors": [],
+            "missing_required_sources": [],
+            "ok": true,
+            "optional_capability_notices": [
+              {
+                "category": "pressure_missing",
+                "detail": "cpu",
+                "source": "host"
+              },
+              {
+                "category": "pressure_missing",
+                "detail": "memory",
+                "source": "host"
+              },
+              {
+                "category": "pressure_missing",
+                "detail": "io",
+                "source": "host"
+              }
+            ],
+            "overruns": 0,
+            "parse_errors": [],
+            "sample_error_counts": {},
+            "sample_stop_errors": 3,
+            "schema_errors": 0,
+            "startup_errors": [
+              {
+                "category": "cgroup_missing_file",
+                "detail": "cpu.pressure",
+                "source": "cgroup"
+              },
+              {
+                "category": "cgroup_missing_file",
+                "detail": "memory.pressure",
+                "source": "cgroup"
+              }
+            ],
+            "stop_reason": "stop_file"
+          },
+          "redis": {
+            "actionable_stop_errors": 0,
+            "configured_ops": [],
+            "enabled_source_startup_errors": [],
+            "missing_required_sources": [],
+            "ok": true,
+            "optional_capability_notices": [
+              {
+                "category": "pressure_missing",
+                "detail": "cpu",
+                "source": "host"
+              },
+              {
+                "category": "pressure_missing",
+                "detail": "memory",
+                "source": "host"
+              },
+              {
+                "category": "pressure_missing",
+                "detail": "io",
+                "source": "host"
+              }
+            ],
+            "overruns": 0,
+            "parse_errors": [],
+            "sample_error_counts": {},
+            "sample_stop_errors": 3,
+            "schema_errors": 0,
+            "startup_errors": [
+              {
+                "category": "cgroup_missing_file",
+                "detail": "cpu.pressure",
+                "source": "cgroup"
+              },
+              {
+                "category": "cgroup_missing_file",
+                "detail": "memory.pressure",
+                "source": "cgroup"
+              }
+            ],
+            "stop_reason": "stop_file"
+          }
+        }
+      },
+      "status": "pass"
+    },
+    "coverage": {
+      "detail": {
+        "measure_seconds": 120.0,
+        "require_interior_mode": true,
+        "roles": {
+          "api": {
+            "coverage_ns": 118017727930,
+            "coverage_ratio": 0.983481,
+            "interior_samples": 119,
+            "ok": true,
+            "outer_quiescent_end": false,
+            "outer_quiescent_start": true,
+            "short_run": false,
+            "window_mode": "interior"
+          },
+          "edge": {
+            "coverage_ns": 117009462104,
+            "coverage_ratio": 0.975079,
+            "interior_samples": 118,
+            "ok": true,
+            "outer_quiescent_end": false,
+            "outer_quiescent_start": true,
+            "short_run": false,
+            "window_mode": "interior"
+          },
+          "generator": {
+            "coverage_ns": 118009836535,
+            "coverage_ratio": 0.983415,
+            "interior_samples": 119,
+            "ok": true,
+            "outer_quiescent_end": false,
+            "outer_quiescent_start": true,
+            "short_run": false,
+            "window_mode": "interior"
+          },
+          "postgres": {
+            "coverage_ns": 118069353589,
+            "coverage_ratio": 0.983911,
+            "interior_samples": 119,
+            "ok": true,
+            "outer_quiescent_end": false,
+            "outer_quiescent_start": true,
+            "short_run": false,
+            "window_mode": "interior"
+          },
+          "redis": {
+            "coverage_ns": 118008535675,
+            "coverage_ratio": 0.983404,
+            "interior_samples": 119,
+            "ok": true,
+            "outer_quiescent_end": false,
+            "outer_quiescent_start": true,
+            "short_run": false,
+            "window_mode": "interior"
+          }
+        },
+        "threshold_ratio": 0.85
+      },
+      "status": "pass"
+    },
+    "files_present": {
+      "detail": {
+        "files": {
+          "api": {
+            "present": true,
+            "records": 162,
+            "sha256": "86e1a062d7b1c78baeefd1839c5c1f71c95476b1ca7973c61e371d9236a57c57"
+          },
+          "edge": {
+            "present": true,
+            "records": 161,
+            "sha256": "39dee3726c274ffb3e45b004b4cfe0871cbcbb616f103574af090b8e2c6c49ef"
+          },
+          "generator": {
+            "present": true,
+            "records": 163,
+            "sha256": "87f335810e1a676724915be772263da622ef429dbe963d6a10b674c83797af04"
+          },
+          "postgres": {
+            "present": true,
+            "records": 163,
+            "sha256": "dc52f7d1cabce351ca56a3d16a049bf0c1d46102c1115f9ae312148509fe062e"
+          },
+          "redis": {
+            "present": true,
+            "records": 162,
+            "sha256": "e5559574c1ad3426418fd9818fbedfb8b7b8cfd108bc3e4e34826e64c7e2d44a"
+          }
+        },
+        "missing_or_empty": []
+      },
+      "status": "pass"
+    },
+    "probes": {
+      "detail": {
+        "attempts": 321,
+        "failures": 0,
+        "files": [
+          "generator.jsonl",
+          "internal.jsonl"
+        ],
+        "present": true,
+        "targets": {
+          "edge": {
+            "attempts": 80,
+            "dns_ms": {
+              "count": 80,
+              "max_ms": 0.124303,
+              "p50_ms": 0.016511,
+              "p95_ms": 0.034514
+            },
+            "failures": 0,
+            "http_total_ms": {
+              "count": 0,
+              "max_ms": null,
+              "p50_ms": null,
+              "p95_ms": null
+            },
+            "http_ttfb_ms": {
+              "count": 0,
+              "max_ms": null,
+              "p50_ms": null,
+              "p95_ms": null
+            },
+            "statuses": {},
+            "tcp_connect_ms": {
+              "count": 80,
+              "max_ms": 1.043179,
+              "p50_ms": 0.409328,
+              "p95_ms": 0.602792
+            },
+            "tcp_retransmits": 0,
+            "tls_ms": {
+              "count": 0,
+              "max_ms": null,
+              "p50_ms": null,
+              "p95_ms": null
+            }
+          },
+          "ingress": {
+            "attempts": 81,
+            "dns_ms": {
+              "count": 81,
+              "max_ms": 223.969542,
+              "p50_ms": 6.606033,
+              "p95_ms": 20.88649
+            },
+            "failures": 0,
+            "http_total_ms": {
+              "count": 81,
+              "max_ms": 63.755823,
+              "p50_ms": 2.238061,
+              "p95_ms": 16.815498
+            },
+            "http_ttfb_ms": {
+              "count": 81,
+              "max_ms": 63.503859,
+              "p50_ms": 2.145699,
+              "p95_ms": 16.565559
+            },
+            "statuses": {
+              "404": 81
+            },
+            "tcp_connect_ms": {
+              "count": 81,
+              "max_ms": 8.606627,
+              "p50_ms": 0.463691,
+              "p95_ms": 2.294427
+            },
+            "tcp_retransmits": 0,
+            "tls_ms": {
+              "count": 81,
+              "max_ms": 58.571639,
+              "p50_ms": 4.344286,
+              "p95_ms": 30.811493
+            }
+          },
+          "postgres": {
+            "attempts": 80,
+            "dns_ms": {
+              "count": 80,
+              "max_ms": 0.963028,
+              "p50_ms": 0.051326,
+              "p95_ms": 0.1917
+            },
+            "failures": 0,
+            "http_total_ms": {
+              "count": 0,
+              "max_ms": null,
+              "p50_ms": null,
+              "p95_ms": null
+            },
+            "http_ttfb_ms": {
+              "count": 0,
+              "max_ms": null,
+              "p50_ms": null,
+              "p95_ms": null
+            },
+            "statuses": {},
+            "tcp_connect_ms": {
+              "count": 80,
+              "max_ms": 2.830725,
+              "p50_ms": 0.413285,
+              "p95_ms": 0.69284
+            },
+            "tcp_retransmits": 0,
+            "tls_ms": {
+              "count": 0,
+              "max_ms": null,
+              "p50_ms": null,
+              "p95_ms": null
+            }
+          },
+          "redis": {
+            "attempts": 80,
+            "dns_ms": {
+              "count": 80,
+              "max_ms": 0.070502,
+              "p50_ms": 0.020979,
+              "p95_ms": 0.043091
+            },
+            "failures": 0,
+            "http_total_ms": {
+              "count": 0,
+              "max_ms": null,
+              "p50_ms": null,
+              "p95_ms": null
+            },
+            "http_ttfb_ms": {
+              "count": 0,
+              "max_ms": null,
+              "p50_ms": null,
+              "p95_ms": null
+            },
+            "statuses": {},
+            "tcp_connect_ms": {
+              "count": 80,
+              "max_ms": 1.048619,
+              "p50_ms": 0.508515,
+              "p95_ms": 0.735832
+            },
+            "tcp_retransmits": 0,
+            "tls_ms": {
+              "count": 0,
+              "max_ms": null,
+              "p50_ms": null,
+              "p95_ms": null
+            }
+          }
+        }
+      },
+      "status": "pass"
+    },
+    "redis_cap": {
+      "detail": {
+        "container": "redis",
+        "expected_memory_max_bytes": 2147483648,
+        "expected_quota_vcpus": 1.0,
+        "memory_max_bytes": 2147483648,
+        "memory_ok": true,
+        "quota_ok": true,
+        "quota_vcpus": 1.0,
+        "strict": true
+      },
+      "status": "pass"
+    },
+    "resource_hygiene": {
+      "detail": {
+        "generator_cpu_limit_pct": 70.0,
+        "generator_host_cpu_pct": 8.9053,
+        "ntp_step_detected": false,
+        "oom_kill_delta": 0,
+        "oom_known_roles": [
+          "api",
+          "edge",
+          "postgres",
+          "redis"
+        ],
+        "oom_missing_containers": [],
+        "oom_missing_roles": [],
+        "oom_not_applicable_roles": [
+          "generator"
+        ],
+        "role_ntp_steps": [],
+        "steal_known_roles": [
+          "api",
+          "edge",
+          "postgres",
+          "redis",
+          "generator"
+        ],
+        "steal_missing_roles": [],
+        "steal_pct_max": 0.0,
+        "swap_delta": 0.0,
+        "swap_known_roles": [
+          "api",
+          "edge",
+          "postgres",
+          "redis",
+          "generator"
+        ],
+        "swap_missing_roles": [],
+        "violations": []
+      },
+      "status": "pass"
+    },
+    "run_id_integrity": {
+      "detail": {
+        "issues": {},
+        "run_id": "f3.2-cluster-pilot-C-r0-s1003-20261207T073922Z"
+      },
+      "status": "pass"
+    }
+  },
+  "contract": "f3.2-telemetry-checks/v1",
+  "provenance": {
+    "analysis_version": "f3.2-telemetry-analysis-v1",
+    "architecture": "A2",
+    "cell": "C",
+    "drain_seconds": 10,
+    "generated_by": "docs/experiments/f3.2/analysis/analyze_telemetry.py",
+    "git_sha": "1cc06b055c52f6d0ff425072b1e5c9b425571ea9",
+    "manifest_sha256": "4f4a5066481410d58386a781de6465716d0928966e40b9f38ea57657a1a47266",
+    "measure_seconds": 120,
+    "rep": 0,
+    "run_id": "f3.2-cluster-pilot-C-r0-s1003-20261207T073922Z",
+    "seed": 1003,
+    "summary_sha256": "a4ea8441c80e67032c1afaa9ca238ba06ba2a226ca2fb43f579224c6fc9cb85f",
+    "telemetry_sha256": {
+      "api": "86e1a062d7b1c78baeefd1839c5c1f71c95476b1ca7973c61e371d9236a57c57",
+      "edge": "39dee3726c274ffb3e45b004b4cfe0871cbcbb616f103574af090b8e2c6c49ef",
+      "generator": "87f335810e1a676724915be772263da622ef429dbe963d6a10b674c83797af04",
+      "postgres": "dc52f7d1cabce351ca56a3d16a049bf0c1d46102c1115f9ae312148509fe062e",
+      "redis": "e5559574c1ad3426418fd9818fbedfb8b7b8cfd108bc3e4e34826e64c7e2d44a"
+    },
+    "warmup_seconds": 30
+  },
+  "rep": 0,
+  "run_id": "f3.2-cluster-pilot-C-r0-s1003-20261207T073922Z",
+  "seed": 1003,
+  "status": "pass",
+  "warnings": []
+}

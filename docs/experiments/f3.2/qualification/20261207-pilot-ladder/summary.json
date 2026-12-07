@@ -1,0 +1,1840 @@
+{
+  "analysis_git_sha": "f012e7917f0de6bd2805ff722a0fa04a78b8c3fc",
+  "date": "2026-12-07",
+  "deployment": {
+    "api_ready": "200",
+    "edge_ready": "200",
+    "image_id": "sha256:c8feee66b464fc196a99777bd0e2a9d9fe1d782cb4323c4be41b57b839fed8da",
+    "image_id_on_api": "sha256:c8feee66b464fc196a99777bd0e2a9d9fe1d782cb4323c4be41b57b839fed8da",
+    "image_id_on_edge": "sha256:c8feee66b464fc196a99777bd0e2a9d9fe1d782cb4323c4be41b57b839fed8da",
+    "migrate": "exited 0",
+    "postgres": "running healthy",
+    "proxy_ready": "200",
+    "redis": "running healthy",
+    "route": {
+      "domain": "f32-1959fd661893.style.dev",
+      "tls_route": "created"
+    },
+    "status": "passed",
+    "telemetry_preflight": {
+      "postgres": {
+        "sample_errors": 0,
+        "samples": 1,
+        "source": {
+          "enabled": true,
+          "statements": true,
+          "status": "ready",
+          "version": 150016
+        },
+        "startup_errors": 0
+      },
+      "redis": {
+        "sample_errors": 0,
+        "samples": 1,
+        "source": {
+          "enabled": true,
+          "rooms": 0,
+          "status": "ready"
+        },
+        "startup_errors": 0
+      }
+    },
+    "worker_ready": "200"
+  },
+  "execution_git_sha": "1cc06b055c52f6d0ff425072b1e5c9b425571ea9",
+  "inventory_after": {
+    "tls": 0,
+    "vms": 0,
+    "vpcs": 0
+  },
+  "inventory_before": {
+    "tls": 0,
+    "vms": 0,
+    "vpcs": 0
+  },
+  "kind": "f3.2_pilot_ladder_window",
+  "raw_archive": {
+    "compressed_bytes": 37629826,
+    "contains": "All 13 sealed public run directories (305 files, verified via sha256sum -c checksums.sha256); zero credentials or private configs.",
+    "local_path": ".local/f3.2/archives/f3.2-pilot-ladder-20261207.tar.gz",
+    "sha256": "04b4b288b4889689f773a4f0a837a24c397220d7aaed5a74802c5c2a8918d8ab"
+  },
+  "runs": {
+    "100x5-C": {
+      "cell": "C",
+      "client": {
+        "body_mismatch": 0,
+        "eligible_for_owner_approval": false,
+        "fetch_attempts": 54016,
+        "generator_lag_p99_ms": 1.29,
+        "identity_mismatch": 0,
+        "max_ms": 880.07,
+        "measure_cohort": 60000,
+        "measure_in_window": 59900,
+        "measure_through_drain": 60000,
+        "missing": 0,
+        "offered": 750,
+        "p50_ms": 203.76,
+        "p95_ms": 343.12,
+        "p99_ms": 387.64,
+        "qualification_status": "not_eligible",
+        "sent": 750,
+        "skipped_measure": 0
+      },
+      "readers": 100,
+      "rooms": 1,
+      "run_id": "f3.2-cluster-pilot-C-r0-s1003-20261207T073922Z",
+      "run_kind": "pilot",
+      "sealed_checksums_file": "runs/100x5-C/checksums.sha256",
+      "seed": 1003,
+      "telemetry": {
+        "checks": {
+          "collector_health": "pass",
+          "coverage": "pass",
+          "files_present": "pass",
+          "probes": "pass",
+          "redis_cap": "pass",
+          "resource_hygiene": "pass",
+          "run_id_integrity": "pass"
+        },
+        "container_cpu_pct": {
+          "api:api": 13.866375,
+          "api:ingress": 9.003902,
+          "api:worker": 0.678766,
+          "edge:edge": 11.721497,
+          "postgres:postgres": 36.685335,
+          "redis:redis": 3.656755
+        },
+        "db_pool": {
+          "api_max_idle_closed_per_s": 44.940665,
+          "api_wait_per_s": 267.932128,
+          "api_wait_seconds_per_s": 6.129636,
+          "edge_max_idle_closed_per_s": 29.982899,
+          "edge_wait_per_s": 452.452891,
+          "edge_wait_seconds_per_s": 10.960479
+        },
+        "gate5_checks": {
+          "active_subscriptions": {
+            "expected": 100,
+            "observed": 100,
+            "status": "pass"
+          },
+          "broker_frames_received": {
+            "expected": 75000.0,
+            "observed": 75000.0,
+            "status": "pass"
+          },
+          "publish_subscriber_sum": {
+            "expected": 75000,
+            "observed": 75000.0,
+            "status": "pass"
+          },
+          "recipient_bodies_applied": {
+            "expected": 75000,
+            "observed": 75000,
+            "status": "pass"
+          },
+          "writes_to_outbox": {
+            "expected": 750,
+            "observed": 750.0,
+            "status": "pass"
+          },
+          "ws_hints_written": {
+            "expected": 75000,
+            "observed": 75000.0,
+            "status": "pass"
+          }
+        },
+        "gate5_status": "pass",
+        "host_cpu_pct": {
+          "api": 29.033934,
+          "edge": 13.530793,
+          "generator": 8.9053,
+          "postgres": 39.240155,
+          "redis": 3.452833
+        },
+        "ingress_probe": {
+          "attempts": 81,
+          "failures": 0,
+          "http_total_max_ms": 63.755823,
+          "http_total_p50_ms": 2.238061,
+          "http_total_p95_ms": 16.815498,
+          "tls_max_ms": 58.571639,
+          "tls_p50_ms": 4.344286,
+          "tls_p95_ms": 30.811493
+        },
+        "postgres": {
+          "cache_hit_ratio": 0.999972,
+          "statements_calls_per_s": 958.62776,
+          "statements_exec_ms_per_s": 87.792795,
+          "xact_commit_per_s": 1840.950385
+        },
+        "postgres_host_cpu_split": {
+          "busy_pct": 39.240155,
+          "iowait_pct": 0.074788,
+          "steal_pct": 0.0,
+          "system_pct": 22.26757,
+          "user_pct": 13.577213
+        },
+        "redis": {
+          "commands_per_s": 8.966102,
+          "net_output_bytes_per_s": 167257.975994,
+          "rss_peak_bytes": 13496320.0,
+          "subs_steady": 100,
+          "used_memory_peak_bytes": 1209952.0
+        },
+        "status": "pass"
+      },
+      "workload": {
+        "arrival": "fixed",
+        "drain_seconds": 10,
+        "fetch_retry_millis": 5,
+        "fetch_timeout_millis": 2000,
+        "history_page_limit": 100,
+        "max_in_flight": 256,
+        "measure_seconds": 120,
+        "offered_rate_per_second": 5,
+        "payload_mix": [
+          1
+        ],
+        "payload_sizes": [
+          128
+        ],
+        "warmup_seconds": 30
+      }
+    },
+    "100x5-D": {
+      "cell": "D",
+      "client": {
+        "body_mismatch": 0,
+        "eligible_for_owner_approval": false,
+        "fetch_attempts": 9374,
+        "generator_lag_p99_ms": 1.27,
+        "identity_mismatch": 0,
+        "max_ms": 492.0,
+        "measure_cohort": 7500,
+        "measure_in_window": 7500,
+        "measure_through_drain": 7500,
+        "missing": 0,
+        "offered": 750,
+        "p50_ms": 181.8,
+        "p95_ms": 307.86,
+        "p99_ms": 340.37,
+        "qualification_status": "not_eligible",
+        "sent": 750,
+        "skipped_measure": 0
+      },
+      "readers": 100,
+      "rooms": 8,
+      "run_id": "f3.2-cluster-pilot-D-r0-s1003-20261207T074358Z",
+      "run_kind": "pilot",
+      "sealed_checksums_file": "runs/100x5-D/checksums.sha256",
+      "seed": 1003,
+      "telemetry": {
+        "checks": {
+          "collector_health": "pass",
+          "coverage": "pass",
+          "files_present": "pass",
+          "probes": "pass",
+          "redis_cap": "pass",
+          "resource_hygiene": "pass",
+          "run_id_integrity": "pass"
+        },
+        "container_cpu_pct": {
+          "api:api": 4.438744,
+          "api:ingress": 2.3149,
+          "api:worker": 0.701703,
+          "edge:edge": 4.888926,
+          "postgres:postgres": 17.74115,
+          "redis:redis": 2.059746
+        },
+        "db_pool": {
+          "api_max_idle_closed_per_s": 11.499999,
+          "api_wait_per_s": 0.101695,
+          "api_wait_seconds_per_s": 0.001165,
+          "edge_max_idle_closed_per_s": 29.177954,
+          "edge_wait_per_s": 11.915249,
+          "edge_wait_seconds_per_s": 0.039636
+        },
+        "gate5_checks": {
+          "active_subscriptions": {
+            "expected": 100,
+            "observed": 100,
+            "status": "pass"
+          },
+          "broker_frames_received": {
+            "expected": 9374.0,
+            "observed": 9374.0,
+            "status": "pass"
+          },
+          "publish_subscriber_sum": {
+            "expected": 9374,
+            "observed": 9374.0,
+            "status": "pass"
+          },
+          "recipient_bodies_applied": {
+            "expected": 9374,
+            "observed": 9374,
+            "status": "pass"
+          },
+          "writes_to_outbox": {
+            "expected": 750,
+            "observed": 750.0,
+            "status": "pass"
+          },
+          "ws_hints_written": {
+            "expected": 9374,
+            "observed": 9374.0,
+            "status": "pass"
+          }
+        },
+        "gate5_status": "pass",
+        "host_cpu_pct": {
+          "api": 9.486012,
+          "edge": 5.871536,
+          "generator": 3.793118,
+          "postgres": 20.362512,
+          "redis": 2.439967
+        },
+        "ingress_probe": {
+          "attempts": 83,
+          "failures": 0,
+          "http_total_max_ms": 100.51317,
+          "http_total_p50_ms": 2.076899,
+          "http_total_p95_ms": 64.809742,
+          "tls_max_ms": 257.49406,
+          "tls_p50_ms": 4.397866,
+          "tls_p95_ms": 66.350694
+        },
+        "postgres": {
+          "cache_hit_ratio": 0.999933,
+          "statements_calls_per_s": 214.805092,
+          "statements_exec_ms_per_s": 29.961934,
+          "xact_commit_per_s": 317.796621
+        },
+        "postgres_host_cpu_split": {
+          "busy_pct": 20.362512,
+          "iowait_pct": 0.068238,
+          "steal_pct": 0.0,
+          "system_pct": 12.165476,
+          "user_pct": 6.934641
+        },
+        "redis": {
+          "commands_per_s": 8.974349,
+          "net_output_bytes_per_s": 26841.689042,
+          "rss_peak_bytes": 13287424.0,
+          "subs_steady": 100,
+          "used_memory_peak_bytes": 1211504.0
+        },
+        "status": "pass"
+      },
+      "workload": {
+        "arrival": "fixed",
+        "drain_seconds": 10,
+        "fetch_retry_millis": 5,
+        "fetch_timeout_millis": 2000,
+        "history_page_limit": 100,
+        "max_in_flight": 256,
+        "measure_seconds": 120,
+        "offered_rate_per_second": 5,
+        "payload_mix": [
+          1
+        ],
+        "payload_sizes": [
+          128
+        ],
+        "warmup_seconds": 30
+      }
+    },
+    "200x5-C": {
+      "cell": "C",
+      "client": {
+        "body_mismatch": 0,
+        "eligible_for_owner_approval": false,
+        "fetch_attempts": 106967,
+        "generator_lag_p99_ms": 1.2,
+        "identity_mismatch": 0,
+        "max_ms": 1696.25,
+        "measure_cohort": 120000,
+        "measure_in_window": 119812,
+        "measure_through_drain": 120000,
+        "missing": 0,
+        "offered": 750,
+        "p50_ms": 230.71,
+        "p95_ms": 392.56,
+        "p99_ms": 471.78,
+        "qualification_status": "not_eligible",
+        "sent": 750,
+        "skipped_measure": 0
+      },
+      "readers": 200,
+      "rooms": 1,
+      "run_id": "f3.2-cluster-pilot-C-r0-s1004-20261207T074908Z",
+      "run_kind": "pilot",
+      "sealed_checksums_file": "runs/200x5-C/checksums.sha256",
+      "seed": 1004,
+      "telemetry": {
+        "checks": {
+          "collector_health": "pass",
+          "coverage": "pass",
+          "files_present": "pass",
+          "probes": "pass",
+          "redis_cap": "pass",
+          "resource_hygiene": "pass",
+          "run_id_integrity": "pass"
+        },
+        "container_cpu_pct": {
+          "api:api": 20.03815,
+          "api:ingress": 15.118556,
+          "api:worker": 0.615352,
+          "edge:edge": 18.097243,
+          "postgres:postgres": 48.259513,
+          "redis:redis": 5.924175
+        },
+        "db_pool": {
+          "api_max_idle_closed_per_s": 44.974369,
+          "api_wait_per_s": 603.085604,
+          "api_wait_seconds_per_s": 22.934429,
+          "edge_max_idle_closed_per_s": 30.017129,
+          "edge_wait_per_s": 952.428449,
+          "edge_wait_seconds_per_s": 36.768014
+        },
+        "gate5_checks": {
+          "active_subscriptions": {
+            "expected": 200,
+            "observed": 200,
+            "status": "pass"
+          },
+          "broker_frames_received": {
+            "expected": 150000.0,
+            "observed": 150000.0,
+            "status": "pass"
+          },
+          "publish_subscriber_sum": {
+            "expected": 150000,
+            "observed": 150000.0,
+            "status": "pass"
+          },
+          "recipient_bodies_applied": {
+            "expected": 150000,
+            "observed": 150000,
+            "status": "pass"
+          },
+          "writes_to_outbox": {
+            "expected": 750,
+            "observed": 750.0,
+            "status": "pass"
+          },
+          "ws_hints_written": {
+            "expected": 150000,
+            "observed": 150000.0,
+            "status": "pass"
+          }
+        },
+        "gate5_status": "pass",
+        "host_cpu_pct": {
+          "api": 44.714099,
+          "edge": 20.813072,
+          "generator": 14.952122,
+          "postgres": 50.237694,
+          "redis": 4.741121
+        },
+        "ingress_probe": {
+          "attempts": 83,
+          "failures": 0,
+          "http_total_max_ms": 97.937334,
+          "http_total_p50_ms": 1.845325,
+          "http_total_p95_ms": 8.858421,
+          "tls_max_ms": 112.274099,
+          "tls_p50_ms": 3.823879,
+          "tls_p95_ms": 37.963191
+        },
+        "postgres": {
+          "cache_hit_ratio": 0.999976,
+          "statements_calls_per_s": 1799.119858,
+          "statements_exec_ms_per_s": 175.093604,
+          "xact_commit_per_s": 3512.983296
+        },
+        "postgres_host_cpu_split": {
+          "busy_pct": 50.237694,
+          "iowait_pct": 0.087629,
+          "steal_pct": 0.0,
+          "system_pct": 26.299647,
+          "user_pct": 18.443709
+        },
+        "redis": {
+          "commands_per_s": 8.97458,
+          "net_output_bytes_per_s": 328807.322979,
+          "rss_peak_bytes": 13676544.0,
+          "subs_steady": 200,
+          "used_memory_peak_bytes": 1492336.0
+        },
+        "status": "pass"
+      },
+      "workload": {
+        "arrival": "fixed",
+        "drain_seconds": 10,
+        "fetch_retry_millis": 5,
+        "fetch_timeout_millis": 2000,
+        "history_page_limit": 100,
+        "max_in_flight": 256,
+        "measure_seconds": 120,
+        "offered_rate_per_second": 5,
+        "payload_mix": [
+          1
+        ],
+        "payload_sizes": [
+          128
+        ],
+        "warmup_seconds": 30
+      }
+    },
+    "200x5-D": {
+      "cell": "D",
+      "client": {
+        "body_mismatch": 0,
+        "eligible_for_owner_approval": false,
+        "fetch_attempts": 18750,
+        "generator_lag_p99_ms": 1.27,
+        "identity_mismatch": 0,
+        "max_ms": 509.3,
+        "measure_cohort": 15000,
+        "measure_in_window": 15000,
+        "measure_through_drain": 15000,
+        "missing": 0,
+        "offered": 750,
+        "p50_ms": 202.49,
+        "p95_ms": 332.33,
+        "p99_ms": 357.31,
+        "qualification_status": "not_eligible",
+        "sent": 750,
+        "skipped_measure": 0
+      },
+      "readers": 200,
+      "rooms": 8,
+      "run_id": "f3.2-cluster-pilot-D-r0-s1004-20261207T075444Z",
+      "run_kind": "pilot",
+      "sealed_checksums_file": "runs/200x5-D/checksums.sha256",
+      "seed": 1004,
+      "telemetry": {
+        "checks": {
+          "collector_health": "pass",
+          "coverage": "pass",
+          "files_present": "pass",
+          "probes": "pass",
+          "redis_cap": "pass",
+          "resource_hygiene": "pass",
+          "run_id_integrity": "pass"
+        },
+        "container_cpu_pct": {
+          "api:api": 8.688687,
+          "api:ingress": 4.148659,
+          "api:worker": 0.715302,
+          "edge:edge": 6.073892,
+          "postgres:postgres": 26.809232,
+          "redis:redis": 2.553952
+        },
+        "db_pool": {
+          "api_max_idle_closed_per_s": 35.550864,
+          "api_wait_per_s": 31.49154,
+          "api_wait_seconds_per_s": 0.324075,
+          "edge_max_idle_closed_per_s": 30.025635,
+          "edge_wait_per_s": 77.44443,
+          "edge_wait_seconds_per_s": 0.54323
+        },
+        "gate5_checks": {
+          "active_subscriptions": {
+            "expected": 200,
+            "observed": 200,
+            "status": "pass"
+          },
+          "broker_frames_received": {
+            "expected": 18750.0,
+            "observed": 18750.0,
+            "status": "pass"
+          },
+          "publish_subscriber_sum": {
+            "expected": 18750,
+            "observed": 18750.0,
+            "status": "pass"
+          },
+          "recipient_bodies_applied": {
+            "expected": 18750,
+            "observed": 18750,
+            "status": "pass"
+          },
+          "writes_to_outbox": {
+            "expected": 750,
+            "observed": 750.0,
+            "status": "pass"
+          },
+          "ws_hints_written": {
+            "expected": 18750,
+            "observed": 18750.0,
+            "status": "pass"
+          }
+        },
+        "gate5_status": "pass",
+        "host_cpu_pct": {
+          "api": 16.90147,
+          "edge": 7.315914,
+          "generator": 4.813135,
+          "postgres": 29.433456,
+          "redis": 2.809635
+        },
+        "ingress_probe": {
+          "attempts": 81,
+          "failures": 0,
+          "http_total_max_ms": 99.586901,
+          "http_total_p50_ms": 2.637943,
+          "http_total_p95_ms": 65.351128,
+          "tls_max_ms": 80.513664,
+          "tls_p50_ms": 4.318869,
+          "tls_p95_ms": 68.381696
+        },
+        "postgres": {
+          "cache_hit_ratio": 0.999964,
+          "statements_calls_per_s": 339.466145,
+          "statements_exec_ms_per_s": 53.674684,
+          "xact_commit_per_s": 592.025499
+        },
+        "postgres_host_cpu_split": {
+          "busy_pct": 29.433456,
+          "iowait_pct": 0.066076,
+          "steal_pct": 0.0,
+          "system_pct": 17.921391,
+          "user_pct": 9.450934
+        },
+        "redis": {
+          "commands_per_s": 8.9661,
+          "net_output_bytes_per_s": 46904.789058,
+          "rss_peak_bytes": 13750272.0,
+          "subs_steady": 200,
+          "used_memory_peak_bytes": 1494032.0
+        },
+        "status": "pass"
+      },
+      "workload": {
+        "arrival": "fixed",
+        "drain_seconds": 10,
+        "fetch_retry_millis": 5,
+        "fetch_timeout_millis": 2000,
+        "history_page_limit": 100,
+        "max_in_flight": 256,
+        "measure_seconds": 120,
+        "offered_rate_per_second": 5,
+        "payload_mix": [
+          1
+        ],
+        "payload_sizes": [
+          128
+        ],
+        "warmup_seconds": 30
+      }
+    },
+    "50x10-C": {
+      "cell": "C",
+      "client": {
+        "body_mismatch": 0,
+        "eligible_for_owner_approval": false,
+        "fetch_attempts": 25615,
+        "generator_lag_p99_ms": 1.25,
+        "identity_mismatch": 0,
+        "max_ms": 505.8,
+        "measure_cohort": 60000,
+        "measure_in_window": 59902,
+        "measure_through_drain": 60000,
+        "missing": 0,
+        "offered": 1500,
+        "p50_ms": 192.17,
+        "p95_ms": 346.61,
+        "p99_ms": 389.49,
+        "qualification_status": "not_eligible",
+        "sent": 1500,
+        "skipped_measure": 0
+      },
+      "readers": 50,
+      "rooms": 1,
+      "run_id": "f3.2-cluster-pilot-C-r0-s1002-20261207T073054Z",
+      "run_kind": "pilot",
+      "sealed_checksums_file": "runs/50x10-C/checksums.sha256",
+      "seed": 1002,
+      "telemetry": {
+        "checks": {
+          "collector_health": "pass",
+          "coverage": "pass",
+          "files_present": "pass",
+          "probes": "pass",
+          "redis_cap": "pass",
+          "resource_hygiene": "pass",
+          "run_id_integrity": "pass"
+        },
+        "container_cpu_pct": {
+          "api:api": 10.178456,
+          "api:ingress": 6.164847,
+          "api:worker": 1.02467,
+          "edge:edge": 11.731551,
+          "postgres:postgres": 32.6401,
+          "redis:redis": 3.659697
+        },
+        "db_pool": {
+          "api_max_idle_closed_per_s": 40.179466,
+          "api_wait_per_s": 70.136714,
+          "api_wait_seconds_per_s": 0.778129,
+          "edge_max_idle_closed_per_s": 32.282039,
+          "edge_wait_per_s": 432.623762,
+          "edge_wait_seconds_per_s": 4.764012
+        },
+        "gate5_checks": {
+          "active_subscriptions": {
+            "expected": 50,
+            "observed": 50,
+            "status": "pass"
+          },
+          "broker_frames_received": {
+            "expected": 74917.0,
+            "observed": 74914.0,
+            "status": "fail"
+          },
+          "publish_subscriber_sum": {
+            "expected": 75000,
+            "observed": 74917.0,
+            "status": "fail"
+          },
+          "recipient_bodies_applied": {
+            "expected": 75000,
+            "observed": 75000,
+            "status": "pass"
+          },
+          "writes_to_outbox": {
+            "expected": 1500,
+            "observed": 1500.0,
+            "status": "pass"
+          },
+          "ws_hints_written": {
+            "expected": 75000,
+            "observed": 74902.0,
+            "status": "fail"
+          }
+        },
+        "gate5_status": "fail",
+        "host_cpu_pct": {
+          "api": 22.202911,
+          "edge": 13.295603,
+          "generator": 6.472092,
+          "postgres": 35.180639,
+          "redis": 3.382682
+        },
+        "ingress_probe": {
+          "attempts": 80,
+          "failures": 0,
+          "http_total_max_ms": 161.332771,
+          "http_total_p50_ms": 2.257598,
+          "http_total_p95_ms": 77.791182,
+          "tls_max_ms": 822.37244,
+          "tls_p50_ms": 4.284374,
+          "tls_p95_ms": 50.956814
+        },
+        "postgres": {
+          "cache_hit_ratio": 0.999953,
+          "statements_calls_per_s": 829.362569,
+          "statements_exec_ms_per_s": 78.650192,
+          "xact_commit_per_s": 1454.828464
+        },
+        "postgres_host_cpu_split": {
+          "busy_pct": 35.180639,
+          "iowait_pct": 0.091243,
+          "steal_pct": 0.0,
+          "system_pct": 20.064739,
+          "user_pct": 12.130955
+        },
+        "redis": {
+          "commands_per_s": 13.948728,
+          "net_output_bytes_per_s": 167338.551782,
+          "rss_peak_bytes": 13348864.0,
+          "subs_steady": 50,
+          "used_memory_peak_bytes": 1068648.0
+        },
+        "status": "pass"
+      },
+      "workload": {
+        "arrival": "fixed",
+        "drain_seconds": 10,
+        "fetch_retry_millis": 5,
+        "fetch_timeout_millis": 2000,
+        "history_page_limit": 100,
+        "max_in_flight": 256,
+        "measure_seconds": 120,
+        "offered_rate_per_second": 10,
+        "payload_mix": [
+          1
+        ],
+        "payload_sizes": [
+          128
+        ],
+        "warmup_seconds": 30
+      }
+    },
+    "50x10-D": {
+      "cell": "D",
+      "client": {
+        "body_mismatch": 0,
+        "eligible_for_owner_approval": false,
+        "fetch_attempts": 9374,
+        "generator_lag_p99_ms": 1.26,
+        "identity_mismatch": 0,
+        "max_ms": 439.41,
+        "measure_cohort": 7500,
+        "measure_in_window": 7494,
+        "measure_through_drain": 7500,
+        "missing": 0,
+        "offered": 1500,
+        "p50_ms": 163.17,
+        "p95_ms": 280.01,
+        "p99_ms": 306.36,
+        "qualification_status": "not_eligible",
+        "sent": 1500,
+        "skipped_measure": 0
+      },
+      "readers": 50,
+      "rooms": 8,
+      "run_id": "f3.2-cluster-pilot-D-r0-s1002-20261207T073509Z",
+      "run_kind": "pilot",
+      "sealed_checksums_file": "runs/50x10-D/checksums.sha256",
+      "seed": 1002,
+      "telemetry": {
+        "checks": {
+          "collector_health": "pass",
+          "coverage": "pass",
+          "files_present": "pass",
+          "probes": "pass",
+          "redis_cap": "pass",
+          "resource_hygiene": "pass",
+          "run_id_integrity": "pass"
+        },
+        "container_cpu_pct": {
+          "api:api": 4.142368,
+          "api:ingress": 2.277686,
+          "api:worker": 1.011504,
+          "edge:edge": 3.933051,
+          "postgres:postgres": 13.902864,
+          "redis:redis": 2.119471
+        },
+        "db_pool": {
+          "api_max_idle_closed_per_s": 4.811965,
+          "api_wait_per_s": 0.0,
+          "api_wait_seconds_per_s": 0.0,
+          "edge_max_idle_closed_per_s": 21.694922,
+          "edge_wait_per_s": 0.0,
+          "edge_wait_seconds_per_s": 0.0
+        },
+        "gate5_checks": {
+          "active_subscriptions": {
+            "expected": 50,
+            "observed": 50,
+            "status": "pass"
+          },
+          "broker_frames_received": {
+            "expected": 9368.0,
+            "observed": 9368.0,
+            "status": "pass"
+          },
+          "publish_subscriber_sum": {
+            "expected": 9374,
+            "observed": 9368.0,
+            "status": "fail"
+          },
+          "recipient_bodies_applied": {
+            "expected": 9374,
+            "observed": 9374,
+            "status": "pass"
+          },
+          "writes_to_outbox": {
+            "expected": 1500,
+            "observed": 1500.0,
+            "status": "pass"
+          },
+          "ws_hints_written": {
+            "expected": 9374,
+            "observed": 9368.0,
+            "status": "fail"
+          }
+        },
+        "gate5_status": "fail",
+        "host_cpu_pct": {
+          "api": 9.845913,
+          "edge": 4.934899,
+          "generator": 3.286968,
+          "postgres": 16.471854,
+          "redis": 2.636839
+        },
+        "ingress_probe": {
+          "attempts": 81,
+          "failures": 0,
+          "http_total_max_ms": 85.591957,
+          "http_total_p50_ms": 2.191354,
+          "http_total_p95_ms": 61.826791,
+          "tls_max_ms": 465.357875,
+          "tls_p50_ms": 4.307827,
+          "tls_p95_ms": 60.170111
+        },
+        "postgres": {
+          "cache_hit_ratio": 0.999836,
+          "statements_calls_per_s": 284.658069,
+          "statements_exec_ms_per_s": 34.951506,
+          "xact_commit_per_s": 318.52131
+        },
+        "postgres_host_cpu_split": {
+          "busy_pct": 16.471854,
+          "iowait_pct": 0.127005,
+          "steal_pct": 0.0,
+          "system_pct": 9.008718,
+          "user_pct": 6.165106
+        },
+        "redis": {
+          "commands_per_s": 13.974573,
+          "net_output_bytes_per_s": 26896.926277,
+          "rss_peak_bytes": 13078528.0,
+          "subs_steady": 50,
+          "used_memory_peak_bytes": 1070120.0
+        },
+        "status": "pass"
+      },
+      "workload": {
+        "arrival": "fixed",
+        "drain_seconds": 10,
+        "fetch_retry_millis": 5,
+        "fetch_timeout_millis": 2000,
+        "history_page_limit": 100,
+        "max_in_flight": 256,
+        "measure_seconds": 120,
+        "offered_rate_per_second": 10,
+        "payload_mix": [
+          1
+        ],
+        "payload_sizes": [
+          128
+        ],
+        "warmup_seconds": 30
+      }
+    },
+    "50x5-C": {
+      "cell": "C",
+      "client": {
+        "body_mismatch": 0,
+        "eligible_for_owner_approval": false,
+        "fetch_attempts": 27470,
+        "generator_lag_p99_ms": 1.23,
+        "identity_mismatch": 0,
+        "max_ms": 458.25,
+        "measure_cohort": 30000,
+        "measure_in_window": 29954,
+        "measure_through_drain": 30000,
+        "missing": 0,
+        "offered": 750,
+        "p50_ms": 185.49,
+        "p95_ms": 313.08,
+        "p99_ms": 349.26,
+        "qualification_status": "not_eligible",
+        "sent": 750,
+        "skipped_measure": 0
+      },
+      "readers": 50,
+      "rooms": 1,
+      "run_id": "f3.2-cluster-pilot-C-r0-s1001-20261207T072021Z",
+      "run_kind": "pilot",
+      "sealed_checksums_file": "runs/50x5-C/checksums.sha256",
+      "seed": 1001,
+      "telemetry": {
+        "checks": {
+          "collector_health": "pass",
+          "coverage": "pass",
+          "files_present": "pass",
+          "probes": "pass",
+          "redis_cap": "pass",
+          "resource_hygiene": "pass",
+          "run_id_integrity": "pass"
+        },
+        "container_cpu_pct": {
+          "api:api": 9.932238,
+          "api:ingress": 5.48235,
+          "api:worker": 0.620613,
+          "edge:edge": 7.453226,
+          "postgres:postgres": 29.43484,
+          "redis:redis": 2.668141
+        },
+        "db_pool": {
+          "api_max_idle_closed_per_s": 44.111132,
+          "api_wait_per_s": 86.034229,
+          "api_wait_seconds_per_s": 0.99519,
+          "edge_max_idle_closed_per_s": 29.769205,
+          "edge_wait_per_s": 201.290423,
+          "edge_wait_seconds_per_s": 2.44944
+        },
+        "gate5_checks": {
+          "active_subscriptions": {
+            "expected": 50,
+            "observed": 50,
+            "status": "pass"
+          },
+          "broker_frames_received": {
+            "expected": 37481.0,
+            "observed": 37479.0,
+            "status": "fail"
+          },
+          "publish_subscriber_sum": {
+            "expected": 37500,
+            "observed": 37481.0,
+            "status": "fail"
+          },
+          "recipient_bodies_applied": {
+            "expected": 37500,
+            "observed": 37500,
+            "status": "pass"
+          },
+          "writes_to_outbox": {
+            "expected": 750,
+            "observed": 750.0,
+            "status": "pass"
+          },
+          "ws_hints_written": {
+            "expected": 37500,
+            "observed": 37470.0,
+            "status": "fail"
+          }
+        },
+        "gate5_status": "fail",
+        "host_cpu_pct": {
+          "api": 20.573582,
+          "edge": 8.787931,
+          "generator": 5.116259,
+          "postgres": 31.966602,
+          "redis": 2.994295
+        },
+        "ingress_probe": {
+          "attempts": 83,
+          "failures": 0,
+          "http_total_max_ms": 174.059052,
+          "http_total_p50_ms": 2.464427,
+          "http_total_p95_ms": 66.360332,
+          "tls_max_ms": 89.265934,
+          "tls_p50_ms": 4.621044,
+          "tls_p95_ms": 75.215516
+        },
+        "postgres": {
+          "cache_hit_ratio": 0.99997,
+          "statements_calls_per_s": 524.017256,
+          "statements_exec_ms_per_s": 53.451155,
+          "xact_commit_per_s": 967.856498
+        },
+        "postgres_host_cpu_split": {
+          "busy_pct": 31.966602,
+          "iowait_pct": 0.072419,
+          "steal_pct": 0.0,
+          "system_pct": 18.922661,
+          "user_pct": 10.747833
+        },
+        "redis": {
+          "commands_per_s": 8.974357,
+          "net_output_bytes_per_s": 86734.967338,
+          "rss_peak_bytes": 13238272.0,
+          "subs_steady": 50,
+          "used_memory_peak_bytes": 1068648.0
+        },
+        "status": "pass"
+      },
+      "workload": {
+        "arrival": "fixed",
+        "drain_seconds": 10,
+        "fetch_retry_millis": 5,
+        "fetch_timeout_millis": 2000,
+        "history_page_limit": 100,
+        "max_in_flight": 256,
+        "measure_seconds": 120,
+        "offered_rate_per_second": 5,
+        "payload_mix": [
+          1
+        ],
+        "payload_sizes": [
+          128
+        ],
+        "warmup_seconds": 30
+      }
+    },
+    "50x5-D": {
+      "cell": "D",
+      "client": {
+        "body_mismatch": 0,
+        "eligible_for_owner_approval": false,
+        "fetch_attempts": 4687,
+        "generator_lag_p99_ms": 1.22,
+        "identity_mismatch": 0,
+        "max_ms": 681.85,
+        "measure_cohort": 3750,
+        "measure_in_window": 3744,
+        "measure_through_drain": 3750,
+        "missing": 0,
+        "offered": 750,
+        "p50_ms": 159.58,
+        "p95_ms": 273.39,
+        "p99_ms": 333.2,
+        "qualification_status": "not_eligible",
+        "sent": 750,
+        "skipped_measure": 0
+      },
+      "readers": 50,
+      "rooms": 8,
+      "run_id": "f3.2-cluster-pilot-D-r0-s1001-20261207T072523Z",
+      "run_kind": "pilot",
+      "sealed_checksums_file": "runs/50x5-D/checksums.sha256",
+      "seed": 1001,
+      "telemetry": {
+        "checks": {
+          "collector_health": "pass",
+          "coverage": "pass",
+          "files_present": "pass",
+          "probes": "pass",
+          "redis_cap": "pass",
+          "resource_hygiene": "pass",
+          "run_id_integrity": "pass"
+        },
+        "container_cpu_pct": {
+          "api:api": 1.854006,
+          "api:ingress": 1.147038,
+          "api:worker": 0.624606,
+          "edge:edge": 1.890201,
+          "postgres:postgres": 6.623646,
+          "redis:redis": 2.003149
+        },
+        "db_pool": {
+          "api_max_idle_closed_per_s": 1.08547,
+          "api_wait_per_s": 0.0,
+          "api_wait_seconds_per_s": 0.0,
+          "edge_max_idle_closed_per_s": 11.162403,
+          "edge_wait_per_s": 0.0,
+          "edge_wait_seconds_per_s": 0.0
+        },
+        "gate5_checks": {
+          "active_subscriptions": {
+            "expected": 50,
+            "observed": 50,
+            "status": "pass"
+          },
+          "broker_frames_received": {
+            "expected": 4687.0,
+            "observed": 4687.0,
+            "status": "pass"
+          },
+          "publish_subscriber_sum": {
+            "expected": 4687,
+            "observed": 4687.0,
+            "status": "pass"
+          },
+          "recipient_bodies_applied": {
+            "expected": 4687,
+            "observed": 4687,
+            "status": "pass"
+          },
+          "writes_to_outbox": {
+            "expected": 750,
+            "observed": 750.0,
+            "status": "pass"
+          },
+          "ws_hints_written": {
+            "expected": 4687,
+            "observed": 4687.0,
+            "status": "pass"
+          }
+        },
+        "gate5_status": "pass",
+        "host_cpu_pct": {
+          "api": 5.658179,
+          "edge": 2.684593,
+          "generator": 2.371847,
+          "postgres": 9.175552,
+          "redis": 2.52458
+        },
+        "ingress_probe": {
+          "attempts": 82,
+          "failures": 0,
+          "http_total_max_ms": 42.318226,
+          "http_total_p50_ms": 1.860002,
+          "http_total_p95_ms": 20.327481,
+          "tls_max_ms": 336.432556,
+          "tls_p50_ms": 3.912956,
+          "tls_p95_ms": 20.98176
+        },
+        "postgres": {
+          "cache_hit_ratio": 0.999813,
+          "statements_calls_per_s": 152.717947,
+          "statements_exec_ms_per_s": 15.116003,
+          "xact_commit_per_s": 163.999999
+        },
+        "postgres_host_cpu_split": {
+          "busy_pct": 9.175552,
+          "iowait_pct": 0.079377,
+          "steal_pct": 0.0,
+          "system_pct": 4.522344,
+          "user_pct": 3.90449
+        },
+        "redis": {
+          "commands_per_s": 8.965808,
+          "net_output_bytes_per_s": 16765.497109,
+          "rss_peak_bytes": 13307904.0,
+          "subs_steady": 50,
+          "used_memory_peak_bytes": 1070120.0
+        },
+        "status": "pass"
+      },
+      "workload": {
+        "arrival": "fixed",
+        "drain_seconds": 10,
+        "fetch_retry_millis": 5,
+        "fetch_timeout_millis": 2000,
+        "history_page_limit": 100,
+        "max_in_flight": 256,
+        "measure_seconds": 120,
+        "offered_rate_per_second": 5,
+        "payload_mix": [
+          1
+        ],
+        "payload_sizes": [
+          128
+        ],
+        "warmup_seconds": 30
+      }
+    },
+    "gate5-C": {
+      "cell": "C",
+      "client": {
+        "body_mismatch": 0,
+        "eligible_for_owner_approval": false,
+        "fetch_attempts": 6,
+        "generator_lag_p99_ms": 1.23,
+        "identity_mismatch": 0,
+        "max_ms": 197.19,
+        "measure_cohort": 6,
+        "measure_in_window": 6,
+        "measure_through_drain": 6,
+        "missing": 0,
+        "offered": 2,
+        "p50_ms": 167.98,
+        "p95_ms": 197.19,
+        "p99_ms": 197.19,
+        "qualification_status": "not_eligible",
+        "sent": 2,
+        "skipped_measure": 0
+      },
+      "readers": 3,
+      "rooms": 1,
+      "run_id": "f3.2-cluster-fn-C-r0-s101-20261207T071507Z",
+      "run_kind": "functional",
+      "sealed_checksums_file": "runs/gate5-C/checksums.sha256",
+      "seed": 101,
+      "telemetry": {
+        "checks": {
+          "collector_health": "pass",
+          "coverage": "fail",
+          "files_present": "pass",
+          "probes": "pass",
+          "redis_cap": "pass",
+          "resource_hygiene": "pass",
+          "run_id_integrity": "pass"
+        },
+        "container_cpu_pct": {
+          "api:api": 0.213913,
+          "api:ingress": 0.199013,
+          "api:worker": 0.319935,
+          "edge:edge": 0.172364,
+          "postgres:postgres": 2.042659,
+          "redis:redis": 2.170061
+        },
+        "db_pool": {
+          "api_max_idle_closed_per_s": 0.0,
+          "api_wait_per_s": 0.0,
+          "api_wait_seconds_per_s": 0.0,
+          "edge_max_idle_closed_per_s": 0.0,
+          "edge_wait_per_s": 0.0,
+          "edge_wait_seconds_per_s": 0.0
+        },
+        "gate5_checks": {
+          "active_subscriptions": {
+            "expected": 3,
+            "observed": 3,
+            "status": "pass"
+          },
+          "broker_frames_received": {
+            "expected": 6.0,
+            "observed": 6.0,
+            "status": "pass"
+          },
+          "publish_subscriber_sum": {
+            "expected": 6,
+            "observed": 6.0,
+            "status": "pass"
+          },
+          "recipient_bodies_applied": {
+            "expected": 6,
+            "observed": 6,
+            "status": "pass"
+          },
+          "writes_to_outbox": {
+            "expected": 2,
+            "observed": 2.0,
+            "status": "pass"
+          },
+          "ws_hints_written": {
+            "expected": 6,
+            "observed": 6.0,
+            "status": "pass"
+          }
+        },
+        "gate5_status": "pass",
+        "host_cpu_pct": {
+          "api": 2.208835,
+          "edge": 0.877193,
+          "generator": 5.728643,
+          "postgres": 4.319437,
+          "redis": 2.638191
+        },
+        "ingress_probe": {
+          "attempts": 8,
+          "failures": 0,
+          "http_total_max_ms": 48.498699,
+          "http_total_p50_ms": 2.339562,
+          "http_total_p95_ms": 48.498699,
+          "tls_max_ms": 37.00375,
+          "tls_p50_ms": 5.391232,
+          "tls_p95_ms": 37.00375
+        },
+        "postgres": {
+          "cache_hit_ratio": 0.997552,
+          "statements_calls_per_s": 30.399836,
+          "statements_exec_ms_per_s": 5.363744,
+          "xact_commit_per_s": 17.999903
+        },
+        "postgres_host_cpu_split": {
+          "busy_pct": 4.319437,
+          "iowait_pct": 0.0,
+          "steal_pct": 0.0,
+          "system_pct": 2.059267,
+          "user_pct": 2.109493
+        },
+        "redis": {
+          "commands_per_s": 5.999892,
+          "net_output_bytes_per_s": 6744.378601,
+          "rss_peak_bytes": 12214272.0,
+          "subs_steady": 3,
+          "used_memory_peak_bytes": 935744.0
+        },
+        "status": "fail"
+      },
+      "workload": {
+        "arrival": "fixed",
+        "drain_seconds": 4,
+        "fetch_retry_millis": 5,
+        "fetch_timeout_millis": 2000,
+        "history_page_limit": 100,
+        "max_in_flight": 4,
+        "measure_seconds": 2,
+        "offered_rate_per_second": 1,
+        "payload_mix": [
+          1
+        ],
+        "payload_sizes": [
+          128
+        ],
+        "warmup_seconds": 0
+      }
+    },
+    "gate5-D": {
+      "cell": "D",
+      "client": {
+        "body_mismatch": 0,
+        "eligible_for_owner_approval": false,
+        "fetch_attempts": 16,
+        "generator_lag_p99_ms": 1.28,
+        "identity_mismatch": 0,
+        "max_ms": 270.96,
+        "measure_cohort": 16,
+        "measure_in_window": 16,
+        "measure_through_drain": 16,
+        "missing": 0,
+        "offered": 16,
+        "p50_ms": 136.77,
+        "p95_ms": 270.96,
+        "p99_ms": 270.96,
+        "qualification_status": "not_eligible",
+        "sent": 16,
+        "skipped_measure": 0
+      },
+      "readers": 8,
+      "rooms": 8,
+      "run_id": "f3.2-cluster-fn-D-r0-s101-20261207T071602Z",
+      "run_kind": "functional",
+      "sealed_checksums_file": "runs/gate5-D/checksums.sha256",
+      "seed": 101,
+      "telemetry": {
+        "checks": {
+          "collector_health": "pass",
+          "coverage": "pass",
+          "files_present": "pass",
+          "probes": "pass",
+          "redis_cap": "pass",
+          "resource_hygiene": "pass",
+          "run_id_integrity": "pass"
+        },
+        "container_cpu_pct": {
+          "api:api": 0.494607,
+          "api:ingress": 0.258703,
+          "api:worker": 0.426459,
+          "edge:edge": 0.167797,
+          "postgres:postgres": 2.087703,
+          "redis:redis": 1.8659
+        },
+        "db_pool": {
+          "api_max_idle_closed_per_s": 0.0,
+          "api_wait_per_s": 0.0,
+          "api_wait_seconds_per_s": 0.0,
+          "edge_max_idle_closed_per_s": 0.0,
+          "edge_wait_per_s": 0.0,
+          "edge_wait_seconds_per_s": 0.0
+        },
+        "gate5_checks": {
+          "active_subscriptions": {
+            "expected": 8,
+            "observed": 8,
+            "status": "pass"
+          },
+          "broker_frames_received": {
+            "expected": 16.0,
+            "observed": 16.0,
+            "status": "pass"
+          },
+          "publish_subscriber_sum": {
+            "expected": 16,
+            "observed": 16.0,
+            "status": "pass"
+          },
+          "recipient_bodies_applied": {
+            "expected": 16,
+            "observed": 16,
+            "status": "pass"
+          },
+          "writes_to_outbox": {
+            "expected": 16,
+            "observed": 16.0,
+            "status": "pass"
+          },
+          "ws_hints_written": {
+            "expected": 16,
+            "observed": 16.0,
+            "status": "pass"
+          }
+        },
+        "gate5_status": "pass",
+        "host_cpu_pct": {
+          "api": 2.911647,
+          "edge": 0.80402,
+          "generator": 1.604814,
+          "postgres": 5.012531,
+          "redis": 2.407222
+        },
+        "ingress_probe": {
+          "attempts": 11,
+          "failures": 0,
+          "http_total_max_ms": 49.583066,
+          "http_total_p50_ms": 2.986497,
+          "http_total_p95_ms": 49.583066,
+          "tls_max_ms": 53.515879,
+          "tls_p50_ms": 4.402035,
+          "tls_p95_ms": 53.515879
+        },
+        "postgres": {
+          "cache_hit_ratio": 1.0,
+          "statements_calls_per_s": 54.600197,
+          "statements_exec_ms_per_s": 8.758926,
+          "xact_commit_per_s": 26.800096
+        },
+        "postgres_host_cpu_split": {
+          "busy_pct": 5.012531,
+          "iowait_pct": 0.050125,
+          "steal_pct": 0.0,
+          "system_pct": 1.804511,
+          "user_pct": 2.756892
+        },
+        "redis": {
+          "commands_per_s": 6.0,
+          "net_output_bytes_per_s": 7425.6,
+          "rss_peak_bytes": 13156352.0,
+          "subs_steady": 8,
+          "used_memory_peak_bytes": 951328.0
+        },
+        "status": "pass"
+      },
+      "workload": {
+        "arrival": "fixed",
+        "drain_seconds": 4,
+        "fetch_retry_millis": 5,
+        "fetch_timeout_millis": 2000,
+        "history_page_limit": 100,
+        "max_in_flight": 4,
+        "measure_seconds": 8,
+        "offered_rate_per_second": 2,
+        "payload_mix": [
+          1
+        ],
+        "payload_sizes": [
+          128
+        ],
+        "warmup_seconds": 0
+      }
+    },
+    "overhead-off": {
+      "cell": "C",
+      "client": {
+        "body_mismatch": 0,
+        "eligible_for_owner_approval": false,
+        "fetch_attempts": 26935,
+        "generator_lag_p99_ms": 19.0,
+        "identity_mismatch": 0,
+        "max_ms": 574.04,
+        "measure_cohort": 30000,
+        "measure_in_window": 29903,
+        "measure_through_drain": 30000,
+        "missing": 0,
+        "offered": 375,
+        "p50_ms": 207.78,
+        "p95_ms": 360.36,
+        "p99_ms": 431.51,
+        "qualification_status": "not_eligible",
+        "sent": 375,
+        "skipped_measure": 0
+      },
+      "readers": 100,
+      "rooms": 1,
+      "run_id": "f3.2-cluster-pilot-C-r0-s2001-20261207T080251Z",
+      "run_kind": "pilot",
+      "sealed_checksums_file": "runs/overhead-off/checksums.sha256",
+      "seed": 2001,
+      "workload": {
+        "arrival": "fixed",
+        "drain_seconds": 10,
+        "fetch_retry_millis": 5,
+        "fetch_timeout_millis": 2000,
+        "history_page_limit": 100,
+        "max_in_flight": 256,
+        "measure_seconds": 60,
+        "offered_rate_per_second": 5,
+        "payload_mix": [
+          1
+        ],
+        "payload_sizes": [
+          128
+        ],
+        "warmup_seconds": 15
+      }
+    },
+    "overhead-on": {
+      "cell": "C",
+      "client": {
+        "body_mismatch": 0,
+        "eligible_for_owner_approval": false,
+        "fetch_attempts": 26397,
+        "generator_lag_p99_ms": 9.76,
+        "identity_mismatch": 0,
+        "max_ms": 1058.97,
+        "measure_cohort": 30000,
+        "measure_in_window": 29966,
+        "measure_through_drain": 30000,
+        "missing": 0,
+        "offered": 375,
+        "p50_ms": 220.91,
+        "p95_ms": 442.85,
+        "p99_ms": 832.61,
+        "qualification_status": "not_eligible",
+        "sent": 375,
+        "skipped_measure": 0
+      },
+      "readers": 100,
+      "rooms": 1,
+      "run_id": "f3.2-cluster-pilot-C-r0-s2001-20261207T075940Z",
+      "run_kind": "pilot",
+      "sealed_checksums_file": "runs/overhead-on/checksums.sha256",
+      "seed": 2001,
+      "telemetry": {
+        "checks": {
+          "collector_health": "pass",
+          "coverage": "pass",
+          "files_present": "pass",
+          "probes": "pass",
+          "redis_cap": "pass",
+          "resource_hygiene": "pass",
+          "run_id_integrity": "pass"
+        },
+        "container_cpu_pct": {
+          "api:api": 13.136408,
+          "api:ingress": 8.73131,
+          "api:worker": 0.624748,
+          "edge:edge": 10.417363,
+          "postgres:postgres": 35.17369,
+          "redis:redis": 3.560206
+        },
+        "db_pool": {
+          "api_max_idle_closed_per_s": 42.561405,
+          "api_wait_per_s": 243.456149,
+          "api_wait_seconds_per_s": 5.737878,
+          "edge_max_idle_closed_per_s": 28.551665,
+          "edge_wait_per_s": 454.274922,
+          "edge_wait_seconds_per_s": 10.510325
+        },
+        "gate5_checks": {
+          "active_subscriptions": {
+            "expected": 100,
+            "observed": 100,
+            "status": "pass"
+          },
+          "broker_frames_received": {
+            "expected": 37402.0,
+            "observed": 37402.0,
+            "status": "pass"
+          },
+          "publish_subscriber_sum": {
+            "expected": 37500,
+            "observed": 37402.0,
+            "status": "fail"
+          },
+          "recipient_bodies_applied": {
+            "expected": 37500,
+            "observed": 37500,
+            "status": "pass"
+          },
+          "writes_to_outbox": {
+            "expected": 375,
+            "observed": 375.0,
+            "status": "pass"
+          },
+          "ws_hints_written": {
+            "expected": 37500,
+            "observed": 37400.0,
+            "status": "fail"
+          }
+        },
+        "gate5_status": "fail",
+        "host_cpu_pct": {
+          "api": 28.302055,
+          "edge": 11.707832,
+          "generator": 8.64263,
+          "postgres": 37.108022,
+          "redis": 3.463542
+        },
+        "ingress_probe": {
+          "attempts": 42,
+          "failures": 0,
+          "http_total_max_ms": 547.546764,
+          "http_total_p50_ms": 2.72698,
+          "http_total_p95_ms": 330.035246,
+          "tls_max_ms": 372.269685,
+          "tls_p50_ms": 4.613061,
+          "tls_p95_ms": 295.953672
+        },
+        "postgres": {
+          "cache_hit_ratio": 0.999962,
+          "statements_calls_per_s": 935.377375,
+          "statements_exec_ms_per_s": 87.090141,
+          "xact_commit_per_s": 1791.237673
+        },
+        "postgres_host_cpu_split": {
+          "busy_pct": 37.108022,
+          "iowait_pct": 0.070172,
+          "steal_pct": 0.0,
+          "system_pct": 20.687689,
+          "user_pct": 13.161703
+        },
+        "redis": {
+          "commands_per_s": 8.96552,
+          "net_output_bytes_per_s": 167227.543249,
+          "rss_peak_bytes": 13434880.0,
+          "subs_steady": 100,
+          "used_memory_peak_bytes": 1209944.0
+        },
+        "status": "pass"
+      },
+      "workload": {
+        "arrival": "fixed",
+        "drain_seconds": 10,
+        "fetch_retry_millis": 5,
+        "fetch_timeout_millis": 2000,
+        "history_page_limit": 100,
+        "max_in_flight": 256,
+        "measure_seconds": 60,
+        "offered_rate_per_second": 5,
+        "payload_mix": [
+          1
+        ],
+        "payload_sizes": [
+          128
+        ],
+        "warmup_seconds": 15
+      }
+    },
+    "pilot-smoke": {
+      "cell": "C",
+      "client": {
+        "body_mismatch": 0,
+        "eligible_for_owner_approval": false,
+        "fetch_attempts": 453,
+        "generator_lag_p99_ms": 1.04,
+        "identity_mismatch": 0,
+        "max_ms": 280.49,
+        "measure_cohort": 200,
+        "measure_in_window": 192,
+        "measure_through_drain": 200,
+        "missing": 0,
+        "offered": 75,
+        "p50_ms": 157.59,
+        "p95_ms": 263.75,
+        "p99_ms": 278.33,
+        "qualification_status": "not_eligible",
+        "sent": 75,
+        "skipped_measure": 0
+      },
+      "readers": 8,
+      "rooms": 1,
+      "run_id": "f3.2-cluster-pilot-C-r0-s902-20261207T071734Z",
+      "run_kind": "pilot",
+      "sealed_checksums_file": "runs/pilot-smoke/checksums.sha256",
+      "seed": 902,
+      "telemetry": {
+        "checks": {
+          "collector_health": "pass",
+          "coverage": "pass",
+          "files_present": "pass",
+          "probes": "pass",
+          "redis_cap": "pass",
+          "resource_hygiene": "pass",
+          "run_id_integrity": "pass"
+        },
+        "container_cpu_pct": {
+          "api:api": 1.896946,
+          "api:ingress": 1.097652,
+          "api:worker": 0.686042,
+          "edge:edge": 2.861274,
+          "postgres:postgres": 8.305809,
+          "redis:redis": 1.468636
+        },
+        "db_pool": {
+          "api_max_idle_closed_per_s": 1.500037,
+          "api_wait_per_s": 0.0,
+          "api_wait_seconds_per_s": 0.0,
+          "edge_max_idle_closed_per_s": 15.99976,
+          "edge_wait_per_s": 0.0,
+          "edge_wait_seconds_per_s": 0.0
+        },
+        "gate5_checks": {
+          "active_subscriptions": {
+            "expected": 8,
+            "observed": 8,
+            "status": "pass"
+          },
+          "broker_frames_received": {
+            "expected": 596.0,
+            "observed": 596.0,
+            "status": "pass"
+          },
+          "publish_subscriber_sum": {
+            "expected": 600,
+            "observed": 596.0,
+            "status": "fail"
+          },
+          "recipient_bodies_applied": {
+            "expected": 600,
+            "observed": 600,
+            "status": "pass"
+          },
+          "writes_to_outbox": {
+            "expected": 75,
+            "observed": 75.0,
+            "status": "pass"
+          },
+          "ws_hints_written": {
+            "expected": 600,
+            "observed": 596.0,
+            "status": "fail"
+          }
+        },
+        "gate5_status": "fail",
+        "host_cpu_pct": {
+          "api": 5.555556,
+          "edge": 3.535354,
+          "generator": 2.01005,
+          "postgres": 10.092515,
+          "redis": 1.677852
+        },
+        "ingress_probe": {
+          "attempts": 14,
+          "failures": 0,
+          "http_total_max_ms": 128.676152,
+          "http_total_p50_ms": 3.074121,
+          "http_total_p95_ms": 128.676152,
+          "tls_max_ms": 116.316189,
+          "tls_p50_ms": 4.347581,
+          "tls_p95_ms": 116.316189
+        },
+        "postgres": {
+          "cache_hit_ratio": 0.999573,
+          "statements_calls_per_s": 159.331262,
+          "statements_exec_ms_per_s": 19.342674,
+          "xact_commit_per_s": 159.664591
+        },
+        "postgres_host_cpu_split": {
+          "busy_pct": 10.092515,
+          "iowait_pct": 0.168209,
+          "steal_pct": 0.0,
+          "system_pct": 5.466779,
+          "user_pct": 3.952902
+        },
+        "redis": {
+          "commands_per_s": 8.666485,
+          "net_output_bytes_per_s": 19055.599832,
+          "rss_peak_bytes": 13139968.0,
+          "subs_steady": 8,
+          "used_memory_peak_bytes": 949904.0
+        },
+        "status": "pass"
+      },
+      "workload": {
+        "arrival": "fixed",
+        "drain_seconds": 5,
+        "fetch_retry_millis": 5,
+        "fetch_timeout_millis": 2000,
+        "history_page_limit": 100,
+        "max_in_flight": 32,
+        "measure_seconds": 5,
+        "offered_rate_per_second": 5,
+        "payload_mix": [
+          1
+        ],
+        "payload_sizes": [
+          128
+        ],
+        "warmup_seconds": 10
+      }
+    }
+  },
+  "schema_version": 1,
+  "teardown": {
+    "teardown": "completed"
+  },
+  "window": {
+    "allocated_memory_gib": 24,
+    "allocated_vcpu": 12,
+    "approximate_cumulative_gib_hours": 59.83,
+    "approximate_cumulative_vcpu_hours": 29.82,
+    "end_utc": "2026-12-07T08:05:37Z",
+    "quota_gib_hours": 21.63,
+    "quota_vcpu_hours": 10.82,
+    "start_utc": "2026-12-07T07:11:32Z",
+    "wall_clock_seconds": 3245
+  }
+}

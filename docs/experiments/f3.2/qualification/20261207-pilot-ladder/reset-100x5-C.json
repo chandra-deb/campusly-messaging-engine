@@ -1,0 +1,12 @@
+{
+  "api": "running",
+  "api_ready": "200",
+  "edge": "running",
+  "edge_ready": "200",
+  "ingress": "running",
+  "migrate": "exited 0",
+  "postgres": "running healthy",
+  "proxy_ready": "200",
+  "worker": "running",
+  "worker_ready": "200"
+}

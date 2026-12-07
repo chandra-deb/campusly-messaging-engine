@@ -1,0 +1,157 @@
+{
+  "analysis_version": "f3.2-telemetry-analysis-v1",
+  "architecture": "A2",
+  "assumptions": {
+    "a3_fanout_assumption_holds": true,
+    "expected_broker_frames": "expected_deliveries",
+    "expected_deliveries": "sum(writes_in_room * readers_in_room)",
+    "expected_subs": "sum(readers_in_room)",
+    "expected_writes": "send.done.sent"
+  },
+  "cell": "C",
+  "checks": {
+    "active_subscriptions": {
+      "delta": 0,
+      "detail": {
+        "edge_metric": "messaging_ws_subscriptions_active",
+        "edge_subscriptions": 100,
+        "per_room_expected": {
+          "room_0001": 100
+        },
+        "per_room_observed": {
+          "room_0001": 100
+        },
+        "per_room_ok": true,
+        "redis_pubsub_numsub_total": 100
+      },
+      "expected": 100,
+      "observed": 100,
+      "status": "pass"
+    },
+    "broker_frames_received": {
+      "delta": 0.0,
+      "detail": {
+        "edge_counter": "messaging_ws_broker_frames_received_total",
+        "worker_counter": "messaging_outbox_delivered_subscribers_total"
+      },
+      "expected": 37402.0,
+      "observed": 37402.0,
+      "status": "pass"
+    },
+    "publish_subscriber_sum": {
+      "delta": -98.0,
+      "detail": {
+        "architecture": "A2",
+        "assumption_holds": true,
+        "edge_frame_conservation": {
+          "broker_frames_received": 37402.0,
+          "delta": 0.0,
+          "formula": "messaging_ws_broker_frames_received_total == messaging_ws_hints_enqueued_total + messaging_ws_hints_duplicates_total",
+          "hints_duplicates": 0.0,
+          "hints_enqueued": 37402.0,
+          "observed_enqueued_plus_duplicates": 37402.0,
+          "status": "pass"
+        },
+        "exact": false,
+        "lease_recoveries": 0.0,
+        "publish_retries": 0.0,
+        "publish_success": 375.0,
+        "publish_success_excess": 0.0,
+        "published_total": 375.0,
+        "redelivery_observed": false
+      },
+      "expected": 37500,
+      "observed": 37402.0,
+      "status": "fail"
+    },
+    "recipient_bodies_applied": {
+      "delta": 0,
+      "detail": {
+        "canonical_source": "canonical",
+        "readers_by_room": {
+          "de2f158d-59b9-4ec1-92e7-2dc666f941de": 100
+        },
+        "source": "summary",
+        "writes_by_room": {
+          "de2f158d-59b9-4ec1-92e7-2dc666f941de": 375
+        }
+      },
+      "expected": 37500,
+      "observed": 37500,
+      "status": "pass"
+    },
+    "writes_to_outbox": {
+      "delta": 0.0,
+      "detail": {
+        "canonical": 375,
+        "canonical_source": "canonical",
+        "end_outbox_backlog": 0.0,
+        "outbox_published_delta": 375.0,
+        "sent": 375
+      },
+      "expected": 375,
+      "observed": 375.0,
+      "status": "pass"
+    },
+    "ws_hints_written": {
+      "delta": -100.0,
+      "detail": {
+        "revocation_closes": 0.0,
+        "slow_consumer_closes": 0.0
+      },
+      "expected": 37500,
+      "observed": 37400.0,
+      "status": "fail"
+    }
+  },
+  "contract": "f3.2-gate5-reconciliation/v1",
+  "denominators": {
+    "canonical_count": 375,
+    "expected_broker_frames": 37500,
+    "expected_deliveries": 37500,
+    "expected_subs": 100,
+    "probe_attempts": 165,
+    "readers_by_room": {
+      "de2f158d-59b9-4ec1-92e7-2dc666f941de": 100
+    },
+    "send_done_sent": 375,
+    "writes_by_room": {
+      "de2f158d-59b9-4ec1-92e7-2dc666f941de": 375
+    }
+  },
+  "edge_frame_conservation": {
+    "broker_frames_received": 37402.0,
+    "delta": 0.0,
+    "formula": "messaging_ws_broker_frames_received_total == messaging_ws_hints_enqueued_total + messaging_ws_hints_duplicates_total",
+    "hints_duplicates": 0.0,
+    "hints_enqueued": 37402.0,
+    "observed_enqueued_plus_duplicates": 37402.0,
+    "status": "pass"
+  },
+  "provenance": {
+    "analysis_version": "f3.2-telemetry-analysis-v1",
+    "architecture": "A2",
+    "cell": "C",
+    "drain_seconds": 10,
+    "generated_by": "docs/experiments/f3.2/analysis/analyze_telemetry.py",
+    "git_sha": "1cc06b055c52f6d0ff425072b1e5c9b425571ea9",
+    "manifest_sha256": "b6a7c12600edfb252af4003577e08e3885b02fd7059e25527d63424bbe76dae1",
+    "measure_seconds": 60,
+    "rep": 0,
+    "run_id": "f3.2-cluster-pilot-C-r0-s2001-20261207T075940Z",
+    "seed": 2001,
+    "summary_sha256": "7cb05da60a0aa819e70c126d05e7ceb9c5d846b4b475bb126ea632a82a4cd251",
+    "telemetry_sha256": {
+      "api": "dd831fbbd60f7237319e0477cd90c9d0eb49a3bab28ba4aafe54fe974784d3d9",
+      "edge": "add20a880d4e6791b00b957bca66480f60d6872f8c90ad73cc755224082abe95",
+      "generator": "024c122d309544516050cec3e1a5890ac2fbcf9d6f94aed859dd607451b7b18f",
+      "postgres": "f124b944bca6863f05c11a8a339cc1d3f24b03d404a1638031aff6e2b83662b4",
+      "redis": "2157c24f753b57160313641d680bebbbd88fd7fb6feb7ab67870314ef4681c14"
+    },
+    "warmup_seconds": 15
+  },
+  "rep": 0,
+  "run_id": "f3.2-cluster-pilot-C-r0-s2001-20261207T075940Z",
+  "seed": 2001,
+  "status": "fail"
+}

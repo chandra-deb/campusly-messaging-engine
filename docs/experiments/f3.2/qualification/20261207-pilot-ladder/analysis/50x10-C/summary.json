@@ -1,0 +1,1201 @@
+{
+  "acceptance": {
+    "accepted": false,
+    "note": "Analysis never marks a trial accepted. Provide run_dir/approval.json referencing the qualification SHA-256.",
+    "state": "not_eligible"
+  },
+  "analysis_version": "f3.2-analysis-v1",
+  "by_payload": {
+    "128": {
+      "cohort": null,
+      "count": 60000,
+      "coverage": {
+        "defined": false,
+        "denominator": null,
+        "numerator": 60000,
+        "value": null
+      },
+      "max": 505801982.0,
+      "mean": 195272717.45716667,
+      "min": 8936301.0,
+      "p50": 192170807.0,
+      "p95": 346612979.0,
+      "p99": 389491620.0,
+      "p99_equals_max": false,
+      "p99_rank": 59400,
+      "tail": {
+        "count_above_2x_p50": 760,
+        "count_above_5x_p50": 0,
+        "max_over_p50": 2.6320438046555115,
+        "observations_above_p95": 3000,
+        "observations_above_p99": 600,
+        "p99_is_max": false,
+        "small_tail": false,
+        "top10_ns": [
+          505801982.0,
+          463293604.0,
+          458135851.0,
+          455158745.0,
+          454271971.0,
+          452049285.0,
+          450980188.0,
+          447885026.0,
+          447686744.0,
+          447619520.0
+        ]
+      },
+      "underpowered": false
+    }
+  },
+  "by_phase": {
+    "measure": {
+      "cohort": 60000,
+      "count": 60000,
+      "coverage": {
+        "defined": true,
+        "denominator": 60000,
+        "numerator": 60000,
+        "value": 1.0
+      },
+      "max": 505801982.0,
+      "mean": 195272717.45716667,
+      "min": 8936301.0,
+      "p50": 192170807.0,
+      "p95": 346612979.0,
+      "p99": 389491620.0,
+      "p99_equals_max": false,
+      "p99_rank": 59400,
+      "tail": {
+        "count_above_2x_p50": 760,
+        "count_above_5x_p50": 0,
+        "max_over_p50": 2.6320438046555115,
+        "observations_above_p95": 3000,
+        "observations_above_p99": 600,
+        "p99_is_max": false,
+        "small_tail": false,
+        "top10_ns": [
+          505801982.0,
+          463293604.0,
+          458135851.0,
+          455158745.0,
+          454271971.0,
+          452049285.0,
+          450980188.0,
+          447885026.0,
+          447686744.0,
+          447619520.0
+        ]
+      },
+      "underpowered": false
+    },
+    "unknown": {
+      "cohort": 0,
+      "count": 0,
+      "coverage": {
+        "defined": false,
+        "denominator": 0,
+        "numerator": 0,
+        "value": null
+      },
+      "max": null,
+      "mean": null,
+      "min": null,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "p99_equals_max": null,
+      "p99_rank": null,
+      "tail": {
+        "count_above_2x_p50": 0,
+        "count_above_5x_p50": 0,
+        "max_over_p50": null,
+        "observations_above_p95": 0,
+        "observations_above_p99": 0,
+        "p99_is_max": null,
+        "small_tail": true,
+        "top10_ns": []
+      },
+      "underpowered": true
+    },
+    "warmup": {
+      "cohort": 15000,
+      "count": 15000,
+      "coverage": {
+        "defined": true,
+        "denominator": 15000,
+        "numerator": 15000,
+        "value": 1.0
+      },
+      "max": 453815028.0,
+      "mean": 200429976.78826666,
+      "min": 11441634.0,
+      "p50": 197370421.0,
+      "p95": 355048045.0,
+      "p99": 396543758.0,
+      "p99_equals_max": false,
+      "p99_rank": 14850,
+      "tail": {
+        "count_above_2x_p50": 156,
+        "count_above_5x_p50": 0,
+        "max_over_p50": 2.2993061761772298,
+        "observations_above_p95": 750,
+        "observations_above_p99": 150,
+        "p99_is_max": false,
+        "small_tail": false,
+        "top10_ns": [
+          453815028.0,
+          452157315.0,
+          450827960.0,
+          446620288.0,
+          446612294.0,
+          446154145.0,
+          445302617.0,
+          445285965.0,
+          445269114.0,
+          442336007.0
+        ]
+      },
+      "underpowered": false
+    }
+  },
+  "by_room": {
+    "ad707b07-c969-4392-8b6a-4b35048257d0": {
+      "cohort": 60000,
+      "count": 60000,
+      "coverage": {
+        "defined": true,
+        "denominator": 60000,
+        "numerator": 60000,
+        "value": 1.0
+      },
+      "max": 505801982.0,
+      "mean": 195272717.45716667,
+      "min": 8936301.0,
+      "p50": 192170807.0,
+      "p95": 346612979.0,
+      "p99": 389491620.0,
+      "p99_equals_max": false,
+      "p99_rank": 59400,
+      "tail": {
+        "count_above_2x_p50": 760,
+        "count_above_5x_p50": 0,
+        "max_over_p50": 2.6320438046555115,
+        "observations_above_p95": 3000,
+        "observations_above_p99": 600,
+        "p99_is_max": false,
+        "small_tail": false,
+        "top10_ns": [
+          505801982.0,
+          463293604.0,
+          458135851.0,
+          455158745.0,
+          454271971.0,
+          452049285.0,
+          450980188.0,
+          447885026.0,
+          447686744.0,
+          447619520.0
+        ]
+      },
+      "underpowered": false
+    }
+  },
+  "by_trigger": {
+    "hint": {
+      "cohort": null,
+      "count": 20435,
+      "coverage": {
+        "defined": false,
+        "denominator": null,
+        "numerator": 20435,
+        "value": null
+      },
+      "max": 505801982.0,
+      "mean": 287346332.50619036,
+      "min": 39484147.0,
+      "p50": 291302140.0,
+      "p95": 378191752.0,
+      "p99": 410620458.0,
+      "p99_equals_max": false,
+      "p99_rank": 20231,
+      "tail": {
+        "count_above_2x_p50": 0,
+        "count_above_5x_p50": 0,
+        "max_over_p50": 1.7363483220548945,
+        "observations_above_p95": 1021,
+        "observations_above_p99": 204,
+        "p99_is_max": false,
+        "small_tail": false,
+        "top10_ns": [
+          505801982.0,
+          463293604.0,
+          458135851.0,
+          455158745.0,
+          454271971.0,
+          452049285.0,
+          450980188.0,
+          447885026.0,
+          447686744.0,
+          447619520.0
+        ]
+      },
+      "underpowered": false
+    },
+    "recovery": {
+      "cohort": null,
+      "count": 39565,
+      "coverage": {
+        "defined": false,
+        "denominator": null,
+        "numerator": 39565,
+        "value": null
+      },
+      "max": 405854621.0,
+      "mean": 147717445.78961203,
+      "min": 8936301.0,
+      "p50": 145472887.0,
+      "p95": 260732700.0,
+      "p99": 298222851.0,
+      "p99_equals_max": false,
+      "p99_rank": 39170,
+      "tail": {
+        "count_above_2x_p50": 552,
+        "count_above_5x_p50": 0,
+        "max_over_p50": 2.789898718377673,
+        "observations_above_p95": 1978,
+        "observations_above_p99": 395,
+        "p99_is_max": false,
+        "small_tail": false,
+        "top10_ns": [
+          405854621.0,
+          363335542.0,
+          358183019.0,
+          355181257.0,
+          354321073.0,
+          352091203.0,
+          350996108.0,
+          347930311.0,
+          347699578.0,
+          347635611.0
+        ]
+      },
+      "underpowered": false
+    }
+  },
+  "cell": "C",
+  "checks": {
+    "canonical": {
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "client_resources": {
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "delivery": {
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "evidence": {
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "fetch": {
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "generator": {
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "offers": {
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "power": {
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "reader_safety": {
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "send_done": {
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "structural": {
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    }
+  },
+  "claim_scope": "pilot_only_not_a_baseline",
+  "client_resources": {
+    "max": {
+      "maxrss_kb": 25496,
+      "open_fds": 64,
+      "rss_kb": 17552,
+      "stime_ns": 7537522000,
+      "utime_ns": 9656713000
+    },
+    "present": true,
+    "records": 153
+  },
+  "counts": {
+    "ack_after_actual_end": 0,
+    "admission_errors": 0,
+    "after_drain": 0,
+    "after_reader_failure": 0,
+    "all_in_window": 59925,
+    "all_through_drain": 75000,
+    "applied_before_scheduled": 0,
+    "applied_outside_fetch": 0,
+    "body_mismatch": 0,
+    "canonical_client_key_mismatch": 0,
+    "canonical_distinct_bodies": 1500,
+    "canonical_duplicate": 0,
+    "canonical_extra": 0,
+    "canonical_message_id_duplicate": 0,
+    "canonical_messages": 1500,
+    "canonical_mismatch": 0,
+    "canonical_missing": 0,
+    "canonical_sender_mismatch": 0,
+    "canonical_sender_missing": 0,
+    "canonical_sequence_gap": 0,
+    "canonical_unacked": 0,
+    "client_resources_records": 153,
+    "counter_mismatch": 0,
+    "distinct_bodies": 1500,
+    "distinct_bodies_measure": 1200,
+    "drain_cutoff_mismatch": 0,
+    "drain_timeouts": 0,
+    "duplicate": 0,
+    "duplicate_ack": 0,
+    "duplicate_body": 0,
+    "duplicate_client_key": 0,
+    "errors": 0,
+    "expected_measure": 60000,
+    "expected_recipients": 75000,
+    "expected_warmup": 15000,
+    "extra": 0,
+    "failed": 0,
+    "failed_measure": 0,
+    "fetch_after_reader_failure": 0,
+    "fetch_attempts": 25615,
+    "fetch_empty": 0,
+    "fetch_errors": 0,
+    "fetch_invalid_range": 0,
+    "fetch_mismatch": 0,
+    "fetch_missing": 0,
+    "fetch_window_mismatch": 0,
+    "http_failed": 0,
+    "identity_mismatch": 0,
+    "invalid_hints": 0,
+    "last_seq_mismatch": 0,
+    "last_seq_room_extra": 0,
+    "last_seq_room_missing": 0,
+    "measure_in_window": 59902,
+    "measure_through_drain": 60000,
+    "measure_unverified": 0,
+    "missing": 0,
+    "missing_fetch": 0,
+    "missing_measure": 0,
+    "negative_lag": 0,
+    "offer_duplicate": 0,
+    "offer_extra": 0,
+    "offer_gap": 0,
+    "offer_order": 0,
+    "offers": 1500,
+    "offers_measure": 1200,
+    "offers_warmup": 300,
+    "ok_recipients": 75000,
+    "phase_mismatch": 0,
+    "phase_unknown": 0,
+    "reader_failures": 0,
+    "readers_after_drain": 0,
+    "readers_done_completed_mismatch": 0,
+    "readers_done_failures": 0,
+    "readers_ready_after_start": 0,
+    "recipient_rows": 75000,
+    "recipient_status_inconsistent": 0,
+    "rep_mismatch": 0,
+    "routing_mismatch": 0,
+    "run_id_mismatch": 0,
+    "runtime_errors": 0,
+    "schedule_span_mismatch": 0,
+    "seed_mismatch": 0,
+    "sent": 1500,
+    "sent_measure": 1200,
+    "skipped": 0,
+    "skipped_measure": 0,
+    "skipped_warmup": 0,
+    "socket_events": 0,
+    "unattributed_reader_failure": 0,
+    "unclassified_failure_event": 0,
+    "unexpected_payload_size": 0,
+    "unknown_reader": 0,
+    "unknown_recipient": 0,
+    "unknown_room": 0,
+    "verified_measure": 60000,
+    "verified_recipients": 75000,
+    "verified_warmup": 15000,
+    "window_mismatch": 0
+  },
+  "criteria": {
+    "max_ack_after_actual_end": 0,
+    "max_admission_errors": 0,
+    "max_after_drain": 0,
+    "max_after_reader_failure": 0,
+    "max_applied_before_scheduled": 0,
+    "max_body_mismatch": 0,
+    "max_canonical_client_key_mismatch": 0,
+    "max_canonical_duplicate": 0,
+    "max_canonical_extra": 0,
+    "max_canonical_message_id_duplicate": 0,
+    "max_canonical_mismatch": 0,
+    "max_canonical_missing": 0,
+    "max_canonical_sender_mismatch": 0,
+    "max_canonical_sender_missing": 0,
+    "max_canonical_sequence_gap": 0,
+    "max_canonical_unacked": 0,
+    "max_counter_mismatch": 0,
+    "max_drain_cutoff_mismatch": 0,
+    "max_drain_timeouts": 0,
+    "max_duplicate": 0,
+    "max_duplicate_ack": 0,
+    "max_duplicate_body": 0,
+    "max_duplicate_client_key": 0,
+    "max_errors": 0,
+    "max_extra": 0,
+    "max_fetch_after_reader_failure": 0,
+    "max_fetch_errors": 0,
+    "max_fetch_invalid_range": 0,
+    "max_fetch_mismatch": 0,
+    "max_fetch_missing": 0,
+    "max_fetch_window_mismatch": 0,
+    "max_generator_lag_p99_ns": null,
+    "max_http_failed": 0,
+    "max_identity_mismatch": 0,
+    "max_invalid_hints": 0,
+    "max_last_seq_mismatch": 0,
+    "max_last_seq_room_extra": 0,
+    "max_last_seq_room_missing": 0,
+    "max_measure_skipped": 0,
+    "max_missing": 0,
+    "max_negative_lag": 0,
+    "max_offer_duplicate": 0,
+    "max_offer_extra": 0,
+    "max_offer_gap": 0,
+    "max_offer_order": 0,
+    "max_phase_mismatch": 0,
+    "max_reader_failures": 0,
+    "max_readers_after_drain": 0,
+    "max_readers_done_completed_mismatch": 0,
+    "max_readers_done_failures": 0,
+    "max_readers_ready_after_start": 0,
+    "max_recipient_status_inconsistent": 0,
+    "max_rep_mismatch": 0,
+    "max_routing_mismatch": 0,
+    "max_run_id_mismatch": 0,
+    "max_runtime_errors": 0,
+    "max_schedule_span_mismatch": 0,
+    "max_seed_mismatch": 0,
+    "max_socket_events": 0,
+    "max_unclassified_failure_event": 0,
+    "max_unexpected_payload_size": 0,
+    "max_unknown_reader": 0,
+    "max_unknown_recipient": 0,
+    "max_unknown_room": 0,
+    "max_warmup_skipped": null,
+    "max_window_mismatch": 0,
+    "min_measure_completions": 20,
+    "percentile_method": "nearest-rank",
+    "require_power": true
+  },
+  "criteria_sha256": "1581dae66329f54b850d039b7494090ec6b280edda923cbbe43089ce5e21b72b",
+  "eligible_for_owner_approval": false,
+  "events": {
+    "generator": {
+      "measure_end": 1,
+      "run_start": 1,
+      "send_done": 1
+    },
+    "reader": {
+      "reader_done": 50
+    }
+  },
+  "evidence": {
+    "canonical": {
+      "path": "raw/canonical.jsonl",
+      "present": true,
+      "records": 1500,
+      "sha256": "36e9c2f9cb87a560c06d7b7e74913816d3ebcdc8082b1c30600324a3d7bc2df2"
+    },
+    "client-resources": {
+      "path": "raw/client-resources.jsonl",
+      "present": true,
+      "records": 153,
+      "sha256": "a16ee662abaed63ddd114240493355b94ab48d0211c3e97f169a092d57945e51"
+    },
+    "fetches": {
+      "path": "raw/fetches.jsonl",
+      "present": true,
+      "records": 25615,
+      "sha256": "c7ac26c7a33cbe3c37e695482c6c2a9420626f10672a0d53edffc033fe0abc82"
+    },
+    "generator-events": {
+      "path": "raw/generator-events.jsonl",
+      "present": true,
+      "records": 3,
+      "sha256": "7eb694bea34326abac7f517f46d112f42cd697dac9a9ae0c764e96c6bf7298f1"
+    },
+    "manifest": {
+      "path": "manifest.json",
+      "present": true,
+      "records": null,
+      "sha256": "c1cba376e0ce11fbcf39428497b7d73da4c3b414da43c5a9cbbcc622932bc763"
+    },
+    "reader-events": {
+      "path": "raw/reader-events.jsonl",
+      "present": true,
+      "records": 50,
+      "sha256": "53683468dc5f4eb4ddc0ed6da127cb7a7130c03aceb4761dff761b2d18c73b5e"
+    },
+    "readers.done": {
+      "path": "run/readers.done",
+      "present": true,
+      "records": null,
+      "sha256": "3ea808018a9c9cf6b247cbfb19471877ee0be0f6f614e890621a195a706e6df6"
+    },
+    "readers.ready": {
+      "path": "run/readers.ready",
+      "present": true,
+      "records": null,
+      "sha256": "6e0bd9dfd8d924c4cc3ff9fbb501a822b847878ecff5634d42d04fd8d838f669"
+    },
+    "recipients": {
+      "path": "raw/recipients.jsonl",
+      "present": true,
+      "records": 75000,
+      "sha256": "0b969e683bd4b2803868c15b70052ce4e9564d53a3601861449ddebcbc33206f"
+    },
+    "send_done": {
+      "path": "run/send.done",
+      "present": true,
+      "records": null,
+      "sha256": "78b68f430e35c5ccac6d306ccce396c261b71fb45da30eb72917735eb75932ff"
+    },
+    "writes": {
+      "path": "raw/writes.jsonl",
+      "present": true,
+      "records": 1500,
+      "sha256": "bedf69bd498bd8e4100c9a4088998853faae883febfec2bd5837858aa919682b"
+    }
+  },
+  "flags": {
+    "ack_after_actual_end": [],
+    "admission_errors": [],
+    "after_drain": [],
+    "after_reader_failure": [],
+    "applied_before_scheduled": [],
+    "applied_outside_fetch": [],
+    "body_mismatch": [],
+    "canonical_client_key_mismatch": [],
+    "canonical_duplicate": [],
+    "canonical_extra": [],
+    "canonical_message_id_duplicate": [],
+    "canonical_mismatch": [],
+    "canonical_missing": [],
+    "canonical_sender_mismatch": [],
+    "canonical_sender_missing": [],
+    "canonical_sequence_gap": [],
+    "canonical_unacked": [],
+    "counter_mismatch": [],
+    "drain_cutoff_mismatch": [],
+    "drain_timeouts": [],
+    "duplicate": [],
+    "duplicate_ack": [],
+    "duplicate_body": [],
+    "duplicate_client_key": [],
+    "errors": [],
+    "extra": [],
+    "fetch_after_reader_failure": [],
+    "fetch_empty": [],
+    "fetch_errors": [],
+    "fetch_invalid_range": [],
+    "fetch_mismatch": [],
+    "fetch_missing": [],
+    "fetch_window_mismatch": [],
+    "identity_mismatch": [],
+    "invalid_hints": [],
+    "last_seq_mismatch": [],
+    "last_seq_room_extra": [],
+    "last_seq_room_missing": [],
+    "missing": [],
+    "missing_fetch": [],
+    "negative_lag": [],
+    "offer_duplicate": [],
+    "offer_extra": [],
+    "offer_gap": [],
+    "offer_order": [],
+    "phase_mismatch": [],
+    "phase_unknown": [],
+    "reader_failures": [],
+    "readers_after_drain": [],
+    "readers_done_completed_mismatch": [],
+    "readers_done_failures": [],
+    "readers_ready_after_start": [],
+    "recipient_status_inconsistent": [],
+    "rep_mismatch": [],
+    "routing_mismatch": [],
+    "run_id_mismatch": [],
+    "runtime_errors": [],
+    "schedule_span_mismatch": [],
+    "seed_mismatch": [],
+    "socket_events": [],
+    "unattributed_reader_failure": [],
+    "unclassified_failure_event": [],
+    "unexpected_payload_size": [],
+    "unknown_reader": [],
+    "unknown_recipient": [],
+    "unknown_room": [],
+    "window_mismatch": []
+  },
+  "git_sha": "1cc06b055c52f6d0ff425072b1e5c9b425571ea9",
+  "headroom": {
+    "client_resources": {
+      "max": {
+        "maxrss_kb": 25496,
+        "open_fds": 64,
+        "rss_kb": 17552,
+        "stime_ns": 7537522000,
+        "utime_ns": 9656713000
+      },
+      "present": true,
+      "records": 153
+    },
+    "generator_lag_ns": {
+      "cohort": null,
+      "count": 1500,
+      "coverage": {
+        "defined": false,
+        "denominator": null,
+        "numerator": 1500,
+        "value": null
+      },
+      "max": 17376678.0,
+      "mean": 641171.2573333334,
+      "min": 39875.0,
+      "p50": 600130.0,
+      "p95": 1153177.0,
+      "p99": 1254024.0,
+      "p99_equals_max": false,
+      "p99_rank": 1485,
+      "tail": {
+        "count_above_2x_p50": 37,
+        "count_above_5x_p50": 2,
+        "max_over_p50": 28.95485644776965,
+        "observations_above_p95": 75,
+        "observations_above_p99": 15,
+        "p99_is_max": false,
+        "small_tail": false,
+        "top10_ns": [
+          17376678.0,
+          14479513.0,
+          2474312.0,
+          1562858.0,
+          1480817.0,
+          1320781.0,
+          1301494.0,
+          1298458.0,
+          1286342.0,
+          1264908.0
+        ]
+      },
+      "underpowered": false
+    },
+    "http_failed": 0,
+    "max_generator_lag_p99_ns": null,
+    "measure_generator_lag_ns": {
+      "cohort": null,
+      "count": 1200,
+      "coverage": {
+        "defined": false,
+        "denominator": null,
+        "numerator": 1200,
+        "value": null
+      },
+      "max": 14479513.0,
+      "mean": 632461.8566666667,
+      "min": 45792.0,
+      "p50": 594137.0,
+      "p95": 1153012.0,
+      "p99": 1254024.0,
+      "p99_equals_max": false,
+      "p99_rank": 1188,
+      "tail": {
+        "count_above_2x_p50": 40,
+        "count_above_5x_p50": 1,
+        "max_over_p50": 24.370663668480503,
+        "observations_above_p95": 60,
+        "observations_above_p99": 12,
+        "p99_is_max": false,
+        "small_tail": false,
+        "top10_ns": [
+          14479513.0,
+          2474312.0,
+          1562858.0,
+          1480817.0,
+          1320781.0,
+          1301494.0,
+          1298458.0,
+          1261913.0,
+          1261351.0,
+          1258104.0
+        ]
+      },
+      "underpowered": false
+    },
+    "reader_failures": 0,
+    "skipped": 0,
+    "skipped_measure": 0,
+    "skipped_warmup": 0,
+    "socket_events": 0
+  },
+  "latency": {
+    "actual_to_body_measure_through_drain": {
+      "cohort": 60000,
+      "count": 60000,
+      "coverage": {
+        "defined": true,
+        "denominator": 60000,
+        "numerator": 60000,
+        "value": 1.0
+      },
+      "max": 505319617.0,
+      "mean": 194640255.6005,
+      "min": 8858810.0,
+      "p50": 191488673.0,
+      "p95": 346086670.0,
+      "p99": 388897630.0,
+      "p99_equals_max": false,
+      "p99_rank": 59400,
+      "tail": {
+        "count_above_2x_p50": 789,
+        "count_above_5x_p50": 0,
+        "max_over_p50": 2.638900824175642,
+        "observations_above_p95": 3000,
+        "observations_above_p99": 600,
+        "p99_is_max": false,
+        "small_tail": false,
+        "top10_ns": [
+          505319617.0,
+          463239068.0,
+          458081315.0,
+          454788943.0,
+          453902169.0,
+          451790184.0,
+          450721087.0,
+          447427643.0,
+          446994530.0,
+          446925491.0
+        ]
+      },
+      "underpowered": false
+    },
+    "all_through_drain": {
+      "cohort": 75000,
+      "count": 75000,
+      "coverage": {
+        "defined": true,
+        "denominator": 75000,
+        "numerator": 75000,
+        "value": 1.0
+      },
+      "max": 505801982.0,
+      "mean": 196304169.32338667,
+      "min": 8936301.0,
+      "p50": 193333877.0,
+      "p95": 348270539.0,
+      "p99": 390944464.0,
+      "p99_equals_max": false,
+      "p99_rank": 74250,
+      "tail": {
+        "count_above_2x_p50": 932,
+        "count_above_5x_p50": 0,
+        "max_over_p50": 2.6162097913135005,
+        "observations_above_p95": 3750,
+        "observations_above_p99": 750,
+        "p99_is_max": false,
+        "small_tail": false,
+        "top10_ns": [
+          505801982.0,
+          463293604.0,
+          458135851.0,
+          455158745.0,
+          454271971.0,
+          453815028.0,
+          452157315.0,
+          452049285.0,
+          450980188.0,
+          450827960.0
+        ]
+      },
+      "underpowered": false
+    },
+    "measure_in_window": {
+      "cohort": 60000,
+      "count": 59902,
+      "coverage": {
+        "defined": true,
+        "denominator": 60000,
+        "numerator": 59902,
+        "value": 0.9983666666666666
+      },
+      "max": 505801982.0,
+      "mean": 195282076.75137725,
+      "min": 8936301.0,
+      "p50": 192174112.0,
+      "p95": 346649192.0,
+      "p99": 389492741.0,
+      "p99_equals_max": false,
+      "p99_rank": 59303,
+      "tail": {
+        "count_above_2x_p50": 760,
+        "count_above_5x_p50": 0,
+        "max_over_p50": 2.6319985389083,
+        "observations_above_p95": 2995,
+        "observations_above_p99": 599,
+        "p99_is_max": false,
+        "small_tail": false,
+        "top10_ns": [
+          505801982.0,
+          463293604.0,
+          458135851.0,
+          455158745.0,
+          454271971.0,
+          452049285.0,
+          450980188.0,
+          447885026.0,
+          447686744.0,
+          447619520.0
+        ]
+      },
+      "underpowered": false
+    },
+    "measure_through_drain": {
+      "cohort": 60000,
+      "count": 60000,
+      "coverage": {
+        "defined": true,
+        "denominator": 60000,
+        "numerator": 60000,
+        "value": 1.0
+      },
+      "max": 505801982.0,
+      "mean": 195272717.45716667,
+      "min": 8936301.0,
+      "p50": 192170807.0,
+      "p95": 346612979.0,
+      "p99": 389491620.0,
+      "p99_equals_max": false,
+      "p99_rank": 59400,
+      "tail": {
+        "count_above_2x_p50": 760,
+        "count_above_5x_p50": 0,
+        "max_over_p50": 2.6320438046555115,
+        "observations_above_p95": 3000,
+        "observations_above_p99": 600,
+        "p99_is_max": false,
+        "small_tail": false,
+        "top10_ns": [
+          505801982.0,
+          463293604.0,
+          458135851.0,
+          455158745.0,
+          454271971.0,
+          452049285.0,
+          450980188.0,
+          447885026.0,
+          447686744.0,
+          447619520.0
+        ]
+      },
+      "underpowered": false
+    },
+    "warmup_through_drain": {
+      "cohort": 15000,
+      "count": 15000,
+      "coverage": {
+        "defined": true,
+        "denominator": 15000,
+        "numerator": 15000,
+        "value": 1.0
+      },
+      "max": 453815028.0,
+      "mean": 200429976.78826666,
+      "min": 11441634.0,
+      "p50": 197370421.0,
+      "p95": 355048045.0,
+      "p99": 396543758.0,
+      "p99_equals_max": false,
+      "p99_rank": 14850,
+      "tail": {
+        "count_above_2x_p50": 156,
+        "count_above_5x_p50": 0,
+        "max_over_p50": 2.2993061761772298,
+        "observations_above_p95": 750,
+        "observations_above_p99": 150,
+        "p99_is_max": false,
+        "small_tail": false,
+        "top10_ns": [
+          453815028.0,
+          452157315.0,
+          450827960.0,
+          446620288.0,
+          446612294.0,
+          446154145.0,
+          445302617.0,
+          445285965.0,
+          445269114.0,
+          442336007.0
+        ]
+      },
+      "underpowered": false
+    }
+  },
+  "notes": [
+    "nearest-rank percentiles with p99_min_completions=20",
+    "measure cohort through drain is the headline; measure cohort in window is secondary",
+    "per-message all-reader metrics are exploratory"
+  ],
+  "per_message": {
+    "count": 1200,
+    "coverage": {
+      "defined": true,
+      "denominator": 1200,
+      "numerator": 1200,
+      "value": 1.0
+    },
+    "incomplete": 0,
+    "measure_messages": 1200,
+    "note": "Maximum verified reader latency per message. This is a secondary, exploratory metric; the headline is per-recipient.",
+    "p99_exploratory": true,
+    "scheduled_to_all_ns": {
+      "cohort": 1200,
+      "count": 1200,
+      "coverage": {
+        "defined": true,
+        "denominator": 1200,
+        "numerator": 1200,
+        "value": 1.0
+      },
+      "max": 505801982.0,
+      "mean": 248531324.47,
+      "min": 84759888.0,
+      "p50": 246956914.0,
+      "p95": 390306908.0,
+      "p99": 435381405.0,
+      "p99_equals_max": false,
+      "p99_rank": 1188,
+      "tail": {
+        "count_above_2x_p50": 1,
+        "count_above_5x_p50": 0,
+        "max_over_p50": 2.0481385752981995,
+        "observations_above_p95": 60,
+        "observations_above_p99": 12,
+        "p99_is_max": false,
+        "small_tail": false,
+        "top10_ns": [
+          505801982.0,
+          463293604.0,
+          455158745.0,
+          452049285.0,
+          447885026.0,
+          447619520.0,
+          446632420.0,
+          445827064.0,
+          438680230.0,
+          437682620.0
+        ]
+      },
+      "underpowered": false
+    }
+  },
+  "pooling": {
+    "policy": "Per-trial percentiles use recipient rows within one trial. Trials are described separately and are never concatenated.",
+    "recipients_pooled_across_trials": false
+  },
+  "qualification_status": "not_eligible",
+  "rates": {
+    "delivery": {
+      "all_apply_in_window_per_expected": {
+        "defined": true,
+        "denominator": 75000,
+        "numerator": 59925,
+        "value": 0.799
+      },
+      "measure_in_window_per_cohort": {
+        "defined": true,
+        "denominator": 60000,
+        "numerator": 59902,
+        "value": 0.9983666666666666
+      },
+      "measure_missing_per_cohort": {
+        "defined": true,
+        "denominator": 60000,
+        "numerator": 0,
+        "value": 0.0
+      },
+      "measure_through_drain_per_cohort": {
+        "defined": true,
+        "denominator": 60000,
+        "numerator": 60000,
+        "value": 1.0
+      },
+      "measure_unverified_per_cohort": {
+        "defined": true,
+        "denominator": 60000,
+        "numerator": 0,
+        "value": 0.0
+      },
+      "per_message_all_readers_per_measure_messages": {
+        "defined": true,
+        "denominator": 1200,
+        "numerator": 1200,
+        "value": 1.0
+      }
+    },
+    "denominators": {
+      "all_expected": 75000,
+      "all_verified_in_window": 59925,
+      "distinct_bodies": 1500,
+      "distinct_bodies_measure": 1200,
+      "expected_measure": 60000,
+      "expected_recipients": 75000,
+      "measure_messages": 1200,
+      "measure_verified_in_window": 59902,
+      "measure_verified_through_drain": 60000,
+      "offers": 1500,
+      "offers_measure": 1200,
+      "sent": 1500,
+      "sent_measure": 1200
+    },
+    "offers": {
+      "canonical_distinct_bodies_per_offered": {
+        "defined": true,
+        "denominator": 1500,
+        "numerator": 1500,
+        "value": 1.0
+      },
+      "canonical_distinct_bodies_per_sent": {
+        "defined": true,
+        "denominator": 1500,
+        "numerator": 1500,
+        "value": 1.0
+      },
+      "configured_offers_per_second": 10,
+      "distinct_bodies_per_offered": {
+        "defined": true,
+        "denominator": 1500,
+        "numerator": 1500,
+        "value": 1.0
+      },
+      "distinct_bodies_per_sent": {
+        "defined": true,
+        "denominator": 1500,
+        "numerator": 1500,
+        "value": 1.0
+      },
+      "failed_per_offered": {
+        "defined": true,
+        "denominator": 1500,
+        "numerator": 0,
+        "value": 0.0
+      },
+      "measure_distinct_bodies_per_measure_offered": {
+        "defined": true,
+        "denominator": 1200,
+        "numerator": 1200,
+        "value": 1.0
+      },
+      "measure_distinct_bodies_per_measure_sent": {
+        "defined": true,
+        "denominator": 1200,
+        "numerator": 1200,
+        "value": 1.0
+      },
+      "measure_sent_per_measure_offered": {
+        "defined": true,
+        "denominator": 1200,
+        "numerator": 1200,
+        "value": 1.0
+      },
+      "observed_measure_distinct_bodies_per_second": {
+        "defined": true,
+        "denominator": 120,
+        "numerator": 1200,
+        "value": 10.0
+      },
+      "observed_measure_offers_per_second": {
+        "defined": true,
+        "denominator": 120,
+        "numerator": 1200,
+        "value": 10.0
+      },
+      "observed_measure_sent_per_second": {
+        "defined": true,
+        "denominator": 120,
+        "numerator": 1200,
+        "value": 10.0
+      },
+      "sent_per_offered": {
+        "defined": true,
+        "denominator": 1500,
+        "numerator": 1500,
+        "value": 1.0
+      },
+      "skipped_per_offered": {
+        "defined": true,
+        "denominator": 1500,
+        "numerator": 0,
+        "value": 0.0
+      }
+    }
+  },
+  "rep": 0,
+  "run_id": "f3.2-cluster-pilot-C-r0-s1002-20261207T073054Z",
+  "run_kind": "pilot",
+  "schedule": {
+    "arrival": "fixed",
+    "configured_rate_per_second": 10.0,
+    "duration_seconds": 150.0,
+    "exact": true,
+    "expected_offers": 1500,
+    "interval_ns": 100000000,
+    "observed_offers": 1500
+  },
+  "schema_version": 2,
+  "seed": 1002,
+  "windows": {
+    "actual_end_ns": 16560117650638,
+    "drain_cutoff_ns": 16570117650638,
+    "drain_seconds": 10,
+    "measure_end_ns": 16560117650638,
+    "measure_seconds": 120,
+    "start_ns": 16410117650638,
+    "warmup_end_ns": 16440117650638,
+    "warmup_seconds": 30
+  }
+}
