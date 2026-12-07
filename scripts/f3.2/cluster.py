@@ -520,7 +520,7 @@ def start_telemetry(api: freestyle.Freestyle, state: dict, run_id: str,
         script = f"""
 set -eu
 mkdir -p {REMOTE}/telemetry
-rm -f {REMOTE}/telemetry/stop
+rm -f {REMOTE}/telemetry/stop {REMOTE}/telemetry/{role}.jsonl {REMOTE}/telemetry/{role}.log
 nohup python3 -B {REMOTE}/telemetry-tool/collector.py \
   --role {role} --clock-domain {clock} \
   --out {REMOTE}/telemetry/{role}.jsonl --stop-file {REMOTE}/telemetry/stop \
@@ -532,7 +532,8 @@ printf 'started\\n'
         execute(api, state, role, script)
 
 
-def collect_telemetry(api: freestyle.Freestyle, state: dict, run_dir: Path) -> dict:
+def collect_telemetry(api: freestyle.Freestyle, state: dict, run_dir: Path,
+                      run_id: str) -> dict:
     """Stop every collector and copy its JSONL into the run directory."""
     destination = run_dir / "telemetry"
     destination.mkdir(mode=0o700, exist_ok=True)
@@ -556,9 +557,22 @@ fi
             report[role] = "missing"
             continue
         data = base64.b64decode(payload)
+        records = 0
+        matching = 0
+        for line in data.splitlines():
+            if not line.strip():
+                continue
+            records += 1
+            try:
+                if json.loads(line).get("run_id") == run_id:
+                    matching += 1
+            except ValueError:
+                pass
+        if matching == 0:
+            fail(f"{role} telemetry has no records for {run_id}")
         (destination / f"{role}.jsonl").write_bytes(data)
-        records = data.count(b"\n")
-        report[role] = {"records": records, "bytes": len(data)}
+        report[role] = {"records": records, "run_records": matching,
+                        "bytes": len(data)}
     return report
 
 
@@ -728,7 +742,7 @@ python3 -B scripts/f3.2/trial.py run --run-dir runs/{run_id} \
     payload = base64.b64decode(collected["stdout"].strip())
     with tarfile.open(fileobj=io.BytesIO(payload), mode="r:gz") as bundle_in:
         bundle_in.extractall(private, filter="data")
-    telemetry = collect_telemetry(api, state, run_dir)
+    telemetry = collect_telemetry(api, state, run_dir, run_id)
     subprocess.run([sys.executable, "-B", str(ROOT / "scripts/f3.2/trial.py"), "seal",
                     "--run-dir", str(run_dir)], check=True)
     return {"run_id": run_id, "run_kind": run_kind, "cell": cell, "rep": rep,
