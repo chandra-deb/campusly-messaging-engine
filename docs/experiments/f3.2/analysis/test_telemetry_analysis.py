@@ -795,6 +795,455 @@ class CoverageAndEvidenceTest(unittest.TestCase):
             )
             self.assertEqual(checks["status"], "fail")
 
+    def test_once_only_host_pressure_missing_passes_collector_health(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _cfg = make_run(tmp)
+            api_path = run / "telemetry" / "api.jsonl"
+            records = [
+                json.loads(line)
+                for line in api_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            notices = [
+                {"source": "host", "category": "pressure_missing", "detail": "cpu"},
+                {"source": "host", "category": "pressure_missing", "detail": "memory"},
+                {"source": "host", "category": "pressure_missing", "detail": "io"},
+            ]
+            for record in records:
+                if record.get("type") == "sample" and record.get("seq") == 0:
+                    record["errors"] = list(notices)
+                elif record.get("type") == "sample_stop":
+                    record["errors"] = 3
+            write_jsonl(api_path, records)
+            _artifact, out = analyze_run(run)
+            checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+            health = checks["checks"]["collector_health"]
+            self.assertEqual(health["status"], "pass")
+            api_health = health["detail"]["roles"]["api"]
+            self.assertTrue(api_health["ok"])
+            self.assertEqual(api_health["sample_stop_errors"], 3)
+            self.assertEqual(api_health["actionable_stop_errors"], 0)
+            self.assertEqual(api_health["sample_error_counts"], {})
+            self.assertEqual(len(api_health["optional_capability_notices"]), 3)
+
+    def test_repeated_pressure_missing_fails_collector_health(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _cfg = make_run(tmp)
+            api_path = run / "telemetry" / "api.jsonl"
+            records = [
+                json.loads(line)
+                for line in api_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            for record in records:
+                if record.get("type") == "sample" and record.get("seq") in (0, 1):
+                    record["errors"] = [
+                        {"source": "host", "category": "pressure_missing", "detail": "cpu"}
+                    ]
+                elif record.get("type") == "sample_stop":
+                    record["errors"] = 2
+            write_jsonl(api_path, records)
+            _artifact, out = analyze_run(run)
+            checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+            health = checks["checks"]["collector_health"]
+            self.assertEqual(health["status"], "fail")
+            api_health = health["detail"]["roles"]["api"]
+            self.assertFalse(api_health["ok"])
+            self.assertEqual(api_health["actionable_stop_errors"], 1)
+            self.assertEqual(api_health["sample_error_counts"], {"host": 1})
+
+    def test_extra_stop_error_or_lower_stop_error_with_benign_notices_fails(self) -> None:
+        for stop_err, expected_actionable in ((4, 1), (2, 2)):
+            with tempfile.TemporaryDirectory() as tmp:
+                run, _cfg = make_run(tmp)
+                api_path = run / "telemetry" / "api.jsonl"
+                records = [
+                    json.loads(line)
+                    for line in api_path.read_text(encoding="utf-8").splitlines()
+                    if line.strip()
+                ]
+                notices = [
+                    {"source": "host", "category": "pressure_missing", "detail": "cpu"},
+                    {"source": "host", "category": "pressure_missing", "detail": "memory"},
+                    {"source": "host", "category": "pressure_missing", "detail": "io"},
+                ]
+                for record in records:
+                    if record.get("type") == "sample" and record.get("seq") == 0:
+                        record["errors"] = list(notices)
+                    elif record.get("type") == "sample_stop":
+                        record["errors"] = stop_err
+                write_jsonl(api_path, records)
+                _artifact, out = analyze_run(run)
+                checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+                health = checks["checks"]["collector_health"]
+                self.assertEqual(health["status"], "fail")
+                api_health = health["detail"]["roles"]["api"]
+                self.assertFalse(api_health["ok"])
+                self.assertEqual(api_health["sample_error_counts"], {})
+                self.assertEqual(api_health["actionable_stop_errors"], expected_actionable)
+
+    def test_midrun_pressure_missing_and_list_stop_errors_and_missing_stop_fail(self) -> None:
+        # 1. Mid-run pressure_missing after host_pressure_cpu_* was already observed
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _cfg = make_run(tmp)
+            api_path = run / "telemetry" / "api.jsonl"
+            records = [
+                json.loads(line)
+                for line in api_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            for record in records:
+                if record.get("type") == "sample" and record.get("seq") == 0:
+                    record["metrics"].append(
+                        metric("host", "host_pressure_cpu_some_avg10_percent", 0.5)
+                    )
+                elif record.get("type") == "sample" and record.get("seq") == 5:
+                    record["errors"] = [
+                        {"source": "host", "category": "pressure_missing", "detail": "cpu"}
+                    ]
+                elif record.get("type") == "sample_stop":
+                    record["errors"] = 1
+            write_jsonl(api_path, records)
+            _artifact, out = analyze_run(run)
+            checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+            self.assertEqual(checks["checks"]["collector_health"]["status"], "fail")
+            self.assertEqual(
+                checks["checks"]["collector_health"]["detail"]["roles"]["api"]["sample_error_counts"],
+                {"host": 1},
+            )
+
+        # 2. List-form sample_stop.errors with real error dicts cannot be masked by benign notices
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _cfg = make_run(tmp)
+            api_path = run / "telemetry" / "api.jsonl"
+            records = [
+                json.loads(line)
+                for line in api_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            for record in records:
+                if record.get("type") == "sample" and record.get("seq") == 0:
+                    record["errors"] = [
+                        {"source": "host", "category": "pressure_missing", "detail": "cpu"},
+                        {"source": "host", "category": "pressure_missing", "detail": "memory"},
+                        {"source": "host", "category": "pressure_missing", "detail": "io"},
+                    ]
+                elif record.get("type") == "sample_stop":
+                    record["errors"] = [
+                        {"source": "services", "category": "boom"},
+                        {"source": "services", "category": "boom"},
+                        {"source": "services", "category": "boom"},
+                    ]
+            write_jsonl(api_path, records)
+            _artifact, out = analyze_run(run)
+            checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+            api_health = checks["checks"]["collector_health"]["detail"]["roles"]["api"]
+            self.assertFalse(api_health["ok"])
+            self.assertEqual(api_health["actionable_stop_errors"], 3)
+
+        # 3. Missing sample_stop fails collector_health even when only notices occurred
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _cfg = make_run(tmp)
+            api_path = run / "telemetry" / "api.jsonl"
+            records = [
+                json.loads(line)
+                for line in api_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            kept = []
+            for record in records:
+                if record.get("type") == "sample_stop":
+                    continue
+                if record.get("type") == "sample" and record.get("seq") == 0:
+                    record["errors"] = [
+                        {"source": "host", "category": "pressure_missing", "detail": "cpu"}
+                    ]
+                kept.append(record)
+            write_jsonl(api_path, kept)
+            _artifact, out = analyze_run(run)
+            checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+            self.assertEqual(checks["checks"]["collector_health"]["status"], "fail")
+            self.assertFalse(checks["checks"]["collector_health"]["detail"]["roles"]["api"]["ok"])
+
+    def test_generator_without_cgroup_is_not_applicable_for_oom(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _cfg = make_run(tmp)
+            gen_path = run / "telemetry" / "generator.jsonl"
+            records = [
+                json.loads(line)
+                for line in gen_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            for record in records:
+                if record.get("type") == "sample_start":
+                    record.setdefault("config", {}).setdefault("sources", {})["cgroup"] = {
+                        "enabled": False,
+                        "status": "disabled",
+                    }
+                elif record.get("type") == "sample":
+                    record["metrics"] = [
+                        m for m in record.get("metrics", []) if m.get("source") != "cgroup"
+                    ]
+            write_jsonl(gen_path, records)
+            _artifact, out = analyze_run(run)
+            checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+            hygiene = checks["checks"]["resource_hygiene"]
+            self.assertEqual(hygiene["status"], "pass")
+            self.assertEqual(hygiene["detail"]["oom_missing_roles"], [])
+            self.assertEqual(hygiene["detail"]["oom_not_applicable_roles"], ["generator"])
+
+    def test_generator_with_cgroup_enabled_and_missing_oom_is_incomplete(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _cfg = make_run(tmp)
+            gen_path = run / "telemetry" / "generator.jsonl"
+            records = [
+                json.loads(line)
+                for line in gen_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            for record in records:
+                if record.get("type") == "sample_start":
+                    record.setdefault("config", {}).setdefault("sources", {})["cgroup"] = {
+                        "enabled": True,
+                        "status": "ready",
+                    }
+                elif record.get("type") == "sample":
+                    record["metrics"] = [
+                        m for m in record.get("metrics", []) if m.get("source") != "cgroup"
+                    ]
+            write_jsonl(gen_path, records)
+            _artifact, out = analyze_run(run)
+            checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+            hygiene = checks["checks"]["resource_hygiene"]
+            self.assertEqual(hygiene["status"], "incomplete")
+            self.assertIn("generator", hygiene["detail"]["oom_missing_roles"])
+            self.assertNotIn("generator", hygiene["detail"]["oom_not_applicable_roles"])
+
+    def test_per_container_oom_coverage_flags_missing_sibling_container(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _cfg = make_run(tmp)
+            api_path = run / "telemetry" / "api.jsonl"
+            records = [
+                json.loads(line)
+                for line in api_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            for record in records:
+                if record.get("type") == "sample_start":
+                    record.setdefault("config", {}).setdefault("sources", {})["cgroup"] = {
+                        "enabled": True,
+                        "status": "ready",
+                        "targets": [
+                            {"container": "api", "scope": "pid", "status": "ready"},
+                            {"container": "worker", "scope": "pid", "status": "ready"},
+                        ],
+                    }
+                elif record.get("type") == "sample":
+                    record["metrics"] = [
+                        m
+                        for m in record.get("metrics", [])
+                        if not (
+                            m.get("source") == "cgroup"
+                            and m.get("name") == "cgroup_memory_events_oom_kill_total"
+                            and (m.get("labels") or {}).get("container") == "worker"
+                        )
+                    ]
+            write_jsonl(api_path, records)
+            _artifact, out = analyze_run(run)
+            checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+            hygiene = checks["checks"]["resource_hygiene"]
+            self.assertEqual(hygiene["status"], "incomplete")
+            self.assertIn("api", hygiene["detail"]["oom_missing_roles"])
+            self.assertIn("api:worker", hygiene["detail"]["oom_missing_containers"])
+
+    def test_zero_byte_and_missing_sample_start_do_not_crash_analyzer(self) -> None:
+        # 1. Zero-byte role file produces structured failure instead of AttributeError
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _cfg = make_run(tmp)
+            (run / "telemetry" / "api.jsonl").write_text("", encoding="utf-8")
+            _artifact, out = analyze_run(run)
+            checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+            self.assertEqual(checks["checks"]["files_present"]["status"], "fail")
+            self.assertIn("api", checks["checks"]["files_present"]["detail"]["missing_or_empty"])
+
+        # 2. Role file with samples but no sample_start produces structured failure
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _cfg = make_run(tmp)
+            api_path = run / "telemetry" / "api.jsonl"
+            records = [
+                json.loads(line)
+                for line in api_path.read_text(encoding="utf-8").splitlines()
+                if line.strip() and json.loads(line).get("type") != "sample_start"
+            ]
+            write_jsonl(api_path, records)
+            _artifact, out = analyze_run(run)
+            checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+            self.assertEqual(checks["checks"]["run_id_integrity"]["status"], "fail")
+
+    def test_pressure_missing_guards_and_positive_list_stop_errors(self) -> None:
+        # 1. Sample-0 pressure_missing fails if a pressure metric also appears
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _cfg = make_run(tmp)
+            api_path = run / "telemetry" / "api.jsonl"
+            records = [
+                json.loads(line)
+                for line in api_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            for record in records:
+                if record.get("type") == "sample" and record.get("seq") == 0:
+                    record["metrics"].append(
+                        metric("host", "host_pressure_cpu_some_avg10_percent", 0.2)
+                    )
+                    record["errors"] = [
+                        {"source": "host", "category": "pressure_missing", "detail": "cpu"}
+                    ]
+                elif record.get("type") == "sample_stop":
+                    record["errors"] = 1
+            write_jsonl(api_path, records)
+            _artifact, out = analyze_run(run)
+            checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+            self.assertEqual(checks["checks"]["collector_health"]["status"], "fail")
+
+        # 2. Late pressure_missing (seq 5) fails even with zero pressure metrics
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _cfg = make_run(tmp)
+            api_path = run / "telemetry" / "api.jsonl"
+            records = [
+                json.loads(line)
+                for line in api_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            for record in records:
+                if record.get("type") == "sample" and record.get("seq") == 5:
+                    record["errors"] = [
+                        {"source": "host", "category": "pressure_missing", "detail": "cpu"}
+                    ]
+                elif record.get("type") == "sample_stop":
+                    record["errors"] = 1
+            write_jsonl(api_path, records)
+            _artifact, out = analyze_run(run)
+            checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+            self.assertEqual(checks["checks"]["collector_health"]["status"], "fail")
+
+        # 3. Positive list-form sample_stop.errors with only benign notices passes
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _cfg = make_run(tmp)
+            api_path = run / "telemetry" / "api.jsonl"
+            records = [
+                json.loads(line)
+                for line in api_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            notices = [
+                {"source": "host", "category": "pressure_missing", "detail": "cpu"},
+                {"source": "host", "category": "pressure_missing", "detail": "memory"},
+            ]
+            for record in records:
+                if record.get("type") == "sample" and record.get("seq") == 0:
+                    record["errors"] = list(notices)
+                elif record.get("type") == "sample_stop":
+                    record["errors"] = list(notices)
+            write_jsonl(api_path, records)
+            _artifact, out = analyze_run(run)
+            checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+            self.assertEqual(checks["checks"]["collector_health"]["status"], "pass")
+
+    def test_unobserved_configured_container_and_oom_kill_with_missing_sibling(self) -> None:
+        # 1. Configured target absent from samples marks container missing
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _cfg = make_run(tmp)
+            api_path = run / "telemetry" / "api.jsonl"
+            records = [
+                json.loads(line)
+                for line in api_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            for record in records:
+                if record.get("type") == "sample_start":
+                    record.setdefault("config", {}).setdefault("sources", {})["cgroup"] = {
+                        "enabled": True,
+                        "status": "ready",
+                        "targets": [
+                            {"container": "api", "scope": "pid", "status": "ready"},
+                            {"container": "worker", "scope": "pid", "status": "ready"},
+                            {"container": "ghost_sidecar", "scope": "pid", "status": "ready"},
+                        ],
+                    }
+            write_jsonl(api_path, records)
+            _artifact, out = analyze_run(run)
+            checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+            hygiene = checks["checks"]["resource_hygiene"]
+            self.assertEqual(hygiene["status"], "incomplete")
+            self.assertIn("api:ghost_sidecar", hygiene["detail"]["oom_missing_containers"])
+
+        # 2. Observed OOM kill on one container still fails even when a sibling lacks OOM
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _cfg = make_run(tmp)
+            api_path = run / "telemetry" / "api.jsonl"
+            records = [
+                json.loads(line)
+                for line in api_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            for record in records:
+                if record.get("type") == "sample_start":
+                    record.setdefault("config", {}).setdefault("sources", {})["cgroup"] = {
+                        "enabled": True,
+                        "status": "ready",
+                        "targets": [
+                            {"container": "api", "scope": "pid", "status": "ready"},
+                            {"container": "worker", "scope": "pid", "status": "ready"},
+                        ],
+                    }
+                elif record.get("type") == "sample":
+                    kept = []
+                    for m in record.get("metrics", []):
+                        if (
+                            m.get("source") == "cgroup"
+                            and m.get("name") == "cgroup_memory_events_oom_kill_total"
+                            and (m.get("labels") or {}).get("container") == "worker"
+                        ):
+                            continue
+                        if (
+                            m.get("source") == "cgroup"
+                            and m.get("name") == "cgroup_memory_events_oom_kill_total"
+                            and (m.get("labels") or {}).get("scope") == "self"
+                            and record.get("seq", 0) >= 5
+                        ):
+                            m = dict(m, value=1)
+                        kept.append(m)
+                    record["metrics"] = kept
+            write_jsonl(api_path, records)
+            _artifact, out = analyze_run(run)
+            checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+            hygiene = checks["checks"]["resource_hygiene"]
+            self.assertEqual(hygiene["status"], "fail")
+            self.assertEqual(hygiene["detail"]["oom_kill_delta"], 1)
+
+    def test_container_role_cannot_opt_out_of_cgroup_oom_hygiene(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run, _cfg = make_run(tmp, redis_cgroup=False)
+            redis_path = run / "telemetry" / "redis.jsonl"
+            records = [
+                json.loads(line)
+                for line in redis_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            for record in records:
+                if record.get("type") == "sample_start":
+                    record.setdefault("config", {}).setdefault("sources", {})["cgroup"] = {
+                        "enabled": False,
+                        "status": "disabled",
+                    }
+            write_jsonl(redis_path, records)
+            _artifact, out = analyze_run(run)
+            checks = json.loads((out / "telemetry_checks.json").read_text(encoding="utf-8"))
+            hygiene = checks["checks"]["resource_hygiene"]
+            self.assertEqual(hygiene["status"], "incomplete")
+            self.assertIn("redis", hygiene["detail"]["oom_missing_roles"])
+            self.assertNotIn("redis", hygiene["detail"]["oom_not_applicable_roles"])
+
     def test_legacy_explicit_scope_maps_to_role_container(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             run, _cfg = make_run(

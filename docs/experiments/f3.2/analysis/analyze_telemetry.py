@@ -1970,6 +1970,14 @@ def telemetry_checks(
             stop_errors = stop_errors_raw
         else:
             stop_errors = 0
+        observed_pressure_resources = {
+            resource
+            for resource in ("cpu", "memory", "io")
+            if any(
+                key[0] == "host" and key[1].startswith(f"host_pressure_{resource}_")
+                for key in block["series"]
+            )
+        }
         startup_errors = block.get("startup_errors") or []
         config = block.get("config") or {}
         sources = config.get("sources") or {}
@@ -2017,20 +2025,63 @@ def telemetry_checks(
                     {"source": source, "category": startup_sources[source]}
                 )
         sample_error_counts: dict[str, int] = {}
-        for sample in block["samples"]:
+        optional_capability_notices: list[dict[str, str]] = []
+        seen_pressure_notices: set[str] = set()
+        for sample_idx, sample in enumerate(block["samples"]):
             for error in sample.get("errors") or []:
-                if isinstance(error, dict):
-                    source = str(error.get("source"))
-                    sample_error_counts[source] = sample_error_counts.get(source, 0) + 1
+                if not isinstance(error, dict):
+                    continue
+                source = str(error.get("source"))
+                category = error.get("category")
+                detail = error.get("detail")
+                if (
+                    sample_idx == 0
+                    and source == "host"
+                    and category == "pressure_missing"
+                    and isinstance(detail, str)
+                    and detail in ("cpu", "memory", "io")
+                    and detail not in observed_pressure_resources
+                    and detail not in seen_pressure_notices
+                ):
+                    seen_pressure_notices.add(detail)
+                    optional_capability_notices.append(
+                        {"source": source, "category": category, "detail": detail}
+                    )
+                    continue
+                sample_error_counts[source] = sample_error_counts.get(source, 0) + 1
+        benign_notice_count = len(optional_capability_notices)
+        if isinstance(stop_errors_raw, list):
+            seen_stop_notices: set[str] = set()
+            actionable_stop_errors = 0
+            for entry in stop_errors_raw:
+                if (
+                    isinstance(entry, dict)
+                    and str(entry.get("source")) == "host"
+                    and entry.get("category") == "pressure_missing"
+                    and isinstance(entry.get("detail"), str)
+                    and entry["detail"] in ("cpu", "memory", "io")
+                    and entry["detail"] not in observed_pressure_resources
+                    and entry["detail"] not in seen_stop_notices
+                ):
+                    seen_stop_notices.add(entry["detail"])
+                else:
+                    actionable_stop_errors += 1
+        else:
+            # collector.py accumulates every sample error (including sample-0
+            # kernel PSI notices) into the scalar sample_stop.errors counter.
+            actionable_stop_errors = (
+                stop_errors - benign_notice_count
+                if stop_errors >= benign_notice_count
+                else stop_errors
+            )
         block_ok = (
-            overruns == 0
-            and stop_errors == 0
+            block["sample_stop"] is not None
+            and overruns == 0
+            and actionable_stop_errors == 0
             and not enabled_errors
             and not missing_required_sources
             and not block["parse_errors"]
             and block["schema_errors"] == 0
-            # A collector that crashed before writing sample_stop still fails
-            # when any of its samples recorded a source error.
             and not any(sample_error_counts.values())
         )
         if not block_ok:
@@ -2039,6 +2090,8 @@ def telemetry_checks(
             "ok": block_ok,
             "overruns": overruns,
             "sample_stop_errors": stop_errors,
+            "actionable_stop_errors": actionable_stop_errors,
+            "optional_capability_notices": optional_capability_notices,
             "stop_reason": stop.get("stop_reason"),
             "enabled_source_startup_errors": enabled_errors,
             "missing_required_sources": missing_required_sources,
@@ -2161,18 +2214,61 @@ def telemetry_checks(
     steal_max = 0.0
     generator_busy = None
     present_roles = [role for role in ROLES if roles[role]["present"]]
+    container_roles = {"api", "edge", "postgres", "redis"}
+    oom_expected_roles: list[str] = []
+    oom_not_applicable_roles: list[str] = []
     oom_known_roles: list[str] = []
+    oom_missing_roles: list[str] = []
+    oom_missing_containers: list[str] = []
+    any_oom_observed = False
     swap_known_roles: list[str] = []
     steal_known_roles: list[str] = []
     for role in present_roles:
-        groups = (containers.get(role) or {}).values()
-        if any(_is_number(group.get("oom_kill_delta")) for group in groups):
+        cgroup_cfg = ((roles[role].get("config") or {}).get("sources") or {}).get("cgroup")
+        is_oom_na = (
+            role not in container_roles
+            and isinstance(cgroup_cfg, dict)
+            and cgroup_cfg.get("enabled") is False
+        )
+        if is_oom_na:
+            oom_not_applicable_roles.append(role)
+        else:
+            oom_expected_roles.append(role)
+        role_groups = containers.get(role) or {}
+        for group in role_groups.values():
+            if _is_number(group.get("oom_kill_delta")):
+                any_oom_observed = True
+                oom_delta += int(group["oom_kill_delta"])
+        raw_targets = cgroup_cfg.get("targets") if isinstance(cgroup_cfg, dict) else None
+        targets_list = raw_targets if isinstance(raw_targets, list) else []
+        configured_containers = [
+            target["container"]
+            for target in targets_list
+            if isinstance(target, dict) and isinstance(target.get("container"), str)
+        ]
+        expected_containers = sorted(set(role_groups.keys()) | set(configured_containers))
+        if not is_oom_na:
+            if not expected_containers:
+                oom_missing_roles.append(role)
+            else:
+                role_missing = [
+                    cname
+                    for cname in expected_containers
+                    if cname not in role_groups
+                    or not _is_number(role_groups[cname].get("oom_kill_delta"))
+                ]
+                if role_missing:
+                    oom_missing_roles.append(role)
+                    oom_missing_containers.extend(
+                        f"{role}:{cname}" for cname in role_missing
+                    )
+                else:
+                    oom_known_roles.append(role)
+        elif expected_containers and all(
+            cname in role_groups and _is_number(role_groups[cname].get("oom_kill_delta"))
+            for cname in expected_containers
+        ):
             oom_known_roles.append(role)
-            oom_delta += sum(
-                int(group["oom_kill_delta"])
-                for group in groups
-                if _is_number(group.get("oom_kill_delta"))
-            )
         host = host_resources(roles[role], selected[role])
         swap = host.get("swap_delta")
         if _is_number(swap):
@@ -2184,16 +2280,19 @@ def telemetry_checks(
             steal_max = max(steal_max, float(steal))
         if role == "generator":
             generator_busy = (host.get("cpu") or {}).get("busy_pct")
-    oom_missing_roles = [role for role in present_roles if role not in oom_known_roles]
     swap_missing_roles = [role for role in present_roles if role not in swap_known_roles]
     steal_missing_roles = [role for role in present_roles if role not in steal_known_roles]
-    oom_known = not oom_missing_roles and bool(present_roles)
+    oom_known = (
+        not oom_missing_roles
+        and not oom_missing_containers
+        and bool(oom_expected_roles)
+    )
     swap_known = not swap_missing_roles and bool(present_roles)
     steal_known = not steal_missing_roles and bool(present_roles)
     hygiene_failures = []
     # A violation seen on any role is a failure even when another role is
     # missing the same metric; missing evidence only downgrades a clean run.
-    if oom_known_roles and oom_delta != 0:
+    if any_oom_observed and oom_delta != 0:
         hygiene_failures.append(f"oom_kill_delta={oom_delta}")
     if swap_known_roles and swap_delta != 0:
         hygiene_failures.append(f"swap_delta={swap_delta}")
@@ -2231,6 +2330,8 @@ def telemetry_checks(
             "generator_cpu_limit_pct": GENERATOR_CPU_LIMIT_PCT,
             "oom_known_roles": oom_known_roles,
             "oom_missing_roles": oom_missing_roles,
+            "oom_missing_containers": oom_missing_containers,
+            "oom_not_applicable_roles": oom_not_applicable_roles,
             "swap_known_roles": swap_known_roles,
             "swap_missing_roles": swap_missing_roles,
             "steal_known_roles": steal_known_roles,
