@@ -1,0 +1,90 @@
+{
+  "analysis": {
+    "criteria": {
+      "require_power": false
+    },
+    "p99_min_completions": 20,
+    "percentile_method": "nearest-rank"
+  },
+  "architecture": "A2",
+  "cell": "D",
+  "created_utc": "2026-12-07T07:16:05.375276+00:00",
+  "git_sha": "1cc06b055c52f6d0ff425072b1e5c9b425571ea9",
+  "initial_history_per_room": 0,
+  "plan_sha256": "503740c8dcabacad0858ce52b81eb50583f708af61f7a15570c283aa7ecd2a37",
+  "rep": 0,
+  "resources": {},
+  "rooms": [
+    {
+      "readers": [
+        "human:f32-reader-0ff04c3d802d-001"
+      ],
+      "room_id": "fc5dff88-09a2-4693-9867-fad42176ef1d"
+    },
+    {
+      "readers": [
+        "human:f32-reader-0ff04c3d802d-002"
+      ],
+      "room_id": "f84420ae-b205-4aea-94bd-f13f36379f9d"
+    },
+    {
+      "readers": [
+        "human:f32-reader-0ff04c3d802d-003"
+      ],
+      "room_id": "74f57fdb-c11f-4845-9652-1f5fd18f2a63"
+    },
+    {
+      "readers": [
+        "human:f32-reader-0ff04c3d802d-004"
+      ],
+      "room_id": "caeb38cd-cc73-4d2a-8296-9cfb68b46028"
+    },
+    {
+      "readers": [
+        "human:f32-reader-0ff04c3d802d-005"
+      ],
+      "room_id": "18bf74c5-332d-4f37-947b-67f75e9894f6"
+    },
+    {
+      "readers": [
+        "human:f32-reader-0ff04c3d802d-006"
+      ],
+      "room_id": "f44fdb9d-9e27-4b25-adc6-89307b92ae27"
+    },
+    {
+      "readers": [
+        "human:f32-reader-0ff04c3d802d-007"
+      ],
+      "room_id": "872944c5-9ce7-4a5f-b54d-96f81f1a4bf8"
+    },
+    {
+      "readers": [
+        "human:f32-reader-0ff04c3d802d-008"
+      ],
+      "room_id": "772c3499-93ec-4570-afca-0f0e62a9ded3"
+    }
+  ],
+  "run_id": "f3.2-cluster-fn-D-r0-s101-20261207T071602Z",
+  "run_kind": "functional",
+  "schema_version": 2,
+  "seed": 101,
+  "sender_id": "human:f32-sender-0ff04c3d802d",
+  "validity": {},
+  "workload": {
+    "arrival": "fixed",
+    "drain_seconds": 4,
+    "fetch_retry_millis": 5,
+    "fetch_timeout_millis": 2000,
+    "history_page_limit": 100,
+    "max_in_flight": 4,
+    "measure_seconds": 8,
+    "offered_rate_per_second": 2,
+    "payload_mix": [
+      1
+    ],
+    "payload_sizes": [
+      128
+    ],
+    "warmup_seconds": 0
+  }
+}

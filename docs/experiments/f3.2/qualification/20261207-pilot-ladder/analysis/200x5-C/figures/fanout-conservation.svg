@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="560" viewBox="0 0 1240 560" role="img">
+<title>F3.2 fanout conservation · Gate 5</title>
+<desc>Writes to outbox to broker frames to verified recipient bodies, with per-check badges.</desc>
+<rect x="0.00" y="0.00" width="1240.00" height="560.00" rx="0.0" fill="#ffffff"/>
+<text x="28.00" y="34.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="19" fill="#1b2430" text-anchor="start" font-weight="600">F3.2 fanout conservation · Gate 5</text>
+<text x="28.00" y="56.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#5d6b7a" text-anchor="start">Writes to outbox to broker frames to verified recipient bodies, with per-check badges.</text>
+<rect x="28.00" y="110.00" width="124.00" height="86.00" rx="6.0" fill="#ffffff" stroke="#1f7a4d"/>
+<text x="90.00" y="128.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#1b2430" text-anchor="middle" font-weight="600">Writes</text>
+<text x="90.00" y="154.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="17" fill="#1b2430" text-anchor="middle">750</text>
+<text x="90.00" y="170.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="8" fill="#5d6b7a" text-anchor="middle">send.done</text>
+<line x1="154.00" y1="153.00" x2="167.00" y2="153.00" stroke="#5d6b7a" stroke-width="1.40"/>
+<path d="M 163.00 149.00 L 167.00 153.00 L 163.00 157.00" fill="none" stroke="#5d6b7a" stroke-width="1.4"/>
+<rect x="169.00" y="110.00" width="124.00" height="86.00" rx="6.0" fill="#ffffff" stroke="#1f7a4d"/>
+<text x="231.00" y="128.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#1b2430" text-anchor="middle" font-weight="600">Outbox Publishes</text>
+<text x="231.00" y="154.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="17" fill="#1b2430" text-anchor="middle">750</text>
+<text x="231.00" y="170.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="8" fill="#5d6b7a" text-anchor="middle">published_total</text>
+<line x1="295.00" y1="153.00" x2="308.00" y2="153.00" stroke="#5d6b7a" stroke-width="1.40"/>
+<path d="M 304.00 149.00 L 308.00 153.00 L 304.00 157.00" fill="none" stroke="#5d6b7a" stroke-width="1.4"/>
+<rect x="310.00" y="110.00" width="124.00" height="86.00" rx="6.0" fill="#ffffff" stroke="#1f7a4d"/>
+<text x="372.00" y="128.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#1b2430" text-anchor="middle" font-weight="600">Active Subs</text>
+<text x="372.00" y="154.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="17" fill="#1b2430" text-anchor="middle">200</text>
+<text x="372.00" y="170.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="8" fill="#5d6b7a" text-anchor="middle">A2 steady</text>
+<line x1="436.00" y1="153.00" x2="449.00" y2="153.00" stroke="#5d6b7a" stroke-width="1.40"/>
+<path d="M 445.00 149.00 L 449.00 153.00 L 445.00 157.00" fill="none" stroke="#5d6b7a" stroke-width="1.4"/>
+<rect x="451.00" y="110.00" width="124.00" height="86.00" rx="6.0" fill="#ffffff" stroke="#1f7a4d"/>
+<text x="513.00" y="128.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#1b2430" text-anchor="middle" font-weight="600">Broker Frames</text>
+<text x="513.00" y="154.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="17" fill="#1b2430" text-anchor="middle">150,000</text>
+<text x="513.00" y="170.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="8" fill="#5d6b7a" text-anchor="middle">edge frames received</text>
+<line x1="577.00" y1="153.00" x2="590.00" y2="153.00" stroke="#5d6b7a" stroke-width="1.40"/>
+<path d="M 586.00 149.00 L 590.00 153.00 L 586.00 157.00" fill="none" stroke="#5d6b7a" stroke-width="1.4"/>
+<rect x="592.00" y="110.00" width="124.00" height="86.00" rx="6.0" fill="#ffffff" stroke="#d9e1e8"/>
+<text x="654.00" y="128.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#1b2430" text-anchor="middle" font-weight="600">Revalidations</text>
+<text x="654.00" y="154.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="17" fill="#1b2430" text-anchor="middle">150,000</text>
+<text x="654.00" y="170.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="8" fill="#5d6b7a" text-anchor="middle">edge counter</text>
+<line x1="718.00" y1="153.00" x2="731.00" y2="153.00" stroke="#5d6b7a" stroke-width="1.40"/>
+<path d="M 727.00 149.00 L 731.00 153.00 L 727.00 157.00" fill="none" stroke="#5d6b7a" stroke-width="1.4"/>
+<rect x="733.00" y="110.00" width="124.00" height="86.00" rx="6.0" fill="#ffffff" stroke="#1f7a4d"/>
+<text x="795.00" y="128.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#1b2430" text-anchor="middle" font-weight="600">WS Hints</text>
+<text x="795.00" y="154.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="17" fill="#1b2430" text-anchor="middle">150,000</text>
+<text x="795.00" y="170.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="8" fill="#5d6b7a" text-anchor="middle">hints_sent_total</text>
+<line x1="859.00" y1="153.00" x2="872.00" y2="153.00" stroke="#5d6b7a" stroke-width="1.40"/>
+<path d="M 868.00 149.00 L 872.00 153.00 L 868.00 157.00" fill="none" stroke="#5d6b7a" stroke-width="1.4"/>
+<rect x="874.00" y="110.00" width="124.00" height="86.00" rx="6.0" fill="#ffffff" stroke="#d9e1e8"/>
+<text x="936.00" y="128.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#1b2430" text-anchor="middle" font-weight="600">History Fetches</text>
+<text x="936.00" y="154.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="17" fill="#1b2430" text-anchor="middle">106,967</text>
+<text x="936.00" y="170.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="8" fill="#5d6b7a" text-anchor="middle">fetch attempts</text>
+<line x1="1000.00" y1="153.00" x2="1013.00" y2="153.00" stroke="#5d6b7a" stroke-width="1.40"/>
+<path d="M 1009.00 149.00 L 1013.00 153.00 L 1009.00 157.00" fill="none" stroke="#5d6b7a" stroke-width="1.4"/>
+<rect x="1015.00" y="110.00" width="124.00" height="86.00" rx="6.0" fill="#ffffff" stroke="#1f7a4d"/>
+<text x="1077.00" y="128.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#1b2430" text-anchor="middle" font-weight="600">Verified Bodies</text>
+<text x="1077.00" y="154.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="17" fill="#1b2430" text-anchor="middle">150,000</text>
+<text x="1077.00" y="170.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="8" fill="#5d6b7a" text-anchor="middle">joined bodies</text>
+<text x="28.00" y="84.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="13" fill="#1b2430" text-anchor="start" font-weight="600">Architecture A2 · stage-flow conservation (Gate 5)</text>
+<text x="28.00" y="230.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="13" fill="#1b2430" text-anchor="start" font-weight="600">Gate 5 checks</text>
+<rect x="28.00" y="248.00" width="374.00" height="40.00" rx="5.0" fill="#ffffff" stroke="#1f7a4d"/>
+<rect x="28.00" y="248.00" width="6.00" height="40.00" rx="2.0" fill="#1f7a4d"/>
+<text x="44.00" y="265.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#1b2430" text-anchor="start" font-weight="600">active_subscriptions</text>
+<text x="44.00" y="279.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="8" fill="#5d6b7a" text-anchor="start">PASS · expected 200 · observed 200</text>
+<rect x="424.00" y="248.00" width="374.00" height="40.00" rx="5.0" fill="#ffffff" stroke="#1f7a4d"/>
+<rect x="424.00" y="248.00" width="6.00" height="40.00" rx="2.0" fill="#1f7a4d"/>
+<text x="440.00" y="265.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#1b2430" text-anchor="start" font-weight="600">broker_frames_received</text>
+<text x="440.00" y="279.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="8" fill="#5d6b7a" text-anchor="start">PASS · expected 150000.0 · observed 150000.0</text>
+<rect x="820.00" y="248.00" width="374.00" height="40.00" rx="5.0" fill="#ffffff" stroke="#1f7a4d"/>
+<rect x="820.00" y="248.00" width="6.00" height="40.00" rx="2.0" fill="#1f7a4d"/>
+<text x="836.00" y="265.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#1b2430" text-anchor="start" font-weight="600">publish_subscriber_sum</text>
+<text x="836.00" y="279.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="8" fill="#5d6b7a" text-anchor="start">PASS · expected 150000 · observed 150000.0</text>
+<rect x="28.00" y="300.00" width="374.00" height="40.00" rx="5.0" fill="#ffffff" stroke="#1f7a4d"/>
+<rect x="28.00" y="300.00" width="6.00" height="40.00" rx="2.0" fill="#1f7a4d"/>
+<text x="44.00" y="317.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#1b2430" text-anchor="start" font-weight="600">recipient_bodies_applied</text>
+<text x="44.00" y="331.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="8" fill="#5d6b7a" text-anchor="start">PASS · expected 150000 · observed 150000</text>
+<rect x="424.00" y="300.00" width="374.00" height="40.00" rx="5.0" fill="#ffffff" stroke="#1f7a4d"/>
+<rect x="424.00" y="300.00" width="6.00" height="40.00" rx="2.0" fill="#1f7a4d"/>
+<text x="440.00" y="317.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#1b2430" text-anchor="start" font-weight="600">writes_to_outbox</text>
+<text x="440.00" y="331.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="8" fill="#5d6b7a" text-anchor="start">PASS · expected 750 · observed 750.0</text>
+<rect x="820.00" y="300.00" width="374.00" height="40.00" rx="5.0" fill="#ffffff" stroke="#1f7a4d"/>
+<rect x="820.00" y="300.00" width="6.00" height="40.00" rx="2.0" fill="#1f7a4d"/>
+<text x="836.00" y="317.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#1b2430" text-anchor="start" font-weight="600">ws_hints_written</text>
+<text x="836.00" y="331.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="8" fill="#5d6b7a" text-anchor="start">PASS · expected 150000 · observed 150000.0</text>
+<text x="28.00" y="370.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="start">Broker frames differ by architecture; WS hints and verified bodies are per recipient.</text>
+<text x="28.00" y="388.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="start">A failed stage is retained: no recipient is dropped to make the cell green.</text>
+<line x1="28.00" y1="480.00" x2="1212.00" y2="480.00" stroke="#d9e1e8" stroke-width="1.00"/>
+<text x="28.00" y="498.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="start">run f3.2-cluster-pilot-C-r0-s1004-20261207T074908Z · cell C · rep 0 · seed 1004 · A2</text>
+<text x="28.00" y="515.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="start">git 1cc06b055c52f6d0ff425072b1e5c9b425571ea9 · manifest sha256 f81f60aaafbfee0b6e8e6867435d8c46fad5b8120d82db42e8ab63576bd21cef</text>
+<text x="28.00" y="532.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="start">Independent stage durations — percentiles are never subtracted or pooled across hosts or trials.</text>
+</svg>

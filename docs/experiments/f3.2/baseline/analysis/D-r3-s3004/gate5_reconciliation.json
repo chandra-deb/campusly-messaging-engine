@@ -1,0 +1,199 @@
+{
+  "analysis_version": "f3.2-telemetry-analysis-v1",
+  "architecture": "A2",
+  "assumptions": {
+    "a3_fanout_assumption_holds": true,
+    "expected_broker_frames": "expected_deliveries",
+    "expected_deliveries": "sum(writes_in_room * readers_in_room)",
+    "expected_subs": "sum(readers_in_room)",
+    "expected_writes": "send.done.sent"
+  },
+  "cell": "D",
+  "checks": {
+    "active_subscriptions": {
+      "delta": 0,
+      "detail": {
+        "edge_metric": "messaging_ws_subscriptions_active",
+        "edge_subscriptions": 200,
+        "per_room_expected": {
+          "room_0001": 25,
+          "room_0002": 25,
+          "room_0003": 25,
+          "room_0004": 25,
+          "room_0005": 25,
+          "room_0006": 25,
+          "room_0007": 25,
+          "room_0008": 25
+        },
+        "per_room_observed": {
+          "room_0001": 25,
+          "room_0002": 25,
+          "room_0003": 25,
+          "room_0004": 25,
+          "room_0005": 25,
+          "room_0006": 25,
+          "room_0007": 25,
+          "room_0008": 25
+        },
+        "per_room_ok": true,
+        "redis_pubsub_numsub_total": 200
+      },
+      "expected": 200,
+      "observed": 200,
+      "status": "pass"
+    },
+    "broker_frames_received": {
+      "delta": 0.0,
+      "detail": {
+        "edge_counter": "messaging_ws_broker_frames_received_total",
+        "worker_counter": "messaging_outbox_delivered_subscribers_total"
+      },
+      "expected": 18750.0,
+      "observed": 18750.0,
+      "status": "pass"
+    },
+    "publish_subscriber_sum": {
+      "delta": 0.0,
+      "detail": {
+        "architecture": "A2",
+        "assumption_holds": true,
+        "edge_frame_conservation": {
+          "broker_frames_received": 18750.0,
+          "delta": 0.0,
+          "formula": "messaging_ws_broker_frames_received_total == messaging_ws_hints_enqueued_total + messaging_ws_hints_duplicates_total",
+          "hints_duplicates": 0.0,
+          "hints_enqueued": 18750.0,
+          "observed_enqueued_plus_duplicates": 18750.0,
+          "status": "pass"
+        },
+        "exact": true,
+        "lease_recoveries": 0.0,
+        "publish_retries": 0.0,
+        "publish_success": 750.0,
+        "publish_success_excess": 0.0,
+        "published_total": 750.0,
+        "redelivery_observed": false
+      },
+      "expected": 18750,
+      "observed": 18750.0,
+      "status": "pass"
+    },
+    "recipient_bodies_applied": {
+      "delta": 0,
+      "detail": {
+        "canonical_source": "canonical",
+        "readers_by_room": {
+          "0a8c290e-2432-4a4e-9626-5b910a89e138": 25,
+          "1d09e964-5431-4e5e-ab78-f5c71e063e6f": 25,
+          "449a3c9b-2ada-4b9d-92f1-8722e1e247a8": 25,
+          "8a3bc5d6-9124-4473-a872-9b570ed6e4d8": 25,
+          "8f8bf1e0-2d52-4e26-bdf9-85472e4d6e27": 25,
+          "b9ac4c4e-fa92-4c7a-a93b-7c729d937c37": 25,
+          "c2989965-6565-4b9e-b41f-139f81495dcf": 25,
+          "d9ab961c-dc53-4f74-8db3-1d8f5f0dc278": 25
+        },
+        "source": "summary",
+        "writes_by_room": {
+          "0a8c290e-2432-4a4e-9626-5b910a89e138": 94,
+          "1d09e964-5431-4e5e-ab78-f5c71e063e6f": 94,
+          "449a3c9b-2ada-4b9d-92f1-8722e1e247a8": 94,
+          "8a3bc5d6-9124-4473-a872-9b570ed6e4d8": 93,
+          "8f8bf1e0-2d52-4e26-bdf9-85472e4d6e27": 94,
+          "b9ac4c4e-fa92-4c7a-a93b-7c729d937c37": 94,
+          "c2989965-6565-4b9e-b41f-139f81495dcf": 93,
+          "d9ab961c-dc53-4f74-8db3-1d8f5f0dc278": 94
+        }
+      },
+      "expected": 18750,
+      "observed": 18750,
+      "status": "pass"
+    },
+    "writes_to_outbox": {
+      "delta": 0.0,
+      "detail": {
+        "canonical": 750,
+        "canonical_source": "canonical",
+        "end_outbox_backlog": 0.0,
+        "outbox_published_delta": 750.0,
+        "sent": 750
+      },
+      "expected": 750,
+      "observed": 750.0,
+      "status": "pass"
+    },
+    "ws_hints_written": {
+      "delta": 0.0,
+      "detail": {
+        "revocation_closes": 0.0,
+        "slow_consumer_closes": 0.0
+      },
+      "expected": 18750,
+      "observed": 18750.0,
+      "status": "pass"
+    }
+  },
+  "contract": "f3.2-gate5-reconciliation/v1",
+  "denominators": {
+    "canonical_count": 750,
+    "expected_broker_frames": 18750,
+    "expected_deliveries": 18750,
+    "expected_subs": 200,
+    "probe_attempts": 321,
+    "readers_by_room": {
+      "0a8c290e-2432-4a4e-9626-5b910a89e138": 25,
+      "1d09e964-5431-4e5e-ab78-f5c71e063e6f": 25,
+      "449a3c9b-2ada-4b9d-92f1-8722e1e247a8": 25,
+      "8a3bc5d6-9124-4473-a872-9b570ed6e4d8": 25,
+      "8f8bf1e0-2d52-4e26-bdf9-85472e4d6e27": 25,
+      "b9ac4c4e-fa92-4c7a-a93b-7c729d937c37": 25,
+      "c2989965-6565-4b9e-b41f-139f81495dcf": 25,
+      "d9ab961c-dc53-4f74-8db3-1d8f5f0dc278": 25
+    },
+    "send_done_sent": 750,
+    "writes_by_room": {
+      "0a8c290e-2432-4a4e-9626-5b910a89e138": 94,
+      "1d09e964-5431-4e5e-ab78-f5c71e063e6f": 94,
+      "449a3c9b-2ada-4b9d-92f1-8722e1e247a8": 94,
+      "8a3bc5d6-9124-4473-a872-9b570ed6e4d8": 93,
+      "8f8bf1e0-2d52-4e26-bdf9-85472e4d6e27": 94,
+      "b9ac4c4e-fa92-4c7a-a93b-7c729d937c37": 94,
+      "c2989965-6565-4b9e-b41f-139f81495dcf": 93,
+      "d9ab961c-dc53-4f74-8db3-1d8f5f0dc278": 94
+    }
+  },
+  "edge_frame_conservation": {
+    "broker_frames_received": 18750.0,
+    "delta": 0.0,
+    "formula": "messaging_ws_broker_frames_received_total == messaging_ws_hints_enqueued_total + messaging_ws_hints_duplicates_total",
+    "hints_duplicates": 0.0,
+    "hints_enqueued": 18750.0,
+    "observed_enqueued_plus_duplicates": 18750.0,
+    "status": "pass"
+  },
+  "provenance": {
+    "analysis_version": "f3.2-telemetry-analysis-v1",
+    "architecture": "A2",
+    "cell": "D",
+    "drain_seconds": 10,
+    "generated_by": "docs/experiments/f3.2/analysis/analyze_telemetry.py",
+    "git_sha": "bfd1ea3239fc6622857190c890fd0010e1f39550",
+    "manifest_sha256": "486290688c03c49483a09a06e8c0a59301d1ccca7e628c5de4eaedc6a1407863",
+    "measure_seconds": 120,
+    "rep": 3,
+    "run_id": "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z",
+    "seed": 3004,
+    "summary_sha256": "6e79ac728cabec5ff5611d452780d1d4e608a2bfc76a35264bb6f38850f15fbd",
+    "telemetry_sha256": {
+      "api": "bf1033eef1b0e1cc2c32634e287997a10b5a1ba65a6310b964599581f3a8e0d3",
+      "edge": "e116a743445898b1292f7e27b0058f5e5fec1c15f83339c8a0c1e02b42e83b44",
+      "generator": "e03c0f813b98a6a155a00e6dc5e10a897fbf56ba0bdcc9e9a9b745d27a31a14e",
+      "postgres": "549287fefc7a1f40eeabf552bd5c5bd8a605c5155d75a5fbe1a6984649d744b6",
+      "redis": "91b2f06f6d3314e7140d97e353951bc5f7dbc98454c0f2c4563f2add184a0098"
+    },
+    "warmup_seconds": 30
+  },
+  "rep": 3,
+  "run_id": "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z",
+  "seed": 3004,
+  "status": "pass"
+}

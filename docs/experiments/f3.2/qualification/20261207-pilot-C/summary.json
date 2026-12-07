@@ -1,0 +1,165 @@
+{
+  "analysis": {
+    "functional": {
+      "blockers": [
+        "send_done",
+        "fetch"
+      ],
+      "body_mismatch": 0,
+      "identity_mismatch": 0,
+      "missing_coverage": 0,
+      "qualification_status": "rejected"
+    },
+    "note": "The analysis was written before the final harness timing and attribution fixes; those fixes are committed but were not re-run in this window.",
+    "pilot_attempt_1": {
+      "blockers": [
+        "send_done",
+        "delivery"
+      ],
+      "body_mismatch": 0,
+      "identity_mismatch": 0,
+      "missing_coverage": 0,
+      "qualification_status": "rejected"
+    },
+    "pilot_attempt_2": {
+      "blockers": [
+        "send_done",
+        "delivery"
+      ],
+      "body_mismatch": 0,
+      "identity_mismatch": 0,
+      "missing_coverage": 0,
+      "qualification_status": "rejected"
+    }
+  },
+  "cells_50_5": {
+    "reason": "pilot smoke did not meet the addendum acceptance criteria; the window was closed rather than spending quota on plumbing",
+    "status": "not_run"
+  },
+  "date": "2026-12-07",
+  "deployment": {
+    "image_id": "sha256:4b426d5398e6bcf270e7849320d0faf5ffa53189e89a493d30589a9feff618e8",
+    "image_id_on_api": "sha256:4b426d5398e6bcf270e7849320d0faf5ffa53189e89a493d30589a9feff618e8",
+    "image_id_on_edge": "sha256:4b426d5398e6bcf270e7849320d0faf5ffa53189e89a493d30589a9feff618e8",
+    "migrate": "exited 0",
+    "note": "Deployment proof only; no capacity claim.",
+    "postgres": "running healthy",
+    "proxy_probe": [
+      "api_via_proxy 405",
+      "edge_via_vpc reachable"
+    ],
+    "proxy_ready": "200",
+    "redis": "running healthy",
+    "route": {
+      "domain": "f32-818653fd0a31.style.dev",
+      "tls_route": "created"
+    },
+    "status": "passed"
+  },
+  "failures_preserved": [
+    "deploy attempts hit provider control-plane TLS EOFs before the static proxy and admin-bind defects were found",
+    "the scratch proxy image initially contained a cgo-linked binary",
+    "the proxy admin listener initially bound container loopback and was unreachable through the published port",
+    "the generator host did not receive the telemetry tool",
+    "telemetry output files were not scoped to a run",
+    "the client fetch interval and measure-end semantics disagreed with the analysis contract",
+    "the provider control plane stalled during pilot telemetry collection, so the driver was killed after the run itself completed"
+  ],
+  "functional_reproof": {
+    "audit": "complete",
+    "cell": "C",
+    "failed": 0,
+    "note": "14/14 writes, 56 recipient deliveries, five non-empty role telemetry files. The earlier functional attempt is preserved under functional-attempt-1 because the generator collector had not been provisioned.",
+    "offered": 14,
+    "provider": "passed",
+    "readers": 4,
+    "rep": 0,
+    "rooms": 1,
+    "run_id": "f3.2-cluster-functional-C-r0-s101-20261207T040937Z",
+    "run_kind": "functional",
+    "seed": 101,
+    "sent": 14,
+    "skipped": 0,
+    "telemetry_files": [
+      "api.jsonl",
+      "edge.jsonl",
+      "generator.jsonl",
+      "postgres.jsonl",
+      "redis.jsonl"
+    ],
+    "trial_exit": 0
+  },
+  "inventory_after": {
+    "tls": 0,
+    "vms": 0,
+    "vpcs": 0
+  },
+  "kind": "f3.2_pilot_window_attempt",
+  "pilot_smoke": {
+    "acceptance": "not met; the stop condition was invoked and no 50/5 cell was run",
+    "attempts": [
+      {
+        "audit": "complete",
+        "cell": "C",
+        "failed": 0,
+        "failure": "telemetry files were stale copies of an earlier functional run; analysis rejected on send_done and delivery timing",
+        "offered": 75,
+        "readers": 8,
+        "rep": 0,
+        "rooms": 1,
+        "run_id": "f3.2-cluster-pilot-C-r0-s900-20261207T042302Z",
+        "run_kind": "pilot",
+        "seed": 900,
+        "sent": 75,
+        "skipped": 0,
+        "telemetry_files": [
+          "api.jsonl",
+          "edge.jsonl",
+          "generator.jsonl",
+          "postgres.jsonl",
+          "redis.jsonl"
+        ],
+        "trial_exit": 0
+      },
+      {
+        "audit": "complete",
+        "cell": "C",
+        "failed": 0,
+        "failure": "generator telemetry was never collected (provider control-plane stall); analysis rejected on measure_end event value and piggybacked-hint attribution; four of five telemetry files were current",
+        "offered": 75,
+        "readers": 8,
+        "rep": 0,
+        "rooms": 1,
+        "run_id": "f3.2-cluster-pilot-C-r0-s901-20261207T043234Z",
+        "run_kind": "pilot",
+        "seed": 901,
+        "sent": 75,
+        "skipped": 0,
+        "telemetry_files": [
+          "api.jsonl",
+          "edge.jsonl",
+          "postgres.jsonl",
+          "redis.jsonl"
+        ],
+        "trial_exit": 0
+      }
+    ],
+    "status": "failed"
+  },
+  "schema_version": 1,
+  "teardown": {
+    "teardown": "completed"
+  },
+  "window": {
+    "allocated_memory_gib": 24,
+    "allocated_vcpu": 12,
+    "approximate_cumulative_gib_hours": 38.2,
+    "approximate_cumulative_vcpu_hours": 19.0,
+    "end_utc": "2026-12-07T04:55:28Z",
+    "provider_window_seconds": 4500,
+    "quota_gib_hours": 28.67,
+    "quota_vcpu_hours": 14.33,
+    "start_utc": "2026-12-07T03:43:48Z",
+    "wall_clock_seconds": 4300
+  }
+}

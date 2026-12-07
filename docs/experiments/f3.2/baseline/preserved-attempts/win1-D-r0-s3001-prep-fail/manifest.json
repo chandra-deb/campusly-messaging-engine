@@ -1,0 +1,157 @@
+{
+  "analysis": {
+    "criteria": {
+      "max_body_mismatch": 0,
+      "max_fetch_errors": 0,
+      "max_generator_lag_p99_ns": 50000000,
+      "max_http_failed": 0,
+      "max_identity_mismatch": 0,
+      "max_measure_skipped": 0,
+      "max_missing": 0,
+      "max_reader_failures": 0,
+      "max_socket_events": 0,
+      "require_power": true
+    },
+    "p99_min_completions": 20,
+    "percentile_method": "nearest-rank"
+  },
+  "approved_plan_sha256": "eb21b52a3010a76bc894e14c23e1aa1de755063c28435b371476b99fd079ad82",
+  "architecture": "A2",
+  "cell": "D",
+  "created_utc": "2026-12-07T10:22:37.236884+00:00",
+  "git_sha": "bfd1ea3239fc6622857190c890fd0010e1f39550",
+  "plan_sha256": "eb21b52a3010a76bc894e14c23e1aa1de755063c28435b371476b99fd079ad82",
+  "rep": 0,
+  "resources": {
+    "db_pools": {
+      "api": {
+        "conn_max_idle_time": "5m",
+        "conn_max_lifetime": "30m",
+        "max_idle": 4,
+        "max_open": 16
+      },
+      "edge": {
+        "conn_max_idle_time": "5m",
+        "conn_max_lifetime": "30m",
+        "max_idle": 4,
+        "max_open": 12
+      },
+      "worker": {
+        "conn_max_idle_time": "5m",
+        "conn_max_lifetime": "30m",
+        "max_idle": 2,
+        "max_open": 4
+      }
+    },
+    "guests": {
+      "api": {
+        "memory_gib": 4,
+        "roles": [
+          "api",
+          "worker",
+          "ingress"
+        ],
+        "vcpu": 2
+      },
+      "edge": {
+        "memory_gib": 4,
+        "roles": [
+          "edge"
+        ],
+        "vcpu": 2
+      },
+      "generator": {
+        "cgroup": "disabled_bare_host",
+        "memory_gib": 4,
+        "vcpu": 2
+      },
+      "postgres": {
+        "image": "postgres:15-alpine@sha256:5fe8ca7fc662071188c30271cb870d1ce9a6ec4578c934b064697ae77a9241e1",
+        "memory_gib": 8,
+        "pg_stat_statements": true,
+        "track_io_timing": true,
+        "vcpu": 4
+      },
+      "redis": {
+        "container_cpus": 1.0,
+        "container_mem_limit_gib": 2,
+        "container_memswap_limit_gib": 2,
+        "image": "redis:alpine@sha256:2afba59292f25f5d1af200496db41bea2c6c816b059f57ae74703a50a03a27d0",
+        "memory_gib": 4,
+        "monitor_acl": "resetchannels -@all +ping +info +pubsub|numsub",
+        "vcpu": 2
+      }
+    },
+    "provider": "freestyle_free"
+  },
+  "rooms": [
+    {
+      "readers": [],
+      "room_id": "b4536676-6b0d-4e6e-9fb3-df702883d555"
+    },
+    {
+      "readers": [],
+      "room_id": "f4fbfbb7-85a2-481e-abd5-ad40d0f642ca"
+    },
+    {
+      "readers": [],
+      "room_id": "35ef4807-96d3-4958-ab7a-718a285be0f4"
+    },
+    {
+      "readers": [],
+      "room_id": "5449a36d-6c28-4b88-a48d-5b352ca03192"
+    },
+    {
+      "readers": [],
+      "room_id": "c7f57c0f-eeb1-4169-952e-77451f4c6145"
+    },
+    {
+      "readers": [],
+      "room_id": "47a0478c-6870-4764-9dd1-e905e9c2b673"
+    },
+    {
+      "readers": [],
+      "room_id": "209d0aca-c122-454b-968f-caa88fd6be34"
+    },
+    {
+      "readers": [],
+      "room_id": "78468fbc-e77f-4de8-a8a6-ee83b52b551b"
+    }
+  ],
+  "run_id": "f3.2-cluster-ac-D-r0-s3001-20261207T102236Z",
+  "run_kind": "accepted_candidate",
+  "schema_version": 2,
+  "seed": 3001,
+  "sender_id": "human:f32-sender-527480e84492",
+  "validity": {
+    "max_generator_host_cpu_pct": 70.0,
+    "max_ntp_steps": 0,
+    "max_oom_kill_delta": 0,
+    "max_slow_consumer_closes": 0,
+    "max_steal_pct": 1.0,
+    "max_swap_delta": 0,
+    "min_interior_coverage_ratio": 0.85,
+    "note_runtime_materialization": "Before launching trials in a clean window, materialize an ignored approved-plan.json under .local/ combining this manifest with exact runtime git_sha (=HEAD), f3load_sha256, api_base, and edge_ws_url, then pass its SHA-256 to --approved-plan-sha256.",
+    "require_probes_present": true,
+    "require_telemetry_pass": true,
+    "reset_before_every_trial": true,
+    "strict_redis_cap": true
+  },
+  "workload": {
+    "arrival": "fixed",
+    "drain_seconds": 10,
+    "fetch_retry_millis": 5,
+    "fetch_timeout_millis": 2000,
+    "history_page_limit": 100,
+    "max_in_flight": 256,
+    "measure_seconds": 120,
+    "offered_rate_per_second": 5,
+    "payload_mix": [
+      1
+    ],
+    "payload_sizes": [
+      128
+    ],
+    "warmup_seconds": 30
+  }
+}

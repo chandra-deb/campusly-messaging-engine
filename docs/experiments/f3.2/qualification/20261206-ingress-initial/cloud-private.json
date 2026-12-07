@@ -1,0 +1,5 @@
+{
+  "statusCode": 0,
+  "stderr": "",
+  "stdout": "{\"sample\":1,\"path\":\"private\",\"started_unix_ns\":1796581771602165852,\"dns_ns\":2189420,\"address_family\":\"ipv4\",\"connect_ns\":3658987,\"status\":200,\"verified\":true,\"response_ns\":2400315}\n{\"sample\":2,\"path\":\"private\",\"started_unix_ns\":1796581771610682718,\"dns_ns\":20779,\"address_family\":\"ipv4\",\"connect_ns\":710253,\"status\":200,\"verified\":true,\"response_ns\":1234837}\n{\"sample\":3,\"path\":\"private\",\"started_unix_ns\":1796581771612782479,\"dns_ns\":14568,\"address_family\":\"ipv4\",\"connect_ns\":792898,\"status\":200,\"verified\":true,\"response_ns\":1124200}\n"
+}

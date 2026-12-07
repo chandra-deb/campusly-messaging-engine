@@ -1,0 +1,5 @@
+{
+  "statusCode": 0,
+  "stderr": "",
+  "stdout": "role edge\nuser ubuntu\nuid 1000\naddrs\neth0 169.254.77.2/30\ndocker0 172.17.0.1/16\neth0.1363 10.66.32.11/24\nroute default via 169.254.77.1 dev eth0 \n10.66.32.0/24 dev eth0.1363 proto kernel scope link src 10.66.32.11 \nnofile 1024 524288\negress ok\n"
+}

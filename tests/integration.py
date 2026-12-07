@@ -88,12 +88,54 @@ OUTBOX_METRICS = (
     "messaging_outbox_retry_errors_total", "messaging_outbox_storage_errors_total",
     "messaging_outbox_invalid_events_total",
 )
+EDGE_LATENCY_BUCKETS = (
+    "0.0005", "0.001", "0.002", "0.005", "0.01", "0.02", "0.05",
+    "0.1", "0.25", "0.5", "1", "2.5", "5", "+Inf",
+)
+EDGE_DB_POOL_METRICS = (
+    "messaging_db_pool_max_open_connections",
+    "messaging_db_pool_open_connections",
+    "messaging_db_pool_in_use_connections",
+    "messaging_db_pool_idle_connections",
+    "messaging_db_pool_wait_total",
+    "messaging_db_pool_wait_seconds_total",
+    "messaging_db_pool_max_idle_closed_total",
+    "messaging_db_pool_max_idle_time_closed_total",
+    "messaging_db_pool_max_lifetime_closed_total",
+)
 EDGE_METRICS = (
-    "messaging_ws_connections_active", "messaging_ws_admissions_total",
-    "messaging_ws_admission_failures_total", "messaging_ws_hints_sent_total",
-    "messaging_ws_slow_consumer_closes_total", "messaging_ws_revocation_closes_total",
-    "messaging_ws_revalidations_total", "messaging_ws_subscribe_errors_total",
+    "messaging_ws_connections_active",
+    "messaging_ws_connections_pending",
+    "messaging_ws_subscriptions_active",
+    "messaging_ws_subscriptions_opened_total",
+    "messaging_ws_admissions_total",
+    "messaging_ws_admission_failures_total",
+    "messaging_ws_broker_frames_received_total",
+    "messaging_ws_hints_enqueued_total",
+    "messaging_ws_hints_duplicates_total",
+    "messaging_ws_hints_sent_total",
+    "messaging_ws_slow_consumer_closes_total",
+    "messaging_ws_revocation_closes_total",
+    "messaging_ws_revalidations_total",
+    "messaging_ws_revalidation_errors_total",
+    "messaging_ws_subscribe_errors_total",
     "messaging_ws_drain_seconds",
+    *(f'messaging_ws_hint_write_duration_seconds_bucket{{le="{le}"}}' for le in EDGE_LATENCY_BUCKETS),
+    "messaging_ws_hint_write_duration_seconds_sum",
+    "messaging_ws_hint_write_duration_seconds_count",
+    *(
+        series
+        for kind in ("hint", "idle")
+        for series in (
+            *(
+                f'messaging_ws_revalidation_duration_seconds_bucket{{kind="{kind}",le="{le}"}}'
+                for le in EDGE_LATENCY_BUCKETS
+            ),
+            f'messaging_ws_revalidation_duration_seconds_sum{{kind="{kind}"}}',
+            f'messaging_ws_revalidation_duration_seconds_count{{kind="{kind}"}}',
+        )
+    ),
+    *(f'{name}{{role="edge"}}' for name in EDGE_DB_POOL_METRICS),
 )
 HINT_FIELDS = frozenset({
     "schema_version", "event_id", "event_type", "app", "conversation_id", "seq", "created_at",
@@ -3206,8 +3248,17 @@ class LiveEdgeIntegrationTest(PostgresMessagingTests):
                     if line and not line.startswith("#")
                 ]
                 self.assertEqual(sorted(sample_names), sorted(EDGE_METRICS))
-                self.assertNotIn("{", metric_body)
-                self.assertNotIn("}", metric_body)
+                for sample in sample_names:
+                    if "{" in sample:
+                        # Only fixed, low-cardinality F3.2 labels are permitted.
+                        self.assertTrue(
+                            sample.startswith((
+                                "messaging_ws_hint_write_duration_seconds_bucket{le=\"",
+                                "messaging_ws_revalidation_duration_seconds_",
+                                "messaging_db_pool_",
+                            )),
+                            f"unexpected labelled edge metric: {sample}",
+                        )
 
                 logs = subprocess.check_output(
                     ["docker", "logs", edge_name], stderr=subprocess.STDOUT, text=True, timeout=10,

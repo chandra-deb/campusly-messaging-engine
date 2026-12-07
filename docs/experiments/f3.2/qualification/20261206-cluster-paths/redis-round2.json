@@ -1,0 +1,5 @@
+{
+  "statusCode": 1,
+  "stderr": "Error response from daemon: container 4972549df2f9fff5db6ef87d1b64927169de8d0fe78e35cb3a187b95ab62a945 is not running\n",
+  "stdout": "worker_ping "
+}

@@ -1,0 +1,78 @@
+{
+  "api": "running",
+  "api_ready": "200",
+  "edge": "running",
+  "edge_ready": "200",
+  "guests": {
+    "api": {
+      "files": [
+        "compose",
+        "env",
+        "public"
+      ],
+      "image": "sha256:c8feee66b464fc196a99777bd0e2a9d9fe1d782cb4323c4be41b57b839fed8da"
+    },
+    "edge": {
+      "files": [
+        "compose",
+        "env",
+        "public"
+      ],
+      "image": "sha256:c8feee66b464fc196a99777bd0e2a9d9fe1d782cb4323c4be41b57b839fed8da"
+    },
+    "postgres": {
+      "files": [
+        "compose",
+        "env",
+        "init",
+        "init_telemetry",
+        "telemetry_env"
+      ],
+      "image": null
+    },
+    "redis": {
+      "files": [
+        "compose",
+        "env",
+        "telemetry_env"
+      ],
+      "image": null
+    }
+  },
+  "image": "f32-engine:lab",
+  "image_id": "sha256:c8feee66b464fc196a99777bd0e2a9d9fe1d782cb4323c4be41b57b839fed8da",
+  "ingress": "running",
+  "migrate": "exited 0",
+  "postgres": "running healthy",
+  "proxy": [
+    "api_via_proxy 405",
+    "edge_via_vpc reachable"
+  ],
+  "proxy_ready": "200",
+  "redis": "running healthy",
+  "telemetry_preflight": {
+    "postgres": {
+      "sample_errors": 0,
+      "samples": 1,
+      "source": {
+        "enabled": true,
+        "statements": true,
+        "status": "ready",
+        "version": 150016
+      },
+      "startup_errors": 0
+    },
+    "redis": {
+      "sample_errors": 0,
+      "samples": 1,
+      "source": {
+        "enabled": true,
+        "rooms": 0,
+        "status": "ready"
+      },
+      "startup_errors": 0
+    }
+  },
+  "worker": "running",
+  "worker_ready": "200"
+}

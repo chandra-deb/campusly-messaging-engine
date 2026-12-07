@@ -1,0 +1,5 @@
+{
+  "statusCode": 0,
+  "stderr": "",
+  "stdout": "{\n \"source\": \"api\",\n \"results\": [\n  {\n   \"target\": \"10.66.32.12:5432\",\n   \"attempts\": 50,\n   \"ok\": 50,\n   \"errors\": {},\n   \"rtt_ms\": {\n    \"min\": 0.41,\n    \"median\": 0.599,\n    \"p95\": 0.885,\n    \"max\": 1.472,\n    \"mean\": 0.638\n   }\n  },\n  {\n   \"target\": \"10.66.32.13:6379\",\n   \"attempts\": 50,\n   \"ok\": 50,\n   \"errors\": {},\n   \"rtt_ms\": {\n    \"min\": 0.385,\n    \"median\": 0.491,\n    \"p95\": 0.706,\n    \"max\": 1.223,\n    \"mean\": 0.526\n   }\n  },\n  {\n   \"target\": \"10.66.32.11:8092\",\n   \"attempts\": 50,\n   \"ok\": 50,\n   \"errors\": {},\n   \"rtt_ms\": {\n    \"min\": 0.348,\n    \"median\": 0.5,\n    \"p95\": 0.732,\n    \"max\": 0.86,\n    \"mean\": 0.523\n   }\n  }\n ]\n}\n"
+}

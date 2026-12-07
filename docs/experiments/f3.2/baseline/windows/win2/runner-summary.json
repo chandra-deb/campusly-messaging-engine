@@ -1,0 +1,33 @@
+{
+  "window": "/home/chandra/Projects/campusly-messaging-f3.2/.local/f3.2/baseline/cluster-20261207T111445Z-win2",
+  "completed_trials": 2,
+  "passed_trials": 1,
+  "abort_reason": null,
+  "teardown_ok": true,
+  "trials": [
+    {
+      "index": 1,
+      "tag": "w2-01-D-r0-s3001",
+      "cell": "D",
+      "rep": 0,
+      "seed": 3001,
+      "exit_code": 0,
+      "elapsed_s": 302.84,
+      "finished_utc": "2026-12-07T11:22:25Z",
+      "run_id": "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z",
+      "run_dir": "/home/chandra/Projects/campusly-messaging-f3.2/.local/f3.2/baseline/cluster-20261207T111445Z-win2/private/runs/f3.2-cluster-ac-D-r0-s3001-20261207T111723Z",
+      "recovery_errors": {}
+    },
+    {
+      "index": 2,
+      "tag": "w2-02-C-r2-s3003",
+      "cell": "C",
+      "rep": 2,
+      "seed": 3003,
+      "exit_code": 1,
+      "elapsed_s": 44.66,
+      "finished_utc": "2026-12-07T11:23:30Z",
+      "stderr": "2/baseline/cluster-20261207T111445Z-win2/private/config-f3.2-cluster-ac-C-r2-s3003-20261207T112246Z.json', '--issuer-dir', '/home/chandra/Projects/campusly-messaging-f3.2/.local/issuer', '--devissuer', '/home/chandra/Projects/campusly-messaging-f3.2/.local/devissuer', '--api', 'https://f32-d13d335312e8.style.dev', '--websocket', 'wss://f32-d13d335312e8.style.dev/v1/ws', '--approved-plan-sha256', 'dfafd1b5aeb90302a8061963843f50dca6c006428f7cdf0625157f4456495c0b']' returned non-zero exit status 1."
+    }
+  ]
+}

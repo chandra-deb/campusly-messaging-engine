@@ -1,0 +1,129 @@
+{
+  "analysis": {
+    "p99_min_completions": 20,
+    "percentile_method": "nearest-rank"
+  },
+  "architecture": "A2",
+  "cell": "D",
+  "created_utc": "2026-12-07T07:35:09.893360+00:00",
+  "git_sha": "1cc06b055c52f6d0ff425072b1e5c9b425571ea9",
+  "initial_history_per_room": 0,
+  "plan_sha256": "10dfbcc0c8b5ae22cfb45a0eda2160255679e5911e4b5ff8bcfcf5f835688dea",
+  "rep": 0,
+  "resources": {},
+  "rooms": [
+    {
+      "readers": [
+        "human:f32-reader-19080320c108-001",
+        "human:f32-reader-19080320c108-009",
+        "human:f32-reader-19080320c108-017",
+        "human:f32-reader-19080320c108-025",
+        "human:f32-reader-19080320c108-033",
+        "human:f32-reader-19080320c108-041",
+        "human:f32-reader-19080320c108-049"
+      ],
+      "room_id": "8bba9e49-1e9f-47ce-957e-d91ed3cba64f"
+    },
+    {
+      "readers": [
+        "human:f32-reader-19080320c108-002",
+        "human:f32-reader-19080320c108-010",
+        "human:f32-reader-19080320c108-018",
+        "human:f32-reader-19080320c108-026",
+        "human:f32-reader-19080320c108-034",
+        "human:f32-reader-19080320c108-042",
+        "human:f32-reader-19080320c108-050"
+      ],
+      "room_id": "354f3ae8-862b-4f2f-bd72-fbc615aaee0a"
+    },
+    {
+      "readers": [
+        "human:f32-reader-19080320c108-003",
+        "human:f32-reader-19080320c108-011",
+        "human:f32-reader-19080320c108-019",
+        "human:f32-reader-19080320c108-027",
+        "human:f32-reader-19080320c108-035",
+        "human:f32-reader-19080320c108-043"
+      ],
+      "room_id": "926f1684-6e28-4369-bbe0-138800ba8b24"
+    },
+    {
+      "readers": [
+        "human:f32-reader-19080320c108-004",
+        "human:f32-reader-19080320c108-012",
+        "human:f32-reader-19080320c108-020",
+        "human:f32-reader-19080320c108-028",
+        "human:f32-reader-19080320c108-036",
+        "human:f32-reader-19080320c108-044"
+      ],
+      "room_id": "3dc2b885-4d5f-446a-b3e5-4a978ff71b8d"
+    },
+    {
+      "readers": [
+        "human:f32-reader-19080320c108-005",
+        "human:f32-reader-19080320c108-013",
+        "human:f32-reader-19080320c108-021",
+        "human:f32-reader-19080320c108-029",
+        "human:f32-reader-19080320c108-037",
+        "human:f32-reader-19080320c108-045"
+      ],
+      "room_id": "b2e13fe6-ae16-4701-be28-de67fbb5f422"
+    },
+    {
+      "readers": [
+        "human:f32-reader-19080320c108-006",
+        "human:f32-reader-19080320c108-014",
+        "human:f32-reader-19080320c108-022",
+        "human:f32-reader-19080320c108-030",
+        "human:f32-reader-19080320c108-038",
+        "human:f32-reader-19080320c108-046"
+      ],
+      "room_id": "1bb72190-5746-49df-8724-031ee453ad0b"
+    },
+    {
+      "readers": [
+        "human:f32-reader-19080320c108-007",
+        "human:f32-reader-19080320c108-015",
+        "human:f32-reader-19080320c108-023",
+        "human:f32-reader-19080320c108-031",
+        "human:f32-reader-19080320c108-039",
+        "human:f32-reader-19080320c108-047"
+      ],
+      "room_id": "c423bfc7-85f4-4f87-bd50-6b7b71001fe7"
+    },
+    {
+      "readers": [
+        "human:f32-reader-19080320c108-008",
+        "human:f32-reader-19080320c108-016",
+        "human:f32-reader-19080320c108-024",
+        "human:f32-reader-19080320c108-032",
+        "human:f32-reader-19080320c108-040",
+        "human:f32-reader-19080320c108-048"
+      ],
+      "room_id": "3cf1d115-4c4f-4375-b770-fe5cc86f2d7c"
+    }
+  ],
+  "run_id": "f3.2-cluster-pilot-D-r0-s1002-20261207T073509Z",
+  "run_kind": "pilot",
+  "schema_version": 2,
+  "seed": 1002,
+  "sender_id": "human:f32-sender-19080320c108",
+  "validity": {},
+  "workload": {
+    "arrival": "fixed",
+    "drain_seconds": 10,
+    "fetch_retry_millis": 5,
+    "fetch_timeout_millis": 2000,
+    "history_page_limit": 100,
+    "max_in_flight": 256,
+    "measure_seconds": 120,
+    "offered_rate_per_second": 10,
+    "payload_mix": [
+      1
+    ],
+    "payload_sizes": [
+      128
+    ],
+    "warmup_seconds": 30
+  }
+}

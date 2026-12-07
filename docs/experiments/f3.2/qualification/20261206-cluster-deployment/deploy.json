@@ -1,0 +1,49 @@
+{
+  "api": "running",
+  "edge": "running",
+  "guests": {
+    "api": {
+      "files": [
+        "compose",
+        "env",
+        "proxy",
+        "public"
+      ],
+      "image": "sha256:4b426d5398e6bcf270e7849320d0faf5ffa53189e89a493d30589a9feff618e8"
+    },
+    "edge": {
+      "files": [
+        "compose",
+        "env",
+        "public"
+      ],
+      "image": "sha256:4b426d5398e6bcf270e7849320d0faf5ffa53189e89a493d30589a9feff618e8"
+    },
+    "postgres": {
+      "files": [
+        "compose",
+        "env",
+        "init"
+      ],
+      "image": null
+    },
+    "redis": {
+      "files": [
+        "compose",
+        "env"
+      ],
+      "image": null
+    }
+  },
+  "image": "f32-engine:lab",
+  "image_id": "sha256:4b426d5398e6bcf270e7849320d0faf5ffa53189e89a493d30589a9feff618e8",
+  "ingress": "running",
+  "migrate": "exited 0",
+  "postgres": "running healthy",
+  "proxy": [
+    "api_via_proxy 405",
+    "edge_via_vpc reachable"
+  ],
+  "redis": "running healthy",
+  "worker": "running"
+}

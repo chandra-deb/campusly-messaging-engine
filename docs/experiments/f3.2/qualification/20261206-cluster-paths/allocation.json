@@ -1,0 +1,42 @@
+{
+  "api": {
+    "resources": {
+      "cpu": 2,
+      "memory": 4096,
+      "storage": 16384
+    },
+    "state": "running"
+  },
+  "edge": {
+    "resources": {
+      "cpu": 2,
+      "memory": 4096,
+      "storage": 16384
+    },
+    "state": "running"
+  },
+  "generator": {
+    "resources": {
+      "cpu": 2,
+      "memory": 4096,
+      "storage": 16384
+    },
+    "state": "running"
+  },
+  "postgres": {
+    "resources": {
+      "cpu": 4,
+      "memory": 8192,
+      "storage": 32768
+    },
+    "state": "running"
+  },
+  "redis": {
+    "resources": {
+      "cpu": 2,
+      "memory": 4096,
+      "storage": 16384
+    },
+    "state": "running"
+  }
+}

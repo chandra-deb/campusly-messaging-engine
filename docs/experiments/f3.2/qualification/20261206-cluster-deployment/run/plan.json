@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "architecture": "A2",
+  "run_kind": "functional",
+  "readers": 4,
+  "workload": {
+    "arrival": "fixed",
+    "offered_rate_per_second": 2,
+    "warmup_seconds": 1,
+    "measure_seconds": 6,
+    "drain_seconds": 4,
+    "payload_sizes": [
+      128
+    ],
+    "payload_mix": [
+      1
+    ],
+    "max_in_flight": 4,
+    "history_page_limit": 100,
+    "fetch_retry_millis": 5,
+    "fetch_timeout_millis": 2000
+  }
+}

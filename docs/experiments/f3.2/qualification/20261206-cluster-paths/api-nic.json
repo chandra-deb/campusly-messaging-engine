@@ -1,0 +1,5 @@
+{
+  "statusCode": 0,
+  "stderr": "",
+  "stdout": "interfaces\nlo rx_bytes=0 rx_drop=0 tx_bytes=0 tx_drop=0\ndummy0 rx_bytes=0 rx_drop=0 tx_bytes=0 tx_drop=0\neth0 rx_bytes=120116 rx_drop=0 tx_bytes=126236 tx_drop=0\ndocker0 rx_bytes=0 rx_drop=0 tx_bytes=0 tx_drop=0\neth0.1363 rx_bytes=59936 rx_drop=0 tx_bytes=89654 tx_drop=0\ntcp_summary\n"
+}

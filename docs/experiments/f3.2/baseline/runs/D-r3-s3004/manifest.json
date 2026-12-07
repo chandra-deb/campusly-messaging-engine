@@ -1,0 +1,366 @@
+{
+  "analysis": {
+    "criteria": {
+      "max_body_mismatch": 0,
+      "max_fetch_errors": 0,
+      "max_generator_lag_p99_ns": 50000000,
+      "max_http_failed": 0,
+      "max_identity_mismatch": 0,
+      "max_measure_skipped": 0,
+      "max_missing": 0,
+      "max_reader_failures": 0,
+      "max_socket_events": 0,
+      "require_power": true
+    },
+    "p99_min_completions": 20,
+    "percentile_method": "nearest-rank"
+  },
+  "approved_plan_sha256": "eb21b52a3010a76bc894e14c23e1aa1de755063c28435b371476b99fd079ad82",
+  "architecture": "A2",
+  "cell": "D",
+  "created_utc": "2026-12-07T10:56:07.812249+00:00",
+  "git_sha": "bfd1ea3239fc6622857190c890fd0010e1f39550",
+  "initial_history_per_room": 0,
+  "plan_sha256": "eb21b52a3010a76bc894e14c23e1aa1de755063c28435b371476b99fd079ad82",
+  "rep": 3,
+  "resources": {
+    "db_pools": {
+      "api": {
+        "conn_max_idle_time": "5m",
+        "conn_max_lifetime": "30m",
+        "max_idle": 4,
+        "max_open": 16
+      },
+      "edge": {
+        "conn_max_idle_time": "5m",
+        "conn_max_lifetime": "30m",
+        "max_idle": 4,
+        "max_open": 12
+      },
+      "worker": {
+        "conn_max_idle_time": "5m",
+        "conn_max_lifetime": "30m",
+        "max_idle": 2,
+        "max_open": 4
+      }
+    },
+    "guests": {
+      "api": {
+        "memory_gib": 4,
+        "roles": [
+          "api",
+          "worker",
+          "ingress"
+        ],
+        "vcpu": 2
+      },
+      "edge": {
+        "memory_gib": 4,
+        "roles": [
+          "edge"
+        ],
+        "vcpu": 2
+      },
+      "generator": {
+        "cgroup": "disabled_bare_host",
+        "memory_gib": 4,
+        "vcpu": 2
+      },
+      "postgres": {
+        "image": "postgres:15-alpine@sha256:5fe8ca7fc662071188c30271cb870d1ce9a6ec4578c934b064697ae77a9241e1",
+        "memory_gib": 8,
+        "pg_stat_statements": true,
+        "track_io_timing": true,
+        "vcpu": 4
+      },
+      "redis": {
+        "container_cpus": 1.0,
+        "container_mem_limit_gib": 2,
+        "container_memswap_limit_gib": 2,
+        "image": "redis:alpine@sha256:2afba59292f25f5d1af200496db41bea2c6c816b059f57ae74703a50a03a27d0",
+        "memory_gib": 4,
+        "monitor_acl": "resetchannels -@all +ping +info +pubsub|numsub",
+        "vcpu": 2
+      }
+    },
+    "provider": "freestyle_free"
+  },
+  "rooms": [
+    {
+      "readers": [
+        "human:f32-reader-932152cddfff-001",
+        "human:f32-reader-932152cddfff-009",
+        "human:f32-reader-932152cddfff-017",
+        "human:f32-reader-932152cddfff-025",
+        "human:f32-reader-932152cddfff-033",
+        "human:f32-reader-932152cddfff-041",
+        "human:f32-reader-932152cddfff-049",
+        "human:f32-reader-932152cddfff-057",
+        "human:f32-reader-932152cddfff-065",
+        "human:f32-reader-932152cddfff-073",
+        "human:f32-reader-932152cddfff-081",
+        "human:f32-reader-932152cddfff-089",
+        "human:f32-reader-932152cddfff-097",
+        "human:f32-reader-932152cddfff-105",
+        "human:f32-reader-932152cddfff-113",
+        "human:f32-reader-932152cddfff-121",
+        "human:f32-reader-932152cddfff-129",
+        "human:f32-reader-932152cddfff-137",
+        "human:f32-reader-932152cddfff-145",
+        "human:f32-reader-932152cddfff-153",
+        "human:f32-reader-932152cddfff-161",
+        "human:f32-reader-932152cddfff-169",
+        "human:f32-reader-932152cddfff-177",
+        "human:f32-reader-932152cddfff-185",
+        "human:f32-reader-932152cddfff-193"
+      ],
+      "room_id": "1d09e964-5431-4e5e-ab78-f5c71e063e6f"
+    },
+    {
+      "readers": [
+        "human:f32-reader-932152cddfff-002",
+        "human:f32-reader-932152cddfff-010",
+        "human:f32-reader-932152cddfff-018",
+        "human:f32-reader-932152cddfff-026",
+        "human:f32-reader-932152cddfff-034",
+        "human:f32-reader-932152cddfff-042",
+        "human:f32-reader-932152cddfff-050",
+        "human:f32-reader-932152cddfff-058",
+        "human:f32-reader-932152cddfff-066",
+        "human:f32-reader-932152cddfff-074",
+        "human:f32-reader-932152cddfff-082",
+        "human:f32-reader-932152cddfff-090",
+        "human:f32-reader-932152cddfff-098",
+        "human:f32-reader-932152cddfff-106",
+        "human:f32-reader-932152cddfff-114",
+        "human:f32-reader-932152cddfff-122",
+        "human:f32-reader-932152cddfff-130",
+        "human:f32-reader-932152cddfff-138",
+        "human:f32-reader-932152cddfff-146",
+        "human:f32-reader-932152cddfff-154",
+        "human:f32-reader-932152cddfff-162",
+        "human:f32-reader-932152cddfff-170",
+        "human:f32-reader-932152cddfff-178",
+        "human:f32-reader-932152cddfff-186",
+        "human:f32-reader-932152cddfff-194"
+      ],
+      "room_id": "b9ac4c4e-fa92-4c7a-a93b-7c729d937c37"
+    },
+    {
+      "readers": [
+        "human:f32-reader-932152cddfff-003",
+        "human:f32-reader-932152cddfff-011",
+        "human:f32-reader-932152cddfff-019",
+        "human:f32-reader-932152cddfff-027",
+        "human:f32-reader-932152cddfff-035",
+        "human:f32-reader-932152cddfff-043",
+        "human:f32-reader-932152cddfff-051",
+        "human:f32-reader-932152cddfff-059",
+        "human:f32-reader-932152cddfff-067",
+        "human:f32-reader-932152cddfff-075",
+        "human:f32-reader-932152cddfff-083",
+        "human:f32-reader-932152cddfff-091",
+        "human:f32-reader-932152cddfff-099",
+        "human:f32-reader-932152cddfff-107",
+        "human:f32-reader-932152cddfff-115",
+        "human:f32-reader-932152cddfff-123",
+        "human:f32-reader-932152cddfff-131",
+        "human:f32-reader-932152cddfff-139",
+        "human:f32-reader-932152cddfff-147",
+        "human:f32-reader-932152cddfff-155",
+        "human:f32-reader-932152cddfff-163",
+        "human:f32-reader-932152cddfff-171",
+        "human:f32-reader-932152cddfff-179",
+        "human:f32-reader-932152cddfff-187",
+        "human:f32-reader-932152cddfff-195"
+      ],
+      "room_id": "c2989965-6565-4b9e-b41f-139f81495dcf"
+    },
+    {
+      "readers": [
+        "human:f32-reader-932152cddfff-004",
+        "human:f32-reader-932152cddfff-012",
+        "human:f32-reader-932152cddfff-020",
+        "human:f32-reader-932152cddfff-028",
+        "human:f32-reader-932152cddfff-036",
+        "human:f32-reader-932152cddfff-044",
+        "human:f32-reader-932152cddfff-052",
+        "human:f32-reader-932152cddfff-060",
+        "human:f32-reader-932152cddfff-068",
+        "human:f32-reader-932152cddfff-076",
+        "human:f32-reader-932152cddfff-084",
+        "human:f32-reader-932152cddfff-092",
+        "human:f32-reader-932152cddfff-100",
+        "human:f32-reader-932152cddfff-108",
+        "human:f32-reader-932152cddfff-116",
+        "human:f32-reader-932152cddfff-124",
+        "human:f32-reader-932152cddfff-132",
+        "human:f32-reader-932152cddfff-140",
+        "human:f32-reader-932152cddfff-148",
+        "human:f32-reader-932152cddfff-156",
+        "human:f32-reader-932152cddfff-164",
+        "human:f32-reader-932152cddfff-172",
+        "human:f32-reader-932152cddfff-180",
+        "human:f32-reader-932152cddfff-188",
+        "human:f32-reader-932152cddfff-196"
+      ],
+      "room_id": "8a3bc5d6-9124-4473-a872-9b570ed6e4d8"
+    },
+    {
+      "readers": [
+        "human:f32-reader-932152cddfff-005",
+        "human:f32-reader-932152cddfff-013",
+        "human:f32-reader-932152cddfff-021",
+        "human:f32-reader-932152cddfff-029",
+        "human:f32-reader-932152cddfff-037",
+        "human:f32-reader-932152cddfff-045",
+        "human:f32-reader-932152cddfff-053",
+        "human:f32-reader-932152cddfff-061",
+        "human:f32-reader-932152cddfff-069",
+        "human:f32-reader-932152cddfff-077",
+        "human:f32-reader-932152cddfff-085",
+        "human:f32-reader-932152cddfff-093",
+        "human:f32-reader-932152cddfff-101",
+        "human:f32-reader-932152cddfff-109",
+        "human:f32-reader-932152cddfff-117",
+        "human:f32-reader-932152cddfff-125",
+        "human:f32-reader-932152cddfff-133",
+        "human:f32-reader-932152cddfff-141",
+        "human:f32-reader-932152cddfff-149",
+        "human:f32-reader-932152cddfff-157",
+        "human:f32-reader-932152cddfff-165",
+        "human:f32-reader-932152cddfff-173",
+        "human:f32-reader-932152cddfff-181",
+        "human:f32-reader-932152cddfff-189",
+        "human:f32-reader-932152cddfff-197"
+      ],
+      "room_id": "449a3c9b-2ada-4b9d-92f1-8722e1e247a8"
+    },
+    {
+      "readers": [
+        "human:f32-reader-932152cddfff-006",
+        "human:f32-reader-932152cddfff-014",
+        "human:f32-reader-932152cddfff-022",
+        "human:f32-reader-932152cddfff-030",
+        "human:f32-reader-932152cddfff-038",
+        "human:f32-reader-932152cddfff-046",
+        "human:f32-reader-932152cddfff-054",
+        "human:f32-reader-932152cddfff-062",
+        "human:f32-reader-932152cddfff-070",
+        "human:f32-reader-932152cddfff-078",
+        "human:f32-reader-932152cddfff-086",
+        "human:f32-reader-932152cddfff-094",
+        "human:f32-reader-932152cddfff-102",
+        "human:f32-reader-932152cddfff-110",
+        "human:f32-reader-932152cddfff-118",
+        "human:f32-reader-932152cddfff-126",
+        "human:f32-reader-932152cddfff-134",
+        "human:f32-reader-932152cddfff-142",
+        "human:f32-reader-932152cddfff-150",
+        "human:f32-reader-932152cddfff-158",
+        "human:f32-reader-932152cddfff-166",
+        "human:f32-reader-932152cddfff-174",
+        "human:f32-reader-932152cddfff-182",
+        "human:f32-reader-932152cddfff-190",
+        "human:f32-reader-932152cddfff-198"
+      ],
+      "room_id": "d9ab961c-dc53-4f74-8db3-1d8f5f0dc278"
+    },
+    {
+      "readers": [
+        "human:f32-reader-932152cddfff-007",
+        "human:f32-reader-932152cddfff-015",
+        "human:f32-reader-932152cddfff-023",
+        "human:f32-reader-932152cddfff-031",
+        "human:f32-reader-932152cddfff-039",
+        "human:f32-reader-932152cddfff-047",
+        "human:f32-reader-932152cddfff-055",
+        "human:f32-reader-932152cddfff-063",
+        "human:f32-reader-932152cddfff-071",
+        "human:f32-reader-932152cddfff-079",
+        "human:f32-reader-932152cddfff-087",
+        "human:f32-reader-932152cddfff-095",
+        "human:f32-reader-932152cddfff-103",
+        "human:f32-reader-932152cddfff-111",
+        "human:f32-reader-932152cddfff-119",
+        "human:f32-reader-932152cddfff-127",
+        "human:f32-reader-932152cddfff-135",
+        "human:f32-reader-932152cddfff-143",
+        "human:f32-reader-932152cddfff-151",
+        "human:f32-reader-932152cddfff-159",
+        "human:f32-reader-932152cddfff-167",
+        "human:f32-reader-932152cddfff-175",
+        "human:f32-reader-932152cddfff-183",
+        "human:f32-reader-932152cddfff-191",
+        "human:f32-reader-932152cddfff-199"
+      ],
+      "room_id": "0a8c290e-2432-4a4e-9626-5b910a89e138"
+    },
+    {
+      "readers": [
+        "human:f32-reader-932152cddfff-008",
+        "human:f32-reader-932152cddfff-016",
+        "human:f32-reader-932152cddfff-024",
+        "human:f32-reader-932152cddfff-032",
+        "human:f32-reader-932152cddfff-040",
+        "human:f32-reader-932152cddfff-048",
+        "human:f32-reader-932152cddfff-056",
+        "human:f32-reader-932152cddfff-064",
+        "human:f32-reader-932152cddfff-072",
+        "human:f32-reader-932152cddfff-080",
+        "human:f32-reader-932152cddfff-088",
+        "human:f32-reader-932152cddfff-096",
+        "human:f32-reader-932152cddfff-104",
+        "human:f32-reader-932152cddfff-112",
+        "human:f32-reader-932152cddfff-120",
+        "human:f32-reader-932152cddfff-128",
+        "human:f32-reader-932152cddfff-136",
+        "human:f32-reader-932152cddfff-144",
+        "human:f32-reader-932152cddfff-152",
+        "human:f32-reader-932152cddfff-160",
+        "human:f32-reader-932152cddfff-168",
+        "human:f32-reader-932152cddfff-176",
+        "human:f32-reader-932152cddfff-184",
+        "human:f32-reader-932152cddfff-192",
+        "human:f32-reader-932152cddfff-200"
+      ],
+      "room_id": "8f8bf1e0-2d52-4e26-bdf9-85472e4d6e27"
+    }
+  ],
+  "run_id": "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z",
+  "run_kind": "accepted_candidate",
+  "schema_version": 2,
+  "seed": 3004,
+  "sender_id": "human:f32-sender-932152cddfff",
+  "validity": {
+    "max_generator_host_cpu_pct": 70.0,
+    "max_ntp_steps": 0,
+    "max_oom_kill_delta": 0,
+    "max_slow_consumer_closes": 0,
+    "max_steal_pct": 1.0,
+    "max_swap_delta": 0,
+    "min_interior_coverage_ratio": 0.85,
+    "note_runtime_materialization": "Before launching trials in a clean window, materialize an ignored approved-plan.json under .local/ combining this manifest with exact runtime git_sha (=HEAD), f3load_sha256, api_base, and edge_ws_url, then pass its SHA-256 to --approved-plan-sha256.",
+    "require_probes_present": true,
+    "require_telemetry_pass": true,
+    "reset_before_every_trial": true,
+    "strict_redis_cap": true
+  },
+  "workload": {
+    "arrival": "fixed",
+    "drain_seconds": 10,
+    "fetch_retry_millis": 5,
+    "fetch_timeout_millis": 2000,
+    "history_page_limit": 100,
+    "max_in_flight": 256,
+    "measure_seconds": 120,
+    "offered_rate_per_second": 5,
+    "payload_mix": [
+      1
+    ],
+    "payload_sizes": [
+      128
+    ],
+    "warmup_seconds": 30
+  }
+}

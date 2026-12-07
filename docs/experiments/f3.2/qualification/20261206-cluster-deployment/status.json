@@ -1,0 +1,16 @@
+{
+  "api": [
+    "f32-api-api-1 Up 19 minutes",
+    "f32-api-ingress-1 Up 10 minutes",
+    "f32-api-worker-1 Up 19 minutes"
+  ],
+  "edge": [
+    "f32-edge-edge-1 Up 13 minutes"
+  ],
+  "postgres": [
+    "f32-postgres-db-1 Up 20 minutes (healthy)"
+  ],
+  "redis": [
+    "f32-redis-redis-1 Up 20 minutes (healthy)"
+  ]
+}

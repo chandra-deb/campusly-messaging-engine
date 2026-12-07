@@ -1,0 +1,5 @@
+{
+  "statusCode": 1,
+  "stderr": "",
+  "stdout": "## private ipv4\n{\"sample\":1,\"path\":\"private\",\"started_unix_ns\":1796582603485079590,\"dns_ns\":1857765,\"address_family\":\"ipv4\",\"error\":\"TimeoutError\",\"error_stage\":\"tcp\"}\n{\"sample\":2,\"path\":\"private\",\"started_unix_ns\":1796582605489456767,\"dns_ns\":40306,\"address_family\":\"ipv4\",\"error\":\"TimeoutError\",\"error_stage\":\"tcp\"}\n{\"sample\":3,\"path\":\"private\",\"started_unix_ns\":1796582607492112824,\"dns_ns\":52719,\"address_family\":\"ipv4\",\"error\":\"TimeoutError\",\"error_stage\":\"tcp\"}\n{\"sample\":4,\"path\":\"private\",\"started_unix_ns\":1796582609494720933,\"dns_ns\":38011,\"address_family\":\"ipv4\",\"error\":\"TimeoutError\",\"error_stage\":\"tcp\"}\n{\"sample\":5,\"path\":\"private\",\"started_unix_ns\":1796582611497327939,\"dns_ns\":50354,\"address_family\":\"ipv4\",\"error\":\"TimeoutError\",\"error_stage\":\"tcp\"}\n"
+}

@@ -1,0 +1,179 @@
+{
+  "analysis": {
+    "p99_min_completions": 20,
+    "percentile_method": "nearest-rank"
+  },
+  "architecture": "A2",
+  "cell": "D",
+  "created_utc": "2026-12-07T07:43:58.805339+00:00",
+  "git_sha": "1cc06b055c52f6d0ff425072b1e5c9b425571ea9",
+  "initial_history_per_room": 0,
+  "plan_sha256": "46ebe4bccda6faba13d26c8ca1d58a9c4a3e31605eff2a25b85dce9c3ff52459",
+  "rep": 0,
+  "resources": {},
+  "rooms": [
+    {
+      "readers": [
+        "human:f32-reader-5e7710eca073-001",
+        "human:f32-reader-5e7710eca073-009",
+        "human:f32-reader-5e7710eca073-017",
+        "human:f32-reader-5e7710eca073-025",
+        "human:f32-reader-5e7710eca073-033",
+        "human:f32-reader-5e7710eca073-041",
+        "human:f32-reader-5e7710eca073-049",
+        "human:f32-reader-5e7710eca073-057",
+        "human:f32-reader-5e7710eca073-065",
+        "human:f32-reader-5e7710eca073-073",
+        "human:f32-reader-5e7710eca073-081",
+        "human:f32-reader-5e7710eca073-089",
+        "human:f32-reader-5e7710eca073-097"
+      ],
+      "room_id": "4623be1a-1e6e-45c8-be93-18f9673ea2be"
+    },
+    {
+      "readers": [
+        "human:f32-reader-5e7710eca073-002",
+        "human:f32-reader-5e7710eca073-010",
+        "human:f32-reader-5e7710eca073-018",
+        "human:f32-reader-5e7710eca073-026",
+        "human:f32-reader-5e7710eca073-034",
+        "human:f32-reader-5e7710eca073-042",
+        "human:f32-reader-5e7710eca073-050",
+        "human:f32-reader-5e7710eca073-058",
+        "human:f32-reader-5e7710eca073-066",
+        "human:f32-reader-5e7710eca073-074",
+        "human:f32-reader-5e7710eca073-082",
+        "human:f32-reader-5e7710eca073-090",
+        "human:f32-reader-5e7710eca073-098"
+      ],
+      "room_id": "a1ab4ad2-cf49-445f-9d1b-eea5cbedba23"
+    },
+    {
+      "readers": [
+        "human:f32-reader-5e7710eca073-003",
+        "human:f32-reader-5e7710eca073-011",
+        "human:f32-reader-5e7710eca073-019",
+        "human:f32-reader-5e7710eca073-027",
+        "human:f32-reader-5e7710eca073-035",
+        "human:f32-reader-5e7710eca073-043",
+        "human:f32-reader-5e7710eca073-051",
+        "human:f32-reader-5e7710eca073-059",
+        "human:f32-reader-5e7710eca073-067",
+        "human:f32-reader-5e7710eca073-075",
+        "human:f32-reader-5e7710eca073-083",
+        "human:f32-reader-5e7710eca073-091",
+        "human:f32-reader-5e7710eca073-099"
+      ],
+      "room_id": "45bdce04-9a86-41e4-b980-f1b41e55b617"
+    },
+    {
+      "readers": [
+        "human:f32-reader-5e7710eca073-004",
+        "human:f32-reader-5e7710eca073-012",
+        "human:f32-reader-5e7710eca073-020",
+        "human:f32-reader-5e7710eca073-028",
+        "human:f32-reader-5e7710eca073-036",
+        "human:f32-reader-5e7710eca073-044",
+        "human:f32-reader-5e7710eca073-052",
+        "human:f32-reader-5e7710eca073-060",
+        "human:f32-reader-5e7710eca073-068",
+        "human:f32-reader-5e7710eca073-076",
+        "human:f32-reader-5e7710eca073-084",
+        "human:f32-reader-5e7710eca073-092",
+        "human:f32-reader-5e7710eca073-100"
+      ],
+      "room_id": "81f863a0-233a-43c9-bd29-bb1c67fc5798"
+    },
+    {
+      "readers": [
+        "human:f32-reader-5e7710eca073-005",
+        "human:f32-reader-5e7710eca073-013",
+        "human:f32-reader-5e7710eca073-021",
+        "human:f32-reader-5e7710eca073-029",
+        "human:f32-reader-5e7710eca073-037",
+        "human:f32-reader-5e7710eca073-045",
+        "human:f32-reader-5e7710eca073-053",
+        "human:f32-reader-5e7710eca073-061",
+        "human:f32-reader-5e7710eca073-069",
+        "human:f32-reader-5e7710eca073-077",
+        "human:f32-reader-5e7710eca073-085",
+        "human:f32-reader-5e7710eca073-093"
+      ],
+      "room_id": "7d666fb7-435b-4b0a-b49e-ed3869f8777f"
+    },
+    {
+      "readers": [
+        "human:f32-reader-5e7710eca073-006",
+        "human:f32-reader-5e7710eca073-014",
+        "human:f32-reader-5e7710eca073-022",
+        "human:f32-reader-5e7710eca073-030",
+        "human:f32-reader-5e7710eca073-038",
+        "human:f32-reader-5e7710eca073-046",
+        "human:f32-reader-5e7710eca073-054",
+        "human:f32-reader-5e7710eca073-062",
+        "human:f32-reader-5e7710eca073-070",
+        "human:f32-reader-5e7710eca073-078",
+        "human:f32-reader-5e7710eca073-086",
+        "human:f32-reader-5e7710eca073-094"
+      ],
+      "room_id": "0ed50c97-2d24-47b2-ba1e-220ccc77fc9f"
+    },
+    {
+      "readers": [
+        "human:f32-reader-5e7710eca073-007",
+        "human:f32-reader-5e7710eca073-015",
+        "human:f32-reader-5e7710eca073-023",
+        "human:f32-reader-5e7710eca073-031",
+        "human:f32-reader-5e7710eca073-039",
+        "human:f32-reader-5e7710eca073-047",
+        "human:f32-reader-5e7710eca073-055",
+        "human:f32-reader-5e7710eca073-063",
+        "human:f32-reader-5e7710eca073-071",
+        "human:f32-reader-5e7710eca073-079",
+        "human:f32-reader-5e7710eca073-087",
+        "human:f32-reader-5e7710eca073-095"
+      ],
+      "room_id": "3c29d5bc-57ea-4492-8aea-f7fef58dddc8"
+    },
+    {
+      "readers": [
+        "human:f32-reader-5e7710eca073-008",
+        "human:f32-reader-5e7710eca073-016",
+        "human:f32-reader-5e7710eca073-024",
+        "human:f32-reader-5e7710eca073-032",
+        "human:f32-reader-5e7710eca073-040",
+        "human:f32-reader-5e7710eca073-048",
+        "human:f32-reader-5e7710eca073-056",
+        "human:f32-reader-5e7710eca073-064",
+        "human:f32-reader-5e7710eca073-072",
+        "human:f32-reader-5e7710eca073-080",
+        "human:f32-reader-5e7710eca073-088",
+        "human:f32-reader-5e7710eca073-096"
+      ],
+      "room_id": "decca0f4-a742-4ae5-996c-c20b16829cdc"
+    }
+  ],
+  "run_id": "f3.2-cluster-pilot-D-r0-s1003-20261207T074358Z",
+  "run_kind": "pilot",
+  "schema_version": 2,
+  "seed": 1003,
+  "sender_id": "human:f32-sender-5e7710eca073",
+  "validity": {},
+  "workload": {
+    "arrival": "fixed",
+    "drain_seconds": 10,
+    "fetch_retry_millis": 5,
+    "fetch_timeout_millis": 2000,
+    "history_page_limit": 100,
+    "max_in_flight": 256,
+    "measure_seconds": 120,
+    "offered_rate_per_second": 5,
+    "payload_mix": [
+      1
+    ],
+    "payload_sizes": [
+      128
+    ],
+    "warmup_seconds": 30
+  }
+}

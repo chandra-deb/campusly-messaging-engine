@@ -1,0 +1,5 @@
+{
+  "statusCode": 1,
+  "stderr": "Traceback (most recent call last):\n  File \"/tmp/probe.py\", line 27, in <module>\n    src, spec = sys.argv[1], json.loads(sys.argv[2])\n                             ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.12/json/__init__.py\", line 346, in loads\n    return _default_decoder.decode(s)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.12/json/decoder.py\", line 337, in decode\n    obj, end = self.raw_decode(s, idx=_w(s, 0).end())\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.12/json/decoder.py\", line 355, in raw_decode\n    raise JSONDecodeError(\"Expecting value\", s, err.value) from None\njson.decoder.JSONDecodeError: Expecting value: line 1 column 3 (char 2)\n",
+  "stdout": ""
+}

@@ -1,0 +1,3 @@
+{"sample":1,"path":"wss","started_unix_ns":1796581781184688208,"dns_ns":3683891,"address_family":"ipv6","error":"TimeoutError","error_stage":"tcp"}
+{"sample":2,"path":"wss","started_unix_ns":1796581783231021570,"dns_ns":1133865,"address_family":"ipv6","error":"TimeoutError","error_stage":"tcp"}
+{"sample":3,"path":"wss","started_unix_ns":1796581785419689029,"dns_ns":1292194,"address_family":"ipv6","error":"TimeoutError","error_stage":"tcp"}

@@ -1,0 +1,109 @@
+# API role: the API, the outbox worker and the ingress proxy share one
+# guest.
+#
+# The proxy is the only externally published surface, because the managed
+# ingress forwards to it. It reaches the API over a fixed compose network
+# address, since it only accepts private IP-literal upstreams, and the edge
+# over the service VPC. The API and worker administration listeners are
+# published on guest loopback only, for the role-local telemetry collector.
+#
+# Required environment:
+#   ENGINE_IMAGE     pinned engine image present on this guest
+#   INGRESS_IMAGE    pinned proxy image present on this guest
+#   DB_HOST          PostgreSQL private IPv4
+#   MESSAGING_PASSWORD
+#   REDIS_HOST       Redis private IPv4
+#   REDIS_PASSWORD   worker credential
+#   TOKEN_ISSUER, APP_ID
+#   EDGE_WS_URL      edge base URL, for example http://10.66.32.11:8092
+#   PROXY_BIND       address to publish the ingress proxy on
+x-engine: &engine
+  image: ${ENGINE_IMAGE:?run the cluster driver}
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  environment: &engine-env
+    DATABASE_URL: postgres://messaging:${MESSAGING_PASSWORD:?run the cluster driver}@${DB_HOST:?run the cluster driver}:5432/messaging?sslmode=disable&connect_timeout=5
+
+services:
+  migrate:
+    <<: *engine
+    command: ["migrate"]
+    restart: "no"
+  api:
+    <<: *engine
+    environment:
+      <<: *engine-env
+      TOKEN_ISSUER: ${TOKEN_ISSUER:?run the cluster driver}
+      APP_ID: ${APP_ID:?run the cluster driver}
+      PUBLIC_KEYS_FILE: /public.json
+      LISTEN_ADDR: 0.0.0.0:8090
+    networks:
+      default:
+        ipv4_address: 172.31.240.10
+    volumes:
+      - ./public.json:/public.json:ro
+    ports:
+      # Role-local telemetry only: the collector scrapes /metrics here and
+      # the address is never reachable from another guest.
+      - "127.0.0.1:8090:8090"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+  worker:
+    <<: *engine
+    command: ["worker"]
+    stop_grace_period: 12s
+    environment:
+      <<: *engine-env
+      APP_ID: ${APP_ID:?run the cluster driver}
+      LISTEN_ADDR: 0.0.0.0:8091
+      REDIS_URL: redis://worker:${REDIS_PASSWORD:?run the cluster driver}@${REDIS_HOST:?run the cluster driver}:6379/0
+    ports:
+      # Role-local administration only: a collector on this guest scrapes
+      # it, and it is never part of the measured ingress path.
+      - "127.0.0.1:8091:8091"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+  ingress:
+    image: ${INGRESS_IMAGE:?run the cluster driver}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      # The managed route is the admission control for this listener; the
+      # VM firewall admits only 80, 443 and 53 from the internet.
+      PROXY_LISTEN_ADDR: 0.0.0.0:18080
+      # The host publishes this on 127.0.0.1 only. Binding container
+      # loopback would be unreachable through Docker's forwarding, which
+      # targets the container address; this interface stays on the
+      # private compose network.
+      PROXY_ADMIN_ADDR: 172.31.240.11:8094
+      API_UPSTREAM: http://172.31.240.10:8090
+      EDGE_UPSTREAM: ${EDGE_WS_URL:?run the cluster driver}
+      # Per-request lines are disabled: a high-rate trial would otherwise
+      # fill the Docker JSON log. Upstream errors still log through the
+      # proxy's ErrorHandler and /metrics counts every request.
+      PROXY_LOG_REQUESTS: "false"
+    networks:
+      default:
+        ipv4_address: 172.31.240.11
+    ports:
+      - "${PROXY_BIND:?run the cluster driver}:18080:18080"
+      # Readiness and metrics for the driver and any role-local collector.
+      - "127.0.0.1:8094:8094"
+    depends_on:
+      - api
+    restart: unless-stopped
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.31.240.0/24

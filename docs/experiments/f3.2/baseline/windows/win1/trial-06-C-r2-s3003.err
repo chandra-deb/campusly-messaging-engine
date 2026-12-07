@@ -1,0 +1,6 @@
+exit=1
+STDOUT:
+
+STDERR:
+trial exit=0, recovery errors={'stop_observers': 'URLError', 'telemetry': 'incomplete or foreign postgres telemetry stream'}; sealed evidence: /home/chandra/Projects/campusly-messaging-f3.2/.local/f3.2/baseline/cluster-20261207T101933Z/private/runs/f3.2-cluster-ac-C-r2-s3003-20261207T104601Z
+

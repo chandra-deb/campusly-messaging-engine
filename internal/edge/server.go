@@ -3,6 +3,7 @@ package edge
 import (
 	"bufio"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 
 	"campusly.dev/messaging/internal/broker"
 	"campusly.dev/messaging/internal/identity"
+	"campusly.dev/messaging/internal/metrics"
 
 	"github.com/gorilla/websocket"
 )
@@ -44,6 +46,8 @@ const overCapacityLimit = 32
 type Server struct {
 	// DecodeHint can be set before serving to use the broker's Hint v1 decoder.
 	DecodeHint func([]byte) (broker.Hint, error)
+	// DBStats, when set before serving, exposes database pool gauges on /metrics.
+	DBStats func() sql.DBStats
 
 	cfg      Config
 	origins  map[string]struct{}
@@ -75,7 +79,22 @@ type Server struct {
 	connectionsActive, admissions, admissionFailures, hintsSent atomic.Uint64
 	slowConsumerCloses, revocationCloses, revalidations         atomic.Uint64
 	subscribeErrors, drainSeconds                               atomic.Uint64
+	subscriptionsActive, subscriptionsOpened                    atomic.Uint64
+	brokerFrames, hintsEnqueued, hintsDuplicates                atomic.Uint64
+	revalidationErrors                                          atomic.Uint64
+	revalidationDuration                                        [revalidationKindCount]metrics.Histogram
+	hintWriteDuration                                           metrics.Histogram
 }
+
+type revalidationKind int
+
+const (
+	revalidationHint revalidationKind = iota
+	revalidationIdle
+	revalidationKindCount
+)
+
+var revalidationKindNames = [revalidationKindCount]string{"hint", "idle"}
 
 func New(cfg Config, verifier Verifier, store MembershipStore, subscriber Subscriber, readyDB func(context.Context) error) (*Server, error) {
 	if err := cfg.Validate(); err != nil {
@@ -184,6 +203,14 @@ func (w upgradeResponse) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 		w.session.attach(conn)
 	}
 	return conn, rw, err
+}
+
+// pendingConnections reports reserved admissions that have not activated yet.
+// It reads the authoritative counter under the same lock that mutates it.
+func (s *Server) pendingConnections() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pending
 }
 
 func (s *Server) reserve() *session {
@@ -394,4 +421,21 @@ func (s *Server) writeMetrics(out io.Writer) {
 	write("revalidations_total", "counter", "Membership checks after admission.", s.revalidations.Load())
 	write("subscribe_errors_total", "counter", "Subscription and broker hint failures.", s.subscribeErrors.Load())
 	write("drain_seconds", "gauge", "Elapsed time of the last edge drain in seconds.", math.Float64frombits(s.drainSeconds.Load()))
+	write("connections_pending", "gauge", "Reserved admissions that have not activated.", s.pendingConnections())
+	write("subscriptions_active", "gauge", "Broker subscriptions currently open.", s.subscriptionsActive.Load())
+	write("subscriptions_opened_total", "counter", "Successful broker subscriptions.", s.subscriptionsOpened.Load())
+	write("broker_frames_received_total", "counter", "Data frames received from the broker.", s.brokerFrames.Load())
+	write("hints_enqueued_total", "counter", "Hints accepted into a session outbound queue.", s.hintsEnqueued.Load())
+	write("hints_duplicates_total", "counter", "Broker frames skipped by hint deduplication.", s.hintsDuplicates.Load())
+	write("revalidation_errors_total", "counter", "Membership revalidations that failed with an error.", s.revalidationErrors.Load())
+	metrics.WriteHistogram(out, "messaging_ws_revalidation_duration_seconds",
+		"Membership revalidation durations in seconds.", "kind", []metrics.HistogramSeries{
+			{Label: revalidationKindNames[revalidationHint], Hist: &s.revalidationDuration[revalidationHint]},
+			{Label: revalidationKindNames[revalidationIdle], Hist: &s.revalidationDuration[revalidationIdle]},
+		})
+	metrics.WriteHistogram(out, "messaging_ws_hint_write_duration_seconds",
+		"Hint write durations in seconds.", "", []metrics.HistogramSeries{{Hist: &s.hintWriteDuration}})
+	if s.DBStats != nil {
+		metrics.WriteDBPool(out, "edge", s.DBStats())
+	}
 }

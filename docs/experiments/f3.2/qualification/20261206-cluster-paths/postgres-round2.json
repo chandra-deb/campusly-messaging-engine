@@ -1,0 +1,5 @@
+{
+  "statusCode": 0,
+  "stderr": "",
+  "stdout": "/run/postgresql:5432 - accepting connections\nCREATE TABLE\nINSERT 0 1\npre_restart_rows 1 18641e8e8624d51850f0244f5b4438bb\nsettings data_checksums=off, fsync=on, full_page_writes=on, synchronous_commit=on, wal_level=replica\nvolume_inspect f32-pgdata /var/lib/docker/volumes/f32-pgdata/_data\npost_restart_rows 1 18641e8e8624d51850f0244f5b4438bb\nuptime_after_restart t\n"
+}

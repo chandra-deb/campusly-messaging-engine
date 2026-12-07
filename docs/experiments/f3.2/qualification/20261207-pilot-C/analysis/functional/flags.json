@@ -1,0 +1,809 @@
+{
+  "ack_after_actual_end": [],
+  "admission_errors": [],
+  "after_drain": [],
+  "after_reader_failure": [],
+  "applied_before_scheduled": [],
+  "applied_outside_fetch": [],
+  "body_mismatch": [],
+  "canonical_client_key_mismatch": [],
+  "canonical_duplicate": [],
+  "canonical_extra": [],
+  "canonical_message_id_duplicate": [],
+  "canonical_mismatch": [],
+  "canonical_missing": [],
+  "canonical_sender_mismatch": [],
+  "canonical_sender_missing": [],
+  "canonical_sequence_gap": [],
+  "canonical_unacked": [],
+  "counter_mismatch": [],
+  "drain_cutoff_mismatch": [],
+  "drain_timeouts": [],
+  "duplicate": [],
+  "duplicate_ack": [],
+  "duplicate_body": [],
+  "duplicate_client_key": [],
+  "errors": [],
+  "extra": [],
+  "fetch_after_reader_failure": [],
+  "fetch_empty": [],
+  "fetch_errors": [],
+  "fetch_invalid_range": [],
+  "fetch_mismatch": [],
+  "fetch_missing": [],
+  "fetch_window_mismatch": [
+    {
+      "applied_ns": 4299948538533,
+      "ranges": [
+        [
+          4299897636372,
+          4299948532643,
+          1
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-001",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 1
+    },
+    {
+      "applied_ns": 4299933336598,
+      "ranges": [
+        [
+          4299896223641,
+          4299933331648,
+          1
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-002",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 1
+    },
+    {
+      "applied_ns": 4299950877195,
+      "ranges": [
+        [
+          4299896158921,
+          4299950872345,
+          1
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-003",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 1
+    },
+    {
+      "applied_ns": 4299930797515,
+      "ranges": [
+        [
+          4299896561771,
+          4299930788495,
+          1
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-004",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 1
+    },
+    {
+      "applied_ns": 4300439811734,
+      "ranges": [
+        [
+          4300420125924,
+          4300439809424,
+          2
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-001",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 2
+    },
+    {
+      "applied_ns": 4300427357482,
+      "ranges": [
+        [
+          4300419477624,
+          4300427355422,
+          2
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-002",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 2
+    },
+    {
+      "applied_ns": 4300426191591,
+      "ranges": [
+        [
+          4300419600244,
+          4300426189220,
+          2
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-003",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 2
+    },
+    {
+      "applied_ns": 4300426161940,
+      "ranges": [
+        [
+          4300419674154,
+          4300426155480,
+          2
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-004",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 2
+    },
+    {
+      "applied_ns": 4300945909010,
+      "ranges": [
+        [
+          4300938946353,
+          4300945906110,
+          3
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-001",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 3
+    },
+    {
+      "applied_ns": 4300945613720,
+      "ranges": [
+        [
+          4300938769183,
+          4300945610840,
+          3
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-002",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 3
+    },
+    {
+      "applied_ns": 4300946059380,
+      "ranges": [
+        [
+          4300939250843,
+          4300946056450,
+          3
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-003",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 3
+    },
+    {
+      "applied_ns": 4300945371060,
+      "ranges": [
+        [
+          4300938904513,
+          4300945366850,
+          3
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-004",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 3
+    },
+    {
+      "applied_ns": 4301461767506,
+      "ranges": [
+        [
+          4301456994121,
+          4301461763856,
+          4
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-001",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 4
+    },
+    {
+      "applied_ns": 4301463903398,
+      "ranges": [
+        [
+          4301457866222,
+          4301463901328,
+          4
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-002",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 4
+    },
+    {
+      "applied_ns": 4301463566108,
+      "ranges": [
+        [
+          4301457021181,
+          4301463563978,
+          4
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-003",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 4
+    },
+    {
+      "applied_ns": 4301463178647,
+      "ranges": [
+        [
+          4301457764352,
+          4301463175607,
+          4
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-004",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 4
+    },
+    {
+      "applied_ns": 4301989884674,
+      "ranges": [
+        [
+          4301979131943,
+          4301989879884,
+          5
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-001",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 5
+    },
+    {
+      "applied_ns": 4301991189195,
+      "ranges": [
+        [
+          4301978763853,
+          4301991186815,
+          5
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-002",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 5
+    },
+    {
+      "applied_ns": 4301990009524,
+      "ranges": [
+        [
+          4301979130873,
+          4301990006904,
+          5
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-003",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 5
+    },
+    {
+      "applied_ns": 4301990277914,
+      "ranges": [
+        [
+          4301978430642,
+          4301990275814,
+          5
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-004",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 5
+    },
+    {
+      "applied_ns": 4302520178563,
+      "ranges": [
+        [
+          4302509862503,
+          4302520175033,
+          6
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-001",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 6
+    },
+    {
+      "applied_ns": 4302520835994,
+      "ranges": [
+        [
+          4302509722413,
+          4302520834084,
+          6
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-002",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 6
+    },
+    {
+      "applied_ns": 4302516503879,
+      "ranges": [
+        [
+          4302509902863,
+          4302516499359,
+          6
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-003",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 6
+    },
+    {
+      "applied_ns": 4302520706724,
+      "ranges": [
+        [
+          4302509845693,
+          4302520704614,
+          6
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-004",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 6
+    },
+    {
+      "applied_ns": 4303034126527,
+      "ranges": [
+        [
+          4303030295253,
+          4303034123807,
+          7
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-001",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 7
+    },
+    {
+      "applied_ns": 4303034002717,
+      "ranges": [
+        [
+          4303029194872,
+          4303033998997,
+          7
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-002",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 7
+    },
+    {
+      "applied_ns": 4303034230717,
+      "ranges": [
+        [
+          4303029626922,
+          4303034228257,
+          7
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-003",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 7
+    },
+    {
+      "applied_ns": 4303034658027,
+      "ranges": [
+        [
+          4303029194172,
+          4303034655687,
+          7
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-004",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 7
+    },
+    {
+      "applied_ns": 4303295535998,
+      "ranges": [
+        [
+          4303289870123,
+          4303295533848,
+          8
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-001",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 8
+    },
+    {
+      "applied_ns": 4303295430988,
+      "ranges": [
+        [
+          4303289212582,
+          4303295429128,
+          8
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-002",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 8
+    },
+    {
+      "applied_ns": 4303294988498,
+      "ranges": [
+        [
+          4303289849953,
+          4303294986068,
+          8
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-003",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 8
+    },
+    {
+      "applied_ns": 4303295233848,
+      "ranges": [
+        [
+          4303289931573,
+          4303295232018,
+          8
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-004",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 8
+    },
+    {
+      "applied_ns": 4304068135951,
+      "ranges": [
+        [
+          4304062403325,
+          4304068133381,
+          9
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-001",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 9
+    },
+    {
+      "applied_ns": 4304069173982,
+      "ranges": [
+        [
+          4304062395635,
+          4304069171092,
+          9
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-002",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 9
+    },
+    {
+      "applied_ns": 4304068519801,
+      "ranges": [
+        [
+          4304063190256,
+          4304068517621,
+          9
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-003",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 9
+    },
+    {
+      "applied_ns": 4304067407220,
+      "ranges": [
+        [
+          4304063188486,
+          4304067402270,
+          9
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-004",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 9
+    },
+    {
+      "applied_ns": 4304338595361,
+      "ranges": [
+        [
+          4304332711015,
+          4304338592451,
+          10
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-001",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 10
+    },
+    {
+      "applied_ns": 4304337300870,
+      "ranges": [
+        [
+          4304329474142,
+          4304337298710,
+          10
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-002",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 10
+    },
+    {
+      "applied_ns": 4304334829787,
+      "ranges": [
+        [
+          4304328729451,
+          4304334826947,
+          10
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-003",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 10
+    },
+    {
+      "applied_ns": 4304338180781,
+      "ranges": [
+        [
+          4304330088973,
+          4304338178681,
+          10
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-004",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 10
+    },
+    {
+      "applied_ns": 4304856376909,
+      "ranges": [
+        [
+          4304849292212,
+          4304856373789,
+          11
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-001",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 11
+    },
+    {
+      "applied_ns": 4304856361609,
+      "ranges": [
+        [
+          4304850011862,
+          4304856358879,
+          11
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-002",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 11
+    },
+    {
+      "applied_ns": 4304856392729,
+      "ranges": [
+        [
+          4304849404762,
+          4304856390729,
+          11
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-003",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 11
+    },
+    {
+      "applied_ns": 4304854689127,
+      "ranges": [
+        [
+          4304849331492,
+          4304854686247,
+          11
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-004",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 11
+    },
+    {
+      "applied_ns": 4305381217363,
+      "ranges": [
+        [
+          4305374775107,
+          4305381213963,
+          12
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-001",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 12
+    },
+    {
+      "applied_ns": 4305381336864,
+      "ranges": [
+        [
+          4305373712676,
+          4305381334364,
+          12
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-002",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 12
+    },
+    {
+      "applied_ns": 4305383415926,
+      "ranges": [
+        [
+          4305374808607,
+          4305383413646,
+          12
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-003",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 12
+    },
+    {
+      "applied_ns": 4305382964915,
+      "ranges": [
+        [
+          4305374922737,
+          4305382962025,
+          12
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-004",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 12
+    },
+    {
+      "applied_ns": 4305905968508,
+      "ranges": [
+        [
+          4305900038032,
+          4305905966498,
+          13
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-001",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 13
+    },
+    {
+      "applied_ns": 4305906299478,
+      "ranges": [
+        [
+          4305900724763,
+          4305906297568,
+          13
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-002",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 13
+    },
+    {
+      "applied_ns": 4305905698298,
+      "ranges": [
+        [
+          4305900277452,
+          4305905696218,
+          13
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-003",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 13
+    },
+    {
+      "applied_ns": 4305905421177,
+      "ranges": [
+        [
+          4305899106851,
+          4305905418487,
+          13
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-004",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 13
+    },
+    {
+      "applied_ns": 4306429026810,
+      "ranges": [
+        [
+          4306421696063,
+          4306429023920,
+          14
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-001",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 14
+    },
+    {
+      "applied_ns": 4306429399330,
+      "ranges": [
+        [
+          4306421955013,
+          4306429397410,
+          14
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-002",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 14
+    },
+    {
+      "applied_ns": 4306430140851,
+      "ranges": [
+        [
+          4306422845514,
+          4306430138791,
+          14
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-003",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 14
+    },
+    {
+      "applied_ns": 4306429426460,
+      "ranges": [
+        [
+          4306421711233,
+          4306429425150,
+          14
+        ]
+      ],
+      "recipient": "human:f32-reader-9da97ab62bcc-004",
+      "room_id": "7f1035c1-dbf8-46d2-a91d-7f08d26ec664",
+      "seq": 14
+    }
+  ],
+  "identity_mismatch": [],
+  "invalid_hints": [],
+  "last_seq_mismatch": [],
+  "last_seq_room_extra": [],
+  "last_seq_room_missing": [],
+  "missing": [],
+  "missing_fetch": [],
+  "negative_lag": [],
+  "offer_duplicate": [],
+  "offer_extra": [],
+  "offer_gap": [],
+  "offer_order": [],
+  "phase_mismatch": [],
+  "phase_unknown": [],
+  "reader_failures": [],
+  "readers_after_drain": [],
+  "readers_done_completed_mismatch": [],
+  "readers_done_failures": [],
+  "readers_ready_after_start": [],
+  "recipient_status_inconsistent": [],
+  "rep_mismatch": [],
+  "routing_mismatch": [],
+  "run_id_mismatch": [],
+  "runtime_errors": [],
+  "schedule_span_mismatch": [],
+  "seed_mismatch": [],
+  "socket_events": [],
+  "unattributed_reader_failure": [],
+  "unclassified_failure_event": [],
+  "unexpected_payload_size": [],
+  "unknown_reader": [],
+  "unknown_recipient": [],
+  "unknown_room": [],
+  "window_mismatch": [
+    {
+      "actual_ns": 4476991102,
+      "expected_ns": 4000000000,
+      "field": "drain_seconds"
+    },
+    {
+      "actual_ns": 4306279509420,
+      "expected_ns": ">= 4306756500522",
+      "field": "actual_end_ns"
+    }
+  ]
+}

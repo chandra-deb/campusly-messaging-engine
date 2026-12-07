@@ -1,0 +1,5 @@
+{
+  "statusCode": 0,
+  "stderr": "",
+  "stdout": "{\n \"source\": \"redis\",\n \"results\": [\n  {\n   \"target\": \"10.66.32.12:5432\",\n   \"attempts\": 2,\n   \"ok\": 0,\n   \"errors\": {\n    \"timeout\": 2\n   }\n  },\n  {\n   \"target\": \"10.66.32.11:8092\",\n   \"attempts\": 2,\n   \"ok\": 0,\n   \"errors\": {\n    \"timeout\": 2\n   }\n  },\n  {\n   \"target\": \"10.66.32.10:8090\",\n   \"attempts\": 2,\n   \"ok\": 0,\n   \"errors\": {\n    \"timeout\": 2\n   }\n  }\n ]\n}\nacl_worker_publish 0\nacl_worker_subscribe \nacl_edge_subscribe_allowed 1\nacl_edge_publish_denied \nlisten 10.66.32.13:6379\n"
+}

@@ -1,0 +1,98 @@
+{
+  "run_id": "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z",
+  "run_kind": "accepted_candidate",
+  "cell": "C",
+  "rep": 3,
+  "seed": 3004,
+  "plan_sha256": "eb21b52a3010a76bc894e14c23e1aa1de755063c28435b371476b99fd079ad82",
+  "telemetry_enabled": true,
+  "clock_measurements": {
+    "api": {
+      "t0_ns": 1796640731867343926,
+      "t1_ns": 1796640732244411173,
+      "guest_ns": 1796640732156397323,
+      "rtt_ns": 377067247,
+      "skew_ns": 100519774,
+      "sync_uncertainty_ns": 289053397
+    },
+    "edge": {
+      "t0_ns": 1796640736539369771,
+      "t1_ns": 1796640736921207010,
+      "guest_ns": 1796640736834524783,
+      "rtt_ns": 381837239,
+      "skew_ns": 104236393,
+      "sync_uncertainty_ns": 295155012
+    },
+    "postgres": {
+      "t0_ns": 1796640736921237391,
+      "t1_ns": 1796640737294906880,
+      "guest_ns": 1796640737208165853,
+      "rtt_ns": 373669489,
+      "skew_ns": 100093718,
+      "sync_uncertainty_ns": 286928462
+    },
+    "redis": {
+      "t0_ns": 1796640738434632070,
+      "t1_ns": 1796640738818058258,
+      "guest_ns": 1796640738731052978,
+      "rtt_ns": 383426188,
+      "skew_ns": 104707814,
+      "sync_uncertainty_ns": 296420908
+    },
+    "generator": {
+      "t0_ns": 1796640741718121515,
+      "t1_ns": 1796640742201536698,
+      "guest_ns": 1796640742112595409,
+      "rtt_ns": 483415183,
+      "skew_ns": 152766303,
+      "sync_uncertainty_ns": 394473894
+    }
+  },
+  "stop_observers": null,
+  "remove_guest_credentials": 0,
+  "generator_evidence": {
+    "bytes": 4654637,
+    "sha256": "f2ed626f1cacf5037e94a217f0d52654d79a06e5245872c37011e9a0a2a209c4"
+  },
+  "telemetry": {
+    "api": {
+      "records": 162,
+      "run_records": 162,
+      "bytes": 12412183
+    },
+    "edge": {
+      "records": 163,
+      "run_records": 163,
+      "bytes": 5428260
+    },
+    "postgres": {
+      "records": 163,
+      "run_records": 163,
+      "bytes": 18802669
+    },
+    "redis": {
+      "records": 163,
+      "run_records": 163,
+      "bytes": 4396243
+    },
+    "generator": {
+      "records": 164,
+      "run_records": 164,
+      "bytes": 1848294
+    }
+  },
+  "probes": {
+    "generator": {
+      "records": 83,
+      "run_records": 83,
+      "bytes": 84099
+    },
+    "internal": {
+      "records": 242,
+      "run_records": 242,
+      "bytes": 215295
+    }
+  },
+  "trial_exit": 0,
+  "recovery_errors": {}
+}

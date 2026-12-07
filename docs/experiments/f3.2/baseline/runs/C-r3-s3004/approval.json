@@ -1,0 +1,10 @@
+{
+  "contract": "f3.2-owner-approval/v1",
+  "run_id": "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z",
+  "decision": "accept",
+  "approver": "owner",
+  "approved_utc": "2026-12-07T13:43:07Z",
+  "qualification_sha256": "5c685e54138d138bfcbee20a168b370536709c02c8d7d7c39820c0edfca92274",
+  "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+  "notes": "Owner accepted F3.2 10-trial distributed A2 baseline on 2026-12-07 (21:43 +08:00)."
+}

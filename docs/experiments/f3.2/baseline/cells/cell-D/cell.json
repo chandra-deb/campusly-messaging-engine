@@ -1,0 +1,537 @@
+{
+  "acceptance": {
+    "accepted": true,
+    "accepted_run_ids": [
+      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z",
+      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z",
+      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z",
+      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z",
+      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z"
+    ],
+    "approval_sha256_by_run": {
+      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z": "d03add04c93942687087ed0a13450d2a98d0e4d45d53d3cfd440dd27772291ea",
+      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z": "c0796532acc0ac242600c442726fd35085b38f4f527ffc620d29749815654268",
+      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z": "4d00b30d477c70ab711263a2d24623cefe021fe0fa0f93fa44a894cd15a48c78",
+      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": "ed7e9f77b7400b4e358e5f448f67e7c08e65f2393c2dcec0bb59ea74d5f46e26",
+      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": "78d7361d60ea98a1173a85cf4e762cfb8f5f3274c4a4ec85a45e67d07bd2319f"
+    },
+    "cell": "D",
+    "contract": "f3.2-cell-acceptance/v1",
+    "criteria_sha256_by_run": {
+      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d"
+    },
+    "eligible_run_ids": [
+      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z",
+      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z",
+      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z",
+      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z",
+      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z"
+    ],
+    "incomplete_run_ids": [],
+    "not_eligible_run_ids": [],
+    "note": "A trial is accepted only when qualification.status=candidate and run_dir/approval.json matches both its qualification SHA-256 and criteria SHA-256 with decision=accept. Analysis alone never accepts a trial.",
+    "owner_approval_required": true,
+    "qualification_sha256_by_run": {
+      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z": "3ebe821ddbd537e8d860209336bec5bafddaec11d0f7fc53ca6d75c0256fc744",
+      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z": "0513a3c634f13dd2cd29fada6c0f1c12c8a9e9cd251259f73976a4a88bd73f58",
+      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z": "36d19ea22331e2d119163fe90e79b5b38bc152a50be44fd15dd2507712f227f1",
+      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": "0a71f208e79466d42caac9714dcf51d1ad728bc87669c4874faa50c6f62ea410",
+      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": "71b0d1fde734868e28439e4e99eb71c68bd373c9f32ea5a17aed2581494407cb"
+    },
+    "reasons": [],
+    "rejected_by_owner_run_ids": [],
+    "rejected_run_ids": [],
+    "unapproved_run_ids": []
+  },
+  "cell": "D",
+  "contract": "f3.2-cell/v1",
+  "descriptive": {
+    "accepted_trial_count": 5,
+    "accepted_trials": {
+      "distinct_bodies_per_offered": {
+        "count": 5,
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0
+      },
+      "measure_in_window_rate": {
+        "count": 5,
+        "max": 1.0,
+        "median": 0.9999333333333333,
+        "min": 0.9983333333333333
+      },
+      "measure_through_drain_rate": {
+        "count": 5,
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0
+      },
+      "p50_ns": {
+        "count": 5,
+        "max": 197270146.0,
+        "median": 196712575.0,
+        "min": 189832683.0
+      },
+      "p95_ns": {
+        "count": 5,
+        "max": 330685143.0,
+        "median": 329586463.0,
+        "min": 324971818.0
+      },
+      "p99_ns": {
+        "count": 5,
+        "max": 404856547.0,
+        "median": 360577387.0,
+        "min": 353815503.0
+      }
+    },
+    "all_trials": {
+      "distinct_bodies_per_offered": {
+        "count": 5,
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0
+      },
+      "measure_in_window_rate": {
+        "count": 5,
+        "max": 1.0,
+        "median": 0.9999333333333333,
+        "min": 0.9983333333333333
+      },
+      "measure_through_drain_rate": {
+        "count": 5,
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0
+      },
+      "p50_ns": {
+        "count": 5,
+        "max": 197270146.0,
+        "median": 196712575.0,
+        "min": 189832683.0
+      },
+      "p95_ns": {
+        "count": 5,
+        "max": 330685143.0,
+        "median": 329586463.0,
+        "min": 324971818.0
+      },
+      "p99_ns": {
+        "count": 5,
+        "max": 404856547.0,
+        "median": 360577387.0,
+        "min": 353815503.0
+      }
+    },
+    "inference": "none; descriptive only",
+    "method": "per-trial nearest-rank p50/p95/p99, then descriptive median/min/max across trials; recipients are never pooled",
+    "pooled_recipients": false,
+    "totals": {
+      "distinct_bodies": 3750,
+      "distinct_bodies_measure": 3000,
+      "http_failed": 0,
+      "measure_cohort": 75000,
+      "measure_in_window": 74957,
+      "measure_missing": 0,
+      "measure_through_drain": 75000,
+      "measure_unverified": 0,
+      "offers": 3750,
+      "sent": 3750,
+      "skipped_measure": 0
+    }
+  },
+  "per_trial": [
+    {
+      "accepted": true,
+      "approval_sha256": "d03add04c93942687087ed0a13450d2a98d0e4d45d53d3cfd440dd27772291ea",
+      "approval_status": "valid",
+      "cell": "D",
+      "claim_scope": "baseline_candidate_pending_owner_approval",
+      "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "distinct_bodies": 750,
+      "distinct_bodies_measure": 600,
+      "distinct_bodies_per_offered": 1.0,
+      "git_sha": "bfd1ea3239fc6622857190c890fd0010e1f39550",
+      "http_failed": 0,
+      "integrity_failures": [],
+      "manifest_sha256": "a478e5a59455e3c098edf7a6ae4b0a6ead829fa93a1d5396eaf31eae074d7e91",
+      "measure_cohort": 15000,
+      "measure_in_window": 14999,
+      "measure_in_window_rate": 0.9999333333333333,
+      "measure_missing": 0,
+      "measure_through_drain": 15000,
+      "measure_through_drain_rate": 1.0,
+      "measure_unverified": 0,
+      "offers": 750,
+      "p50_ns": 197270146.0,
+      "p95_ns": 329095108.0,
+      "p99_ns": 365019686.0,
+      "qualification_sha256": "3ebe821ddbd537e8d860209336bec5bafddaec11d0f7fc53ca6d75c0256fc744",
+      "reasons": [],
+      "rep": 0,
+      "run_id": "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z",
+      "run_kind": "accepted_candidate",
+      "seed": 3001,
+      "sent": 750,
+      "skipped_measure": 0,
+      "status": "candidate",
+      "summary_sha256": "c4e270303efd296938fe57218527b354c8df381fc3d265bdf17b05899c80e998",
+      "telemetry": {
+        "checks_sha256": "7c793ec8f273eb8031c2d53606592234464f93b51e0811495faade0562213971",
+        "checks_status": "pass",
+        "cpu_pct": {
+          "api": 8.38947,
+          "edge": 5.822761,
+          "generator": 5.491609,
+          "ingress": 4.060364,
+          "postgres": 25.954157,
+          "redis": 2.82032,
+          "worker": 0.694317
+        },
+        "db_pool_wait_rate_max": 77.362096,
+        "db_pool_wait_seconds_rate_max": 0.489515,
+        "edge_hints": 18750.0,
+        "edge_revalidations": 18750.0,
+        "gate5_sha256": "1d13f9e6fad61a6481e5dc5d5cfcd8b80bc2d244286f44055097f13b8a91e22e",
+        "gate5_status": "pass",
+        "outbox_delivered_subscribers": 18750.0,
+        "present": true,
+        "reasons": [],
+        "redis_broker_frames": 18750.0,
+        "summary_sha256": "8e94b70dee508cdc129a735725bc2612651552a782d8d7d4dab4c7d69cdb5324"
+      },
+      "underpowered": false
+    },
+    {
+      "accepted": true,
+      "approval_sha256": "c0796532acc0ac242600c442726fd35085b38f4f527ffc620d29749815654268",
+      "approval_status": "valid",
+      "cell": "D",
+      "claim_scope": "baseline_candidate_pending_owner_approval",
+      "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "distinct_bodies": 750,
+      "distinct_bodies_measure": 600,
+      "distinct_bodies_per_offered": 1.0,
+      "git_sha": "bfd1ea3239fc6622857190c890fd0010e1f39550",
+      "http_failed": 0,
+      "integrity_failures": [],
+      "manifest_sha256": "14e0ab9f2f192c2e10cb2d55494138bed5ee3521edf4bce435042dbcbd6a04e8",
+      "measure_cohort": 15000,
+      "measure_in_window": 15000,
+      "measure_in_window_rate": 1.0,
+      "measure_missing": 0,
+      "measure_through_drain": 15000,
+      "measure_through_drain_rate": 1.0,
+      "measure_unverified": 0,
+      "offers": 750,
+      "p50_ns": 191055028.0,
+      "p95_ns": 324971818.0,
+      "p99_ns": 353815503.0,
+      "qualification_sha256": "0513a3c634f13dd2cd29fada6c0f1c12c8a9e9cd251259f73976a4a88bd73f58",
+      "reasons": [],
+      "rep": 1,
+      "run_id": "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z",
+      "run_kind": "accepted_candidate",
+      "seed": 3002,
+      "sent": 750,
+      "skipped_measure": 0,
+      "status": "candidate",
+      "summary_sha256": "f72e5d4f8f009f002b9c4b67244ea684083803081c4527c8c592431f905e59e4",
+      "telemetry": {
+        "checks_sha256": "299af205ca3d45210f0c69a9d6ba1155262ea2c388f89b199a597ae912258653",
+        "checks_status": "pass",
+        "cpu_pct": {
+          "api": 7.650751,
+          "edge": 7.128701,
+          "generator": 3.752257,
+          "ingress": 3.657926,
+          "postgres": 25.640632,
+          "redis": 2.178157,
+          "worker": 0.595018
+        },
+        "db_pool_wait_rate_max": 78.863339,
+        "db_pool_wait_seconds_rate_max": 0.7529,
+        "edge_hints": 18750.0,
+        "edge_revalidations": 18750.0,
+        "gate5_sha256": "c00f6af2c2ec5ec6cbc95193f3edf23ef1987f3a8a359621ad024d2036d27319",
+        "gate5_status": "pass",
+        "outbox_delivered_subscribers": 18750.0,
+        "present": true,
+        "reasons": [],
+        "redis_broker_frames": 18750.0,
+        "summary_sha256": "a0e41fd813af6477ef9e7a49a6aa8209dadfde868a71646ca71ac515a6957d0a"
+      },
+      "underpowered": false
+    },
+    {
+      "accepted": true,
+      "approval_sha256": "4d00b30d477c70ab711263a2d24623cefe021fe0fa0f93fa44a894cd15a48c78",
+      "approval_status": "valid",
+      "cell": "D",
+      "claim_scope": "baseline_candidate_pending_owner_approval",
+      "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "distinct_bodies": 750,
+      "distinct_bodies_measure": 600,
+      "distinct_bodies_per_offered": 1.0,
+      "git_sha": "bfd1ea3239fc6622857190c890fd0010e1f39550",
+      "http_failed": 0,
+      "integrity_failures": [],
+      "manifest_sha256": "d506262e2d9e511bbf8c1dc16d30c5561884ea71649aacc4a6dee27753da86ee",
+      "measure_cohort": 15000,
+      "measure_in_window": 14975,
+      "measure_in_window_rate": 0.9983333333333333,
+      "measure_missing": 0,
+      "measure_through_drain": 15000,
+      "measure_through_drain_rate": 1.0,
+      "measure_unverified": 0,
+      "offers": 750,
+      "p50_ns": 189832683.0,
+      "p95_ns": 330640111.0,
+      "p99_ns": 359623493.0,
+      "qualification_sha256": "36d19ea22331e2d119163fe90e79b5b38bc152a50be44fd15dd2507712f227f1",
+      "reasons": [],
+      "rep": 2,
+      "run_id": "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z",
+      "run_kind": "accepted_candidate",
+      "seed": 3003,
+      "sent": 750,
+      "skipped_measure": 0,
+      "status": "candidate",
+      "summary_sha256": "cb33e4a251d49a6ef009190152021ab856b907c285c03b923d4c0c48baef00f8",
+      "telemetry": {
+        "checks_sha256": "1ed0ed368a490b6488dc3aad4a02fa4cabbfea72a440db7f010fdc0744c5a994",
+        "checks_status": "pass",
+        "cpu_pct": {
+          "api": 8.08467,
+          "edge": 6.576202,
+          "generator": 3.997774,
+          "ingress": 3.706873,
+          "postgres": 26.20853,
+          "redis": 2.42134,
+          "worker": 0.604075
+        },
+        "db_pool_wait_rate_max": 78.889825,
+        "db_pool_wait_seconds_rate_max": 0.68953,
+        "edge_hints": 18750.0,
+        "edge_revalidations": 18750.0,
+        "gate5_sha256": "87da665f577ff41904caa19e3d7903fe3730b8b802cf4c6ae8c22a687616e2d5",
+        "gate5_status": "pass",
+        "outbox_delivered_subscribers": 18750.0,
+        "present": true,
+        "reasons": [],
+        "redis_broker_frames": 18750.0,
+        "summary_sha256": "d39c575891abed34b08440019be061b94ad2da2339874ec09bf7b00e0d2754fc"
+      },
+      "underpowered": false
+    },
+    {
+      "accepted": true,
+      "approval_sha256": "ed7e9f77b7400b4e358e5f448f67e7c08e65f2393c2dcec0bb59ea74d5f46e26",
+      "approval_status": "valid",
+      "cell": "D",
+      "claim_scope": "baseline_candidate_pending_owner_approval",
+      "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "distinct_bodies": 750,
+      "distinct_bodies_measure": 600,
+      "distinct_bodies_per_offered": 1.0,
+      "git_sha": "bfd1ea3239fc6622857190c890fd0010e1f39550",
+      "http_failed": 0,
+      "integrity_failures": [],
+      "manifest_sha256": "486290688c03c49483a09a06e8c0a59301d1ccca7e628c5de4eaedc6a1407863",
+      "measure_cohort": 15000,
+      "measure_in_window": 15000,
+      "measure_in_window_rate": 1.0,
+      "measure_missing": 0,
+      "measure_through_drain": 15000,
+      "measure_through_drain_rate": 1.0,
+      "measure_unverified": 0,
+      "offers": 750,
+      "p50_ns": 196862046.0,
+      "p95_ns": 329586463.0,
+      "p99_ns": 360577387.0,
+      "qualification_sha256": "0a71f208e79466d42caac9714dcf51d1ad728bc87669c4874faa50c6f62ea410",
+      "reasons": [],
+      "rep": 3,
+      "run_id": "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z",
+      "run_kind": "accepted_candidate",
+      "seed": 3004,
+      "sent": 750,
+      "skipped_measure": 0,
+      "status": "candidate",
+      "summary_sha256": "6e79ac728cabec5ff5611d452780d1d4e608a2bfc76a35264bb6f38850f15fbd",
+      "telemetry": {
+        "checks_sha256": "06a0c704dbbd6800d34c604220bda36863d5b3c439b33f6a051302254cd7c3be",
+        "checks_status": "pass",
+        "cpu_pct": {
+          "api": 7.66413,
+          "edge": 6.046945,
+          "generator": 3.816827,
+          "ingress": 3.608201,
+          "postgres": 27.49951,
+          "redis": 2.152377,
+          "worker": 0.56905
+        },
+        "db_pool_wait_rate_max": 78.076924,
+        "db_pool_wait_seconds_rate_max": 0.636344,
+        "edge_hints": 18750.0,
+        "edge_revalidations": 18750.0,
+        "gate5_sha256": "29e3ec5142a1d5017ce4414c40f5b7b32aaef5e2dc0ba0e6e41b10b18bab1e34",
+        "gate5_status": "pass",
+        "outbox_delivered_subscribers": 18750.0,
+        "present": true,
+        "reasons": [],
+        "redis_broker_frames": 18750.0,
+        "summary_sha256": "d67dfb5a3ae1f531741ff017fa45ec66287e55c043d2345ec6c0c1039c2a5c7f"
+      },
+      "underpowered": false
+    },
+    {
+      "accepted": true,
+      "approval_sha256": "78d7361d60ea98a1173a85cf4e762cfb8f5f3274c4a4ec85a45e67d07bd2319f",
+      "approval_status": "valid",
+      "cell": "D",
+      "claim_scope": "baseline_candidate_pending_owner_approval",
+      "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "distinct_bodies": 750,
+      "distinct_bodies_measure": 600,
+      "distinct_bodies_per_offered": 1.0,
+      "git_sha": "bfd1ea3239fc6622857190c890fd0010e1f39550",
+      "http_failed": 0,
+      "integrity_failures": [],
+      "manifest_sha256": "fe49871739d98843f8f6b6302a3e0cb0cfbbe677aff39eb22e0cf008b2b8be81",
+      "measure_cohort": 15000,
+      "measure_in_window": 14983,
+      "measure_in_window_rate": 0.9988666666666667,
+      "measure_missing": 0,
+      "measure_through_drain": 15000,
+      "measure_through_drain_rate": 1.0,
+      "measure_unverified": 0,
+      "offers": 750,
+      "p50_ns": 196712575.0,
+      "p95_ns": 330685143.0,
+      "p99_ns": 404856547.0,
+      "qualification_sha256": "71b0d1fde734868e28439e4e99eb71c68bd373c9f32ea5a17aed2581494407cb",
+      "reasons": [],
+      "rep": 4,
+      "run_id": "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z",
+      "run_kind": "accepted_candidate",
+      "seed": 3005,
+      "sent": 750,
+      "skipped_measure": 0,
+      "status": "candidate",
+      "summary_sha256": "53bb4a3b94867e9f9671733e4da8b1c3cadff8e4c4b5e0e133e9a1d2c560ed24",
+      "telemetry": {
+        "checks_sha256": "72785c29b91d3a90a60b758eeddba511f3b8a350f03899470dcf7783e0729336",
+        "checks_status": "pass",
+        "cpu_pct": {
+          "api": 7.122319,
+          "edge": 6.441219,
+          "generator": 3.959461,
+          "ingress": 3.410767,
+          "postgres": 26.800799,
+          "redis": 2.151072,
+          "worker": 0.55863
+        },
+        "db_pool_wait_rate_max": 78.372656,
+        "db_pool_wait_seconds_rate_max": 0.66128,
+        "edge_hints": 18750.0,
+        "edge_revalidations": 18750.0,
+        "gate5_sha256": "5991f7ddcb7f28f45ad9050a4577d6dc6130cf491331e9ff3bb62a9ef30e0429",
+        "gate5_status": "pass",
+        "outbox_delivered_subscribers": 18750.0,
+        "present": true,
+        "reasons": [],
+        "redis_broker_frames": 18750.0,
+        "summary_sha256": "ae8954b8bd0daae8b86c30ec4d840d623d4b12b664da97695b31b850eb032793"
+      },
+      "underpowered": false
+    }
+  ],
+  "provenance": {
+    "approval_sha256": {
+      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z": "d03add04c93942687087ed0a13450d2a98d0e4d45d53d3cfd440dd27772291ea",
+      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z": "c0796532acc0ac242600c442726fd35085b38f4f527ffc620d29749815654268",
+      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z": "4d00b30d477c70ab711263a2d24623cefe021fe0fa0f93fa44a894cd15a48c78",
+      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": "ed7e9f77b7400b4e358e5f448f67e7c08e65f2393c2dcec0bb59ea74d5f46e26",
+      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": "78d7361d60ea98a1173a85cf4e762cfb8f5f3274c4a4ec85a45e67d07bd2319f"
+    },
+    "cell_manifest": null,
+    "claim_scopes": [
+      "baseline_candidate_pending_owner_approval"
+    ],
+    "criteria_sha256": [
+      "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d"
+    ],
+    "gate5_sha256": {
+      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z": "1d13f9e6fad61a6481e5dc5d5cfcd8b80bc2d244286f44055097f13b8a91e22e",
+      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z": "c00f6af2c2ec5ec6cbc95193f3edf23ef1987f3a8a359621ad024d2036d27319",
+      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z": "87da665f577ff41904caa19e3d7903fe3730b8b802cf4c6ae8c22a687616e2d5",
+      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": "29e3ec5142a1d5017ce4414c40f5b7b32aaef5e2dc0ba0e6e41b10b18bab1e34",
+      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": "5991f7ddcb7f28f45ad9050a4577d6dc6130cf491331e9ff3bb62a9ef30e0429"
+    },
+    "git_shas": [
+      "bfd1ea3239fc6622857190c890fd0010e1f39550"
+    ],
+    "manifest_sha256": {
+      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z": "a478e5a59455e3c098edf7a6ae4b0a6ead829fa93a1d5396eaf31eae074d7e91",
+      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z": "14e0ab9f2f192c2e10cb2d55494138bed5ee3521edf4bce435042dbcbd6a04e8",
+      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z": "d506262e2d9e511bbf8c1dc16d30c5561884ea71649aacc4a6dee27753da86ee",
+      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": "486290688c03c49483a09a06e8c0a59301d1ccca7e628c5de4eaedc6a1407863",
+      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": "fe49871739d98843f8f6b6302a3e0cb0cfbbe677aff39eb22e0cf008b2b8be81"
+    },
+    "qualification_sha256": {
+      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z": "3ebe821ddbd537e8d860209336bec5bafddaec11d0f7fc53ca6d75c0256fc744",
+      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z": "0513a3c634f13dd2cd29fada6c0f1c12c8a9e9cd251259f73976a4a88bd73f58",
+      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z": "36d19ea22331e2d119163fe90e79b5b38bc152a50be44fd15dd2507712f227f1",
+      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": "0a71f208e79466d42caac9714dcf51d1ad728bc87669c4874faa50c6f62ea410",
+      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": "71b0d1fde734868e28439e4e99eb71c68bd373c9f32ea5a17aed2581494407cb"
+    },
+    "reps": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "run_ids": [
+      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z",
+      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z",
+      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z",
+      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z",
+      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z"
+    ],
+    "script": "docs/experiments/f3.2/analysis/aggregate_trials.py",
+    "seeds": [
+      3001,
+      3002,
+      3003,
+      3004,
+      3005
+    ],
+    "summary_sha256": {
+      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z": "c4e270303efd296938fe57218527b354c8df381fc3d265bdf17b05899c80e998",
+      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z": "f72e5d4f8f009f002b9c4b67244ea684083803081c4527c8c592431f905e59e4",
+      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z": "cb33e4a251d49a6ef009190152021ab856b907c285c03b923d4c0c48baef00f8",
+      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": "6e79ac728cabec5ff5611d452780d1d4e608a2bfc76a35264bb6f38850f15fbd",
+      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": "53bb4a3b94867e9f9671733e4da8b1c3cadff8e4c4b5e0e133e9a1d2c560ed24"
+    },
+    "telemetry_summary_sha256": {
+      "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z": "8e94b70dee508cdc129a735725bc2612651552a782d8d7d4dab4c7d69cdb5324",
+      "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z": "a0e41fd813af6477ef9e7a49a6aa8209dadfde868a71646ca71ac515a6957d0a",
+      "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z": "d39c575891abed34b08440019be061b94ad2da2339874ec09bf7b00e0d2754fc",
+      "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": "d67dfb5a3ae1f531741ff017fa45ec66287e55c043d2345ec6c0c1039c2a5c7f",
+      "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": "ae8954b8bd0daae8b86c30ec4d840d623d4b12b664da97695b31b850eb032793"
+    }
+  },
+  "run_kind_counts": {
+    "accepted_candidate": 5,
+    "functional": 0,
+    "pilot": 0
+  },
+  "trials": 5,
+  "warnings": []
+}

@@ -1,0 +1,12 @@
+{
+  "run_id": "f3.2-cluster-ac-D-r0-s3001-20261207T102236Z",
+  "run_kind": "accepted_candidate",
+  "cell": "D",
+  "rep": 0,
+  "seed": 3001,
+  "plan_sha256": "eb21b52a3010a76bc894e14c23e1aa1de755063c28435b371476b99fd079ad82",
+  "telemetry_enabled": true,
+  "stop_observers": null,
+  "trial_exit": null,
+  "recovery_errors": {}
+}

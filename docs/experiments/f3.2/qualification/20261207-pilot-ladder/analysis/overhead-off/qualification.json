@@ -1,0 +1,379 @@
+{
+  "acceptance_note": "Analysis never marks a trial accepted. A separate run_dir/approval.json must set decision=accept, name an approver, and reference this file's SHA-256 and criteria_sha256 before a cell aggregator can accept it.",
+  "analysis_script_sha256": "bee048106e20e0dd568e4d728446d1f4b6dff44d4a7e9b2a389a56be51c249ab",
+  "analysis_version": "f3.2-analysis-v1",
+  "cell": "C",
+  "checks": {
+    "canonical": {
+      "by_code": {
+        "canonical_client_key_mismatch": 0,
+        "canonical_duplicate": 0,
+        "canonical_extra": 0,
+        "canonical_message_id_duplicate": 0,
+        "canonical_mismatch": 0,
+        "canonical_missing": 0,
+        "canonical_sender_mismatch": 0,
+        "canonical_sender_missing": 0,
+        "canonical_sequence_gap": 0,
+        "canonical_unacked": 0
+      },
+      "criteria": {
+        "canonical_client_key_mismatch": 0,
+        "canonical_duplicate": 0,
+        "canonical_extra": 0,
+        "canonical_message_id_duplicate": 0,
+        "canonical_mismatch": 0,
+        "canonical_missing": 0,
+        "canonical_sender_mismatch": 0,
+        "canonical_sender_missing": 0,
+        "canonical_sequence_gap": 0,
+        "canonical_unacked": 0
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "client_resources": {
+      "criteria": {
+        "required_for_accepted_candidate": true
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "delivery": {
+      "by_code": {
+        "after_drain": 0,
+        "after_reader_failure": 0,
+        "applied_before_scheduled": 0,
+        "body_mismatch": 0,
+        "duplicate": 0,
+        "errors": 0,
+        "extra": 0,
+        "identity_mismatch": 0,
+        "missing": 0,
+        "recipient_status_inconsistent": 0,
+        "unknown_recipient": 0,
+        "unknown_room": 0
+      },
+      "criteria": {
+        "after_drain": 0,
+        "after_reader_failure": 0,
+        "applied_before_scheduled": 0,
+        "body_mismatch": 0,
+        "duplicate": 0,
+        "errors": 0,
+        "extra": 0,
+        "identity_mismatch": 0,
+        "missing": 0,
+        "recipient_status_inconsistent": 0,
+        "unknown_recipient": 0,
+        "unknown_room": 0
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "evidence": {
+      "criteria": {},
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "fetch": {
+      "by_code": {
+        "fetch_errors": 0,
+        "fetch_invalid_range": 0,
+        "fetch_mismatch": 0,
+        "fetch_missing": 0,
+        "fetch_window_mismatch": 0,
+        "unknown_recipient": 0,
+        "unknown_room": 0
+      },
+      "criteria": {
+        "fetch_errors": 0,
+        "fetch_invalid_range": 0,
+        "fetch_mismatch": 0,
+        "fetch_missing": 0,
+        "fetch_window_mismatch": 0,
+        "unknown_recipient": 0,
+        "unknown_room": 0
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "generator": {
+      "criteria": {
+        "max_generator_lag_p99_ns": null
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "offers": {
+      "by_code": {
+        "ack_after_actual_end": 0,
+        "duplicate_ack": 0,
+        "duplicate_body": 0,
+        "duplicate_client_key": 0,
+        "http_failed": 0,
+        "measure_skipped": 0,
+        "negative_lag": 0,
+        "offer_duplicate": 0,
+        "offer_extra": 0,
+        "offer_gap": 0,
+        "offer_order": 0,
+        "phase_mismatch": 0,
+        "routing_mismatch": 0,
+        "unexpected_payload_size": 0,
+        "warmup_skipped": 0
+      },
+      "criteria": {
+        "ack_after_actual_end": 0,
+        "duplicate_ack": 0,
+        "duplicate_body": 0,
+        "duplicate_client_key": 0,
+        "http_failed": 0,
+        "measure_skipped": 0,
+        "negative_lag": 0,
+        "offer_duplicate": 0,
+        "offer_extra": 0,
+        "offer_gap": 0,
+        "offer_order": 0,
+        "phase_mismatch": 0,
+        "routing_mismatch": 0,
+        "unexpected_payload_size": 0,
+        "warmup_skipped": null
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "power": {
+      "criteria": {
+        "min_measure_completions": 20,
+        "require_power": true
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "reader_safety": {
+      "by_code": {
+        "admission_errors": 0,
+        "drain_timeouts": 0,
+        "fetch_after_reader_failure": 0,
+        "invalid_hints": 0,
+        "reader_failures": 0,
+        "readers_after_drain": 0,
+        "readers_done_completed_mismatch": 0,
+        "readers_done_failures": 0,
+        "readers_ready_after_start": 0,
+        "runtime_errors": 0,
+        "socket_events": 0,
+        "unclassified_failure_event": 0,
+        "unknown_reader": 0
+      },
+      "criteria": {
+        "admission_errors": 0,
+        "drain_timeouts": 0,
+        "fetch_after_reader_failure": 0,
+        "invalid_hints": 0,
+        "reader_failures": 0,
+        "readers_after_drain": 0,
+        "readers_done_completed_mismatch": 0,
+        "readers_done_failures": 0,
+        "readers_ready_after_start": 0,
+        "runtime_errors": 0,
+        "socket_events": 0,
+        "unclassified_failure_event": 0,
+        "unknown_reader": 0
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "send_done": {
+      "by_code": {
+        "counter_mismatch": 0,
+        "drain_cutoff_mismatch": 0,
+        "last_seq_mismatch": 0,
+        "last_seq_room_extra": 0,
+        "last_seq_room_missing": 0,
+        "schedule_span_mismatch": 0,
+        "window_mismatch": 0
+      },
+      "criteria": {
+        "counter_mismatch": 0,
+        "drain_cutoff_mismatch": 0,
+        "last_seq_mismatch": 0,
+        "last_seq_room_extra": 0,
+        "last_seq_room_missing": 0,
+        "schedule_span_mismatch": 0,
+        "window_mismatch": 0
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    },
+    "structural": {
+      "by_code": {
+        "rep_mismatch": 0,
+        "run_id_mismatch": 0,
+        "seed_mismatch": 0
+      },
+      "criteria": {
+        "rep_mismatch": 0,
+        "run_id_mismatch": 0,
+        "seed_mismatch": 0
+      },
+      "items": [],
+      "status": "pass",
+      "violations": 0
+    }
+  },
+  "contract": "f3.2-qualification/v1",
+  "criteria": {
+    "max_ack_after_actual_end": 0,
+    "max_admission_errors": 0,
+    "max_after_drain": 0,
+    "max_after_reader_failure": 0,
+    "max_applied_before_scheduled": 0,
+    "max_body_mismatch": 0,
+    "max_canonical_client_key_mismatch": 0,
+    "max_canonical_duplicate": 0,
+    "max_canonical_extra": 0,
+    "max_canonical_message_id_duplicate": 0,
+    "max_canonical_mismatch": 0,
+    "max_canonical_missing": 0,
+    "max_canonical_sender_mismatch": 0,
+    "max_canonical_sender_missing": 0,
+    "max_canonical_sequence_gap": 0,
+    "max_canonical_unacked": 0,
+    "max_counter_mismatch": 0,
+    "max_drain_cutoff_mismatch": 0,
+    "max_drain_timeouts": 0,
+    "max_duplicate": 0,
+    "max_duplicate_ack": 0,
+    "max_duplicate_body": 0,
+    "max_duplicate_client_key": 0,
+    "max_errors": 0,
+    "max_extra": 0,
+    "max_fetch_after_reader_failure": 0,
+    "max_fetch_errors": 0,
+    "max_fetch_invalid_range": 0,
+    "max_fetch_mismatch": 0,
+    "max_fetch_missing": 0,
+    "max_fetch_window_mismatch": 0,
+    "max_generator_lag_p99_ns": null,
+    "max_http_failed": 0,
+    "max_identity_mismatch": 0,
+    "max_invalid_hints": 0,
+    "max_last_seq_mismatch": 0,
+    "max_last_seq_room_extra": 0,
+    "max_last_seq_room_missing": 0,
+    "max_measure_skipped": 0,
+    "max_missing": 0,
+    "max_negative_lag": 0,
+    "max_offer_duplicate": 0,
+    "max_offer_extra": 0,
+    "max_offer_gap": 0,
+    "max_offer_order": 0,
+    "max_phase_mismatch": 0,
+    "max_reader_failures": 0,
+    "max_readers_after_drain": 0,
+    "max_readers_done_completed_mismatch": 0,
+    "max_readers_done_failures": 0,
+    "max_readers_ready_after_start": 0,
+    "max_recipient_status_inconsistent": 0,
+    "max_rep_mismatch": 0,
+    "max_routing_mismatch": 0,
+    "max_run_id_mismatch": 0,
+    "max_runtime_errors": 0,
+    "max_schedule_span_mismatch": 0,
+    "max_seed_mismatch": 0,
+    "max_socket_events": 0,
+    "max_unclassified_failure_event": 0,
+    "max_unexpected_payload_size": 0,
+    "max_unknown_reader": 0,
+    "max_unknown_recipient": 0,
+    "max_unknown_room": 0,
+    "max_warmup_skipped": null,
+    "max_window_mismatch": 0,
+    "min_measure_completions": 20,
+    "percentile_method": "nearest-rank",
+    "require_power": true
+  },
+  "criteria_sha256": "1581dae66329f54b850d039b7494090ec6b280edda923cbbe43089ce5e21b72b",
+  "eligible_for_owner_approval": false,
+  "flags_sha256": "44ead4373daae2ba7077d891b1bfde0b627a9d1e676b72f54dc9f2ccd6b169a1",
+  "git_sha": "1cc06b055c52f6d0ff425072b1e5c9b425571ea9",
+  "headline": {
+    "canonical_messages": 375,
+    "distinct_bodies": 375,
+    "http_failed": 0,
+    "measure_cohort": 30000,
+    "measure_in_window": 29903,
+    "measure_missing": 0,
+    "measure_through_drain": 30000,
+    "measure_unverified": 0,
+    "offered": 375,
+    "p50_ns": 207777425.0,
+    "p95_ns": 360355692.0,
+    "p99_ns": 431512932.0,
+    "rates": {
+      "distinct_bodies_per_offered": {
+        "defined": true,
+        "denominator": 375,
+        "numerator": 375,
+        "value": 1.0
+      },
+      "measure_in_window_per_cohort": {
+        "defined": true,
+        "denominator": 30000,
+        "numerator": 29903,
+        "value": 0.9967666666666667
+      },
+      "measure_through_drain_per_cohort": {
+        "defined": true,
+        "denominator": 30000,
+        "numerator": 30000,
+        "value": 1.0
+      }
+    },
+    "sent": 375,
+    "skipped_measure": 0,
+    "underpowered": false
+  },
+  "manifest_sha256": "7f447acbcc5729aac045f63af888f1bcc5e3159913c93e4045675329315a7f1f",
+  "owner_approval_required": true,
+  "reasons": [
+    "run_kind=pilot is descriptive only"
+  ],
+  "rep": 0,
+  "run_id": "f3.2-cluster-pilot-C-r0-s2001-20261207T080251Z",
+  "run_kind": "pilot",
+  "schedule": {
+    "arrival": "fixed",
+    "configured_rate_per_second": 5.0,
+    "duration_seconds": 75.0,
+    "exact": true,
+    "expected_offers": 375,
+    "interval_ns": 200000000,
+    "observed_offers": 375
+  },
+  "seed": 2001,
+  "status": "not_eligible",
+  "summary_sha256": "0b103ca9f1053abff6543375c104d604aefcb4f98403f1744213d0ac6810ffea",
+  "windows": {
+    "actual_end_ns": 18391280630439,
+    "drain_cutoff_ns": 18401280630439,
+    "drain_seconds": 10,
+    "measure_end_ns": 18391280630439,
+    "measure_seconds": 60,
+    "start_ns": 18316280630439,
+    "warmup_end_ns": 18331280630439,
+    "warmup_seconds": 15
+  }
+}

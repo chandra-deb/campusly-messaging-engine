@@ -1,0 +1,17 @@
+{
+  "run_id": "f3.2-cluster-pilot-C-r0-s2001-20261207T080251Z",
+  "run_kind": "pilot",
+  "cell": "C",
+  "rep": 0,
+  "seed": 2001,
+  "plan_sha256": "5063c217bf3a20bb23074024491ac91edeb6c969d171ea3a3df3eaa6d2843bdd",
+  "telemetry_enabled": false,
+  "stop_observers": null,
+  "remove_guest_credentials": 0,
+  "generator_evidence": {
+    "bytes": 1234063,
+    "sha256": "4279fe8362578dbe84d35edcedc30608f39cedc82b2e935faffe55b773f72da1"
+  },
+  "trial_exit": 0,
+  "recovery_errors": {}
+}

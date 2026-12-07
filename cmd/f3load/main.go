@@ -1,4 +1,4 @@
-// Command f3load is the F3.1 open-loop generator and WebSocket reader.
+// Command f3load is the F3 open-loop generator and WebSocket reader.
 //
 // It is a measurement client, not part of the messaging runtime. It never
 // writes message bodies to logs and never sends on a socket.
@@ -23,15 +23,17 @@ func main() {
 	}
 	switch os.Args[1] {
 	case "send":
-		run("send", os.Args[2:], f3.RunSend)
+		run("send", os.Args[2:], f3.LoadConfig, f3.RunSend)
 	case "read":
-		run("read", os.Args[2:], f3.RunRead)
+		run("read", os.Args[2:], f3.LoadConfig, f3.RunRead)
+	case "trial":
+		run("trial", os.Args[2:], f3.LoadTrialConfig, f3.RunTrial)
 	default:
 		usage()
 	}
 }
 
-func run(name string, args []string, fn func(context.Context, *f3.Config, string) error) {
+func run(name string, args []string, load func(string) (*f3.Config, error), fn func(context.Context, *f3.Config, string) error) {
 	flags := flag.NewFlagSet(name, flag.ExitOnError)
 	configPath := flags.String("config", "", "private run config file")
 	outDir := flags.String("out", "", "immutable run directory")
@@ -40,13 +42,17 @@ func run(name string, args []string, fn func(context.Context, *f3.Config, string
 		flags.Usage()
 		os.Exit(2)
 	}
-	cfg, err := f3.LoadConfig(*configPath)
+	cfg, err := load(*configPath)
 	if err != nil {
 		log.Fatalf("%s: %v", name, err)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	log.Printf("%s: run=%s rep=%d readers=%d rate=%.3f", name, cfg.RunID, cfg.Rep, len(cfg.Readers), cfg.Workload.OfferedRatePerSecond)
+	readerCount := len(cfg.Readers)
+	for _, room := range cfg.Rooms {
+		readerCount += len(room.Readers)
+	}
+	log.Printf("%s: run=%s rep=%d readers=%d rate=%.3f", name, cfg.RunID, cfg.Rep, readerCount, cfg.Workload.OfferedRatePerSecond)
 	if err := fn(ctx, cfg, *outDir); err != nil {
 		log.Fatalf("%s: %v", name, err)
 	}
@@ -54,6 +60,6 @@ func run(name string, args []string, fn func(context.Context, *f3.Config, string
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: f3load send|read --config PATH --out DIR")
+	fmt.Fprintln(os.Stderr, "usage: f3load send|read|trial --config PATH --out DIR")
 	os.Exit(2)
 }

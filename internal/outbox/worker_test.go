@@ -3,6 +3,7 @@ package outbox
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
@@ -193,6 +194,14 @@ func TestAcceptedHintAndLeaseRecovery(t *testing.T) {
 	if publishes != 2 || marks != 2 || w.claims.Load() != 2 || w.publishAttempts.Load() != 2 || w.publishSuccess.Load() != 2 ||
 		w.zeroSubPublishes.Load() != 1 || w.published.Load() != 2 || w.leaseRecoveries.Load() != 1 {
 		t.Fatal("incorrect accepted hint accounting")
+	}
+	if got := w.deliveredSubscribers.Load(); got != 1 {
+		t.Fatalf("delivered subscribers = %d, want 1", got)
+	}
+	for phase, want := range map[outboxPhase]uint64{phaseClaim: 3, phasePublish: 2, phaseMark: 2} {
+		if got := w.phaseDuration[phase].Count(); got != want {
+			t.Fatalf("phase %s observations = %d, want %d", phaseNames[phase], got, want)
+		}
 	}
 }
 
@@ -491,10 +500,11 @@ func TestHTTPAndMetrics(t *testing.T) {
 	if r.Code != 200 || r.Header().Get("Content-Type") != "text/plain; version=0.0.4" {
 		t.Fatal("metrics status or format")
 	}
-	lines := strings.Split(strings.TrimSpace(r.Body.String()), "\n")
+	body := r.Body.String()
+	lines := strings.Split(strings.TrimSpace(body), "\n")
 	names := strings.Fields("backlog oldest_unpublished_age_seconds active_leases claims_total publish_attempts_total publish_success_total publish_errors_total zero_subscriber_publishes_total published_total retries_scheduled_total lease_recoveries_total mark_conflicts_total claim_errors_total mark_errors_total retry_errors_total storage_errors_total invalid_events_total")
-	if len(lines) != 3*len(names) {
-		t.Fatal("missing or extra metric lines")
+	if len(lines) < 3*len(names) {
+		t.Fatal("missing metric lines")
 	}
 	for i, name := range names {
 		name = "messaging_outbox_" + name
@@ -506,6 +516,41 @@ func TestHTTPAndMetrics(t *testing.T) {
 		}
 		if !strings.HasPrefix(lines[i*3], "# HELP "+name+" ") || lines[i*3+1] != "# TYPE "+name+" "+kind || lines[i*3+2] != name+" "+value {
 			t.Errorf("invalid metric %s", name)
+		}
+	}
+	for _, want := range []string{
+		"# HELP messaging_outbox_delivered_subscribers_total ",
+		"# TYPE messaging_outbox_delivered_subscribers_total counter",
+		"messaging_outbox_delivered_subscribers_total 0",
+		"# TYPE messaging_outbox_phase_duration_seconds histogram",
+		`messaging_outbox_phase_duration_seconds_bucket{kind="claim",le="+Inf"} 0`,
+		`messaging_outbox_phase_duration_seconds_count{kind="claim"} 0`,
+		`messaging_outbox_phase_duration_seconds_count{kind="publish"} 0`,
+		`messaging_outbox_phase_duration_seconds_count{kind="mark"} 0`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("/metrics missing %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "messaging_db_pool_") {
+		t.Fatalf("database pool metrics emitted without DBStats:\n%s", body)
+	}
+
+	w.DBStats = func() sql.DBStats {
+		return sql.DBStats{MaxOpenConnections: 4, OpenConnections: 2, InUse: 1, Idle: 1, WaitCount: 3, WaitDuration: 20 * time.Millisecond}
+	}
+	body = request(h, "GET", "/metrics").Body.String()
+	for _, want := range []string{
+		"# TYPE messaging_db_pool_max_open_connections gauge",
+		`messaging_db_pool_max_open_connections{role="worker"} 4`,
+		`messaging_db_pool_open_connections{role="worker"} 2`,
+		`messaging_db_pool_in_use_connections{role="worker"} 1`,
+		`messaging_db_pool_idle_connections{role="worker"} 1`,
+		`messaging_db_pool_wait_total{role="worker"} 3`,
+		`messaging_db_pool_wait_seconds_total{role="worker"} 0.02`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("/metrics missing %q:\n%s", want, body)
 		}
 	}
 }

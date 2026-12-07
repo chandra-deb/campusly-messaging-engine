@@ -1,0 +1,48 @@
+{
+  "accepted": true,
+  "accepted_run_ids": [
+    "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z",
+    "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z",
+    "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z",
+    "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z",
+    "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z"
+  ],
+  "approval_sha256_by_run": {
+    "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z": "d03add04c93942687087ed0a13450d2a98d0e4d45d53d3cfd440dd27772291ea",
+    "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z": "c0796532acc0ac242600c442726fd35085b38f4f527ffc620d29749815654268",
+    "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z": "4d00b30d477c70ab711263a2d24623cefe021fe0fa0f93fa44a894cd15a48c78",
+    "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": "ed7e9f77b7400b4e358e5f448f67e7c08e65f2393c2dcec0bb59ea74d5f46e26",
+    "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": "78d7361d60ea98a1173a85cf4e762cfb8f5f3274c4a4ec85a45e67d07bd2319f"
+  },
+  "cell": "D",
+  "contract": "f3.2-cell-acceptance/v1",
+  "criteria_sha256_by_run": {
+    "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+    "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+    "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+    "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+    "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d"
+  },
+  "eligible_run_ids": [
+    "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z",
+    "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z",
+    "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z",
+    "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z",
+    "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z"
+  ],
+  "incomplete_run_ids": [],
+  "not_eligible_run_ids": [],
+  "note": "A trial is accepted only when qualification.status=candidate and run_dir/approval.json matches both its qualification SHA-256 and criteria SHA-256 with decision=accept. Analysis alone never accepts a trial.",
+  "owner_approval_required": true,
+  "qualification_sha256_by_run": {
+    "f3.2-cluster-ac-D-r0-s3001-20261207T111723Z": "3ebe821ddbd537e8d860209336bec5bafddaec11d0f7fc53ca6d75c0256fc744",
+    "f3.2-cluster-ac-D-r1-s3002-20261207T102943Z": "0513a3c634f13dd2cd29fada6c0f1c12c8a9e9cd251259f73976a4a88bd73f58",
+    "f3.2-cluster-ac-D-r2-s3003-20261207T104053Z": "36d19ea22331e2d119163fe90e79b5b38bc152a50be44fd15dd2507712f227f1",
+    "f3.2-cluster-ac-D-r3-s3004-20261207T105605Z": "0a71f208e79466d42caac9714dcf51d1ad728bc87669c4874faa50c6f62ea410",
+    "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z": "71b0d1fde734868e28439e4e99eb71c68bd373c9f32ea5a17aed2581494407cb"
+  },
+  "reasons": [],
+  "rejected_by_owner_run_ids": [],
+  "rejected_run_ids": [],
+  "unapproved_run_ids": []
+}

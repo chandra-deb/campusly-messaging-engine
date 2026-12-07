@@ -1,0 +1,5 @@
+{
+  "statusCode": 0,
+  "stderr": "",
+  "stdout": "{\n \"source\": \"edge\",\n \"results\": [\n  {\n   \"target\": \"10.66.32.12:5432\",\n   \"attempts\": 50,\n   \"ok\": 50,\n   \"errors\": {},\n   \"rtt_ms\": {\n    \"min\": 0.276,\n    \"median\": 0.422,\n    \"p95\": 0.656,\n    \"max\": 1.769,\n    \"mean\": 0.483\n   }\n  },\n  {\n   \"target\": \"10.66.32.13:6379\",\n   \"attempts\": 50,\n   \"ok\": 50,\n   \"errors\": {},\n   \"rtt_ms\": {\n    \"min\": 0.42,\n    \"median\": 0.608,\n    \"p95\": 2.241,\n    \"max\": 4.824,\n    \"mean\": 0.857\n   }\n  },\n  {\n   \"target\": \"10.66.32.10:8090\",\n   \"attempts\": 2,\n   \"ok\": 0,\n   \"errors\": {\n    \"timeout\": 2\n   }\n  }\n ]\n}\n"
+}

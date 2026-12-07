@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "architecture": "A2",
+  "run_kind": "pilot",
+  "readers": 8,
+  "workload": {
+    "arrival": "fixed",
+    "offered_rate_per_second": 5,
+    "warmup_seconds": 10,
+    "measure_seconds": 5,
+    "drain_seconds": 5,
+    "payload_sizes": [128],
+    "payload_mix": [1],
+    "max_in_flight": 32,
+    "history_page_limit": 100,
+    "fetch_retry_millis": 5,
+    "fetch_timeout_millis": 2000
+  }
+}

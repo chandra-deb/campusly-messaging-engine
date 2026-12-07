@@ -1,0 +1,5 @@
+{
+  "statusCode": 0,
+  "stderr": "cat: /sys/fs/cgroup/cpu.max: No such file or directory\ncat: /sys/fs/cgroup/memory.max: No such file or directory\n",
+  "stdout": "compose 2.40.3+ds1-0ubuntu1~24.04.1\ncgroup_cpu_max cgroup_memory_max chrony NTPSynchronized=no\n"
+}

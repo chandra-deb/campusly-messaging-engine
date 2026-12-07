@@ -1,0 +1,540 @@
+{
+  "acceptance": {
+    "accepted": true,
+    "accepted_run_ids": [
+      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z",
+      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z",
+      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z",
+      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z",
+      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z"
+    ],
+    "approval_sha256_by_run": {
+      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": "2d6f136207d735c22ccd8665fd24b24b9b56540091747dc62fd31fec5aa8891c",
+      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": "e52dd67442a21fa523779bedf2e8d72928bdedc76126b2bacf81483ea2a57fc6",
+      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": "4f5d964070610a0818900ddcc861f0f5c5b14fee8abb6a4e5f250ab0c4941ad7",
+      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": "d975d61d30e9efe81c48cc33b9c0fb84c8b74c37f32486bbadaebc17f98d32f3",
+      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": "4a490c2166612efab1a355eac23122f132375e650a8ef4b7bccab02b0cad08b1"
+    },
+    "cell": "C",
+    "contract": "f3.2-cell-acceptance/v1",
+    "criteria_sha256_by_run": {
+      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d"
+    },
+    "eligible_run_ids": [
+      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z",
+      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z",
+      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z",
+      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z",
+      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z"
+    ],
+    "incomplete_run_ids": [],
+    "not_eligible_run_ids": [],
+    "note": "A trial is accepted only when qualification.status=candidate and run_dir/approval.json matches both its qualification SHA-256 and criteria SHA-256 with decision=accept. Analysis alone never accepts a trial.",
+    "owner_approval_required": true,
+    "qualification_sha256_by_run": {
+      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": "54fa74fa9d492877e0785af4a088cd3fc5c65f7b282a516a5a0f0a259c50c8b0",
+      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": "724d71eca86fcad074d16abe333c377d592acb5e61a4c89269f0baf26b0febad",
+      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": "d45f208b7ebea18cb621d93ee650f93e6f14dbd9946fe25cde5448b1ca549bc8",
+      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": "5c685e54138d138bfcbee20a168b370536709c02c8d7d7c39820c0edfca92274",
+      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": "6a04610e2281c98595d258ad86f0099630039642aceb5b210e1fe1c112d80e41"
+    },
+    "reasons": [],
+    "rejected_by_owner_run_ids": [],
+    "rejected_run_ids": [],
+    "unapproved_run_ids": []
+  },
+  "cell": "C",
+  "contract": "f3.2-cell/v1",
+  "descriptive": {
+    "accepted_trial_count": 5,
+    "accepted_trials": {
+      "distinct_bodies_per_offered": {
+        "count": 5,
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0
+      },
+      "measure_in_window_rate": {
+        "count": 5,
+        "max": 0.998625,
+        "median": 0.9983583333333333,
+        "min": 0.9978416666666666
+      },
+      "measure_through_drain_rate": {
+        "count": 5,
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0
+      },
+      "p50_ns": {
+        "count": 5,
+        "max": 270871357.0,
+        "median": 230665269.0,
+        "min": 225303199.0
+      },
+      "p95_ns": {
+        "count": 5,
+        "max": 465328061.0,
+        "median": 387992177.0,
+        "min": 374446005.0
+      },
+      "p99_ns": {
+        "count": 5,
+        "max": 583659403.0,
+        "median": 507858191.0,
+        "min": 448823348.0
+      }
+    },
+    "all_trials": {
+      "distinct_bodies_per_offered": {
+        "count": 5,
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0
+      },
+      "measure_in_window_rate": {
+        "count": 5,
+        "max": 0.998625,
+        "median": 0.9983583333333333,
+        "min": 0.9978416666666666
+      },
+      "measure_through_drain_rate": {
+        "count": 5,
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0
+      },
+      "p50_ns": {
+        "count": 5,
+        "max": 270871357.0,
+        "median": 230665269.0,
+        "min": 225303199.0
+      },
+      "p95_ns": {
+        "count": 5,
+        "max": 465328061.0,
+        "median": 387992177.0,
+        "min": 374446005.0
+      },
+      "p99_ns": {
+        "count": 5,
+        "max": 583659403.0,
+        "median": 507858191.0,
+        "min": 448823348.0
+      }
+    },
+    "inference": "none; descriptive only",
+    "method": "per-trial nearest-rank p50/p95/p99, then descriptive median/min/max across trials; recipients are never pooled",
+    "pooled_recipients": false,
+    "totals": {
+      "distinct_bodies": 3750,
+      "distinct_bodies_measure": 3000,
+      "http_failed": 0,
+      "measure_cohort": 600000,
+      "measure_in_window": 598995,
+      "measure_missing": 0,
+      "measure_through_drain": 600000,
+      "measure_unverified": 0,
+      "offers": 3750,
+      "sent": 3750,
+      "skipped_measure": 0
+    }
+  },
+  "per_trial": [
+    {
+      "accepted": true,
+      "approval_sha256": "2d6f136207d735c22ccd8665fd24b24b9b56540091747dc62fd31fec5aa8891c",
+      "approval_status": "valid",
+      "cell": "C",
+      "claim_scope": "baseline_candidate_pending_owner_approval",
+      "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "distinct_bodies": 750,
+      "distinct_bodies_measure": 600,
+      "distinct_bodies_per_offered": 1.0,
+      "git_sha": "bfd1ea3239fc6622857190c890fd0010e1f39550",
+      "http_failed": 0,
+      "integrity_failures": [],
+      "manifest_sha256": "197342f0e42e7d8519af072164c31d6b8369af49d709b37db60c8beb1dcad5d4",
+      "measure_cohort": 120000,
+      "measure_in_window": 119801,
+      "measure_in_window_rate": 0.9983416666666667,
+      "measure_missing": 0,
+      "measure_through_drain": 120000,
+      "measure_through_drain_rate": 1.0,
+      "measure_unverified": 0,
+      "offers": 750,
+      "p50_ns": 228199432.0,
+      "p95_ns": 379111459.0,
+      "p99_ns": 448823348.0,
+      "qualification_sha256": "54fa74fa9d492877e0785af4a088cd3fc5c65f7b282a516a5a0f0a259c50c8b0",
+      "reasons": [],
+      "rep": 0,
+      "run_id": "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z",
+      "run_kind": "accepted_candidate",
+      "seed": 3001,
+      "sent": 750,
+      "skipped_measure": 0,
+      "status": "candidate",
+      "summary_sha256": "e92b9612bb50589001f8c83f8388a1aa9f9f3d3f812f3e0aa5b02ed696f35909",
+      "telemetry": {
+        "checks_sha256": "ad3b50991cdc1775ba89ba81dbe0175f315d52b9165e038e697faf341d992f71",
+        "checks_status": "pass",
+        "cpu_pct": {
+          "api": 20.3703,
+          "edge": 19.763518,
+          "generator": 14.340096,
+          "ingress": 15.414058,
+          "postgres": 50.155134,
+          "redis": 5.168143,
+          "worker": 0.603244
+        },
+        "db_pool_wait_rate_max": 952.4154,
+        "db_pool_wait_seconds_rate_max": 39.101674,
+        "edge_hints": 149908.0,
+        "edge_revalidations": 149999.0,
+        "gate5_sha256": "83ff13465351ebe5a761e84c9d049731239040163dc631bc4330610456579267",
+        "gate5_status": "fail",
+        "outbox_delivered_subscribers": 149999.0,
+        "present": true,
+        "reasons": [],
+        "redis_broker_frames": 149999.0,
+        "summary_sha256": "89d6b1ba1ae05515259cbe1b7b7c15197c33f41e6959b5c533c48d39abc44e64"
+      },
+      "underpowered": false
+    },
+    {
+      "accepted": true,
+      "approval_sha256": "e52dd67442a21fa523779bedf2e8d72928bdedc76126b2bacf81483ea2a57fc6",
+      "approval_status": "valid",
+      "cell": "C",
+      "claim_scope": "baseline_candidate_pending_owner_approval",
+      "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "distinct_bodies": 750,
+      "distinct_bodies_measure": 600,
+      "distinct_bodies_per_offered": 1.0,
+      "git_sha": "bfd1ea3239fc6622857190c890fd0010e1f39550",
+      "http_failed": 0,
+      "integrity_failures": [],
+      "manifest_sha256": "dc3ead1547176534ee93b2807b495a763f39764a96cb5bc210e59b5b6242cdb1",
+      "measure_cohort": 120000,
+      "measure_in_window": 119835,
+      "measure_in_window_rate": 0.998625,
+      "measure_missing": 0,
+      "measure_through_drain": 120000,
+      "measure_through_drain_rate": 1.0,
+      "measure_unverified": 0,
+      "offers": 750,
+      "p50_ns": 225303199.0,
+      "p95_ns": 374446005.0,
+      "p99_ns": 534100449.0,
+      "qualification_sha256": "724d71eca86fcad074d16abe333c377d592acb5e61a4c89269f0baf26b0febad",
+      "reasons": [],
+      "rep": 1,
+      "run_id": "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z",
+      "run_kind": "accepted_candidate",
+      "seed": 3002,
+      "sent": 750,
+      "skipped_measure": 0,
+      "status": "candidate",
+      "summary_sha256": "4502a25112ecdc88f69f944a8ad8118160e9333631610dc45df6b1d7a866b581",
+      "telemetry": {
+        "checks_sha256": "03423ad7eda03ed81ba55feebf071236d2e9105898af3c671f2aab32698b7f92",
+        "checks_status": "pass",
+        "cpu_pct": {
+          "api": 19.220938,
+          "edge": 19.625122,
+          "generator": 14.813512,
+          "ingress": 14.569016,
+          "postgres": 45.974434,
+          "redis": 5.324035,
+          "worker": 0.592704
+        },
+        "db_pool_wait_rate_max": 953.313277,
+        "db_pool_wait_seconds_rate_max": 37.493886,
+        "edge_hints": 150000.0,
+        "edge_revalidations": 150000.0,
+        "gate5_sha256": "90de43384e1ac476c8f33168e67c2c97fcd495cbfabe54390c2c081890aaf658",
+        "gate5_status": "pass",
+        "outbox_delivered_subscribers": 150000.0,
+        "present": true,
+        "reasons": [],
+        "redis_broker_frames": 150000.0,
+        "summary_sha256": "0cf8a6b785ed0042d0dd172e7730f249cd129474d115853de18f87fea09f1a9d"
+      },
+      "underpowered": false
+    },
+    {
+      "accepted": true,
+      "approval_sha256": "4f5d964070610a0818900ddcc861f0f5c5b14fee8abb6a4e5f250ab0c4941ad7",
+      "approval_status": "valid",
+      "cell": "C",
+      "claim_scope": "baseline_candidate_pending_owner_approval",
+      "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "distinct_bodies": 750,
+      "distinct_bodies_measure": 600,
+      "distinct_bodies_per_offered": 1.0,
+      "git_sha": "bfd1ea3239fc6622857190c890fd0010e1f39550",
+      "http_failed": 0,
+      "integrity_failures": [],
+      "manifest_sha256": "800bbaa0e90c6fbe47782aa1b73029081d4fda5f86150099c77309da2f8ede32",
+      "measure_cohort": 120000,
+      "measure_in_window": 119741,
+      "measure_in_window_rate": 0.9978416666666666,
+      "measure_missing": 0,
+      "measure_through_drain": 120000,
+      "measure_through_drain_rate": 1.0,
+      "measure_unverified": 0,
+      "offers": 750,
+      "p50_ns": 270871357.0,
+      "p95_ns": 465328061.0,
+      "p99_ns": 583659403.0,
+      "qualification_sha256": "d45f208b7ebea18cb621d93ee650f93e6f14dbd9946fe25cde5448b1ca549bc8",
+      "reasons": [],
+      "rep": 2,
+      "run_id": "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z",
+      "run_kind": "accepted_candidate",
+      "seed": 3003,
+      "sent": 750,
+      "skipped_measure": 0,
+      "status": "candidate",
+      "summary_sha256": "4e1d7056be8be4957568db23928d8333ea2c5c0c41a3448f0c51162de57b9f23",
+      "telemetry": {
+        "checks_sha256": "731e9a7b63eca3da30a680e4fe2571eac0e9ed05836870f7bba85c284ec05337",
+        "checks_status": "pass",
+        "cpu_pct": {
+          "api": 24.717828,
+          "edge": 19.239283,
+          "generator": 13.771559,
+          "ingress": 17.843354,
+          "postgres": 54.905961,
+          "redis": 6.065672,
+          "worker": 0.557566
+        },
+        "db_pool_wait_rate_max": 954.169431,
+        "db_pool_wait_seconds_rate_max": 39.799836,
+        "edge_hints": 150000.0,
+        "edge_revalidations": 150000.0,
+        "gate5_sha256": "f9247ae33106fa1c1d5f1ca63dd73ff306b0e41f3aeccf6709ce44a176c38661",
+        "gate5_status": "pass",
+        "outbox_delivered_subscribers": 150000.0,
+        "present": true,
+        "reasons": [],
+        "redis_broker_frames": 150000.0,
+        "summary_sha256": "53fcb86494b60c1cbe8dd1bf950e8d8ebe3896136a8d62e6509d04099d78b061"
+      },
+      "underpowered": false
+    },
+    {
+      "accepted": true,
+      "approval_sha256": "d975d61d30e9efe81c48cc33b9c0fb84c8b74c37f32486bbadaebc17f98d32f3",
+      "approval_status": "valid",
+      "cell": "C",
+      "claim_scope": "baseline_candidate_pending_owner_approval",
+      "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "distinct_bodies": 750,
+      "distinct_bodies_measure": 600,
+      "distinct_bodies_per_offered": 1.0,
+      "git_sha": "bfd1ea3239fc6622857190c890fd0010e1f39550",
+      "http_failed": 0,
+      "integrity_failures": [],
+      "manifest_sha256": "19dc43cf4f23543a45c526d4089969a2b70dd1e690b2c22002933580056c9503",
+      "measure_cohort": 120000,
+      "measure_in_window": 119815,
+      "measure_in_window_rate": 0.9984583333333333,
+      "measure_missing": 0,
+      "measure_through_drain": 120000,
+      "measure_through_drain_rate": 1.0,
+      "measure_unverified": 0,
+      "offers": 750,
+      "p50_ns": 243576451.0,
+      "p95_ns": 387992177.0,
+      "p99_ns": 463961095.0,
+      "qualification_sha256": "5c685e54138d138bfcbee20a168b370536709c02c8d7d7c39820c0edfca92274",
+      "reasons": [],
+      "rep": 3,
+      "run_id": "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z",
+      "run_kind": "accepted_candidate",
+      "seed": 3004,
+      "sent": 750,
+      "skipped_measure": 0,
+      "status": "candidate",
+      "summary_sha256": "c46d3ab8a07039a16661350634778ec10e1d4d04f8446b4cf4c907b6ea8c6c9a",
+      "telemetry": {
+        "checks_sha256": "0b112af8e8f3c4e63b898519260395888b8175748692ee724fb7cc17a8b9697b",
+        "checks_status": "pass",
+        "cpu_pct": {
+          "api": 21.577431,
+          "edge": 18.958175,
+          "generator": 15.865765,
+          "ingress": 15.893015,
+          "postgres": 52.44175,
+          "redis": 5.245892,
+          "worker": 0.543927
+        },
+        "db_pool_wait_rate_max": 954.777239,
+        "db_pool_wait_seconds_rate_max": 38.159836,
+        "edge_hints": 149880.0,
+        "edge_revalidations": 149974.0,
+        "gate5_sha256": "96407e98b8e1ead10f837c3f7ab511b62afd4536569413ac77adc1022d1229c5",
+        "gate5_status": "fail",
+        "outbox_delivered_subscribers": 149975.0,
+        "present": true,
+        "reasons": [],
+        "redis_broker_frames": 149974.0,
+        "summary_sha256": "b3e928bd8a5df8070ec73620ce94e68a164f4ff1d4fc277b2d435d467c1b854b"
+      },
+      "underpowered": false
+    },
+    {
+      "accepted": true,
+      "approval_sha256": "4a490c2166612efab1a355eac23122f132375e650a8ef4b7bccab02b0cad08b1",
+      "approval_status": "valid",
+      "cell": "C",
+      "claim_scope": "baseline_candidate_pending_owner_approval",
+      "criteria_sha256": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+      "distinct_bodies": 750,
+      "distinct_bodies_measure": 600,
+      "distinct_bodies_per_offered": 1.0,
+      "git_sha": "bfd1ea3239fc6622857190c890fd0010e1f39550",
+      "http_failed": 0,
+      "integrity_failures": [],
+      "manifest_sha256": "79e041d5b4828c40779a88ca2ea630c2a439584d8ba35c0a9318822b165b14dd",
+      "measure_cohort": 120000,
+      "measure_in_window": 119803,
+      "measure_in_window_rate": 0.9983583333333333,
+      "measure_missing": 0,
+      "measure_through_drain": 120000,
+      "measure_through_drain_rate": 1.0,
+      "measure_unverified": 0,
+      "offers": 750,
+      "p50_ns": 230665269.0,
+      "p95_ns": 400927181.0,
+      "p99_ns": 507858191.0,
+      "qualification_sha256": "6a04610e2281c98595d258ad86f0099630039642aceb5b210e1fe1c112d80e41",
+      "reasons": [],
+      "rep": 4,
+      "run_id": "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z",
+      "run_kind": "accepted_candidate",
+      "seed": 3005,
+      "sent": 750,
+      "skipped_measure": 0,
+      "status": "candidate",
+      "summary_sha256": "528ec735980511a5c6e6e399f073f134a48cfda000b0ed6662e3c24efe6ace97",
+      "telemetry": {
+        "checks_sha256": "6655abf370602f92f18bba0f663da7b4868e2b41757ca748b3dd598c77cf1f19",
+        "checks_status": "pass",
+        "cpu_pct": {
+          "api": 21.376569,
+          "edge": 19.473413,
+          "generator": 13.794325,
+          "ingress": 15.525288,
+          "postgres": 51.238628,
+          "redis": 5.046522,
+          "worker": 0.541874
+        },
+        "db_pool_wait_rate_max": 953.467128,
+        "db_pool_wait_seconds_rate_max": 39.929505,
+        "edge_hints": 150000.0,
+        "edge_revalidations": 150000.0,
+        "gate5_sha256": "15cc2f5a7d0d6269b7b68bbe5fe6870a3adecdb03b5cc86bcd63dfed811eeec5",
+        "gate5_status": "pass",
+        "outbox_delivered_subscribers": 150000.0,
+        "present": true,
+        "reasons": [],
+        "redis_broker_frames": 150000.0,
+        "summary_sha256": "3a6eed53e95fbf32c6f89028fd156e1822eda271b7ddb79c0a4f62d100f8e27e"
+      },
+      "underpowered": false
+    }
+  ],
+  "provenance": {
+    "approval_sha256": {
+      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": "2d6f136207d735c22ccd8665fd24b24b9b56540091747dc62fd31fec5aa8891c",
+      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": "e52dd67442a21fa523779bedf2e8d72928bdedc76126b2bacf81483ea2a57fc6",
+      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": "4f5d964070610a0818900ddcc861f0f5c5b14fee8abb6a4e5f250ab0c4941ad7",
+      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": "d975d61d30e9efe81c48cc33b9c0fb84c8b74c37f32486bbadaebc17f98d32f3",
+      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": "4a490c2166612efab1a355eac23122f132375e650a8ef4b7bccab02b0cad08b1"
+    },
+    "cell_manifest": null,
+    "claim_scopes": [
+      "baseline_candidate_pending_owner_approval"
+    ],
+    "criteria_sha256": [
+      "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d"
+    ],
+    "gate5_sha256": {
+      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": "83ff13465351ebe5a761e84c9d049731239040163dc631bc4330610456579267",
+      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": "90de43384e1ac476c8f33168e67c2c97fcd495cbfabe54390c2c081890aaf658",
+      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": "f9247ae33106fa1c1d5f1ca63dd73ff306b0e41f3aeccf6709ce44a176c38661",
+      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": "96407e98b8e1ead10f837c3f7ab511b62afd4536569413ac77adc1022d1229c5",
+      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": "15cc2f5a7d0d6269b7b68bbe5fe6870a3adecdb03b5cc86bcd63dfed811eeec5"
+    },
+    "git_shas": [
+      "bfd1ea3239fc6622857190c890fd0010e1f39550"
+    ],
+    "manifest_sha256": {
+      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": "197342f0e42e7d8519af072164c31d6b8369af49d709b37db60c8beb1dcad5d4",
+      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": "dc3ead1547176534ee93b2807b495a763f39764a96cb5bc210e59b5b6242cdb1",
+      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": "800bbaa0e90c6fbe47782aa1b73029081d4fda5f86150099c77309da2f8ede32",
+      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": "19dc43cf4f23543a45c526d4089969a2b70dd1e690b2c22002933580056c9503",
+      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": "79e041d5b4828c40779a88ca2ea630c2a439584d8ba35c0a9318822b165b14dd"
+    },
+    "qualification_sha256": {
+      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": "54fa74fa9d492877e0785af4a088cd3fc5c65f7b282a516a5a0f0a259c50c8b0",
+      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": "724d71eca86fcad074d16abe333c377d592acb5e61a4c89269f0baf26b0febad",
+      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": "d45f208b7ebea18cb621d93ee650f93e6f14dbd9946fe25cde5448b1ca549bc8",
+      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": "5c685e54138d138bfcbee20a168b370536709c02c8d7d7c39820c0edfca92274",
+      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": "6a04610e2281c98595d258ad86f0099630039642aceb5b210e1fe1c112d80e41"
+    },
+    "reps": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "run_ids": [
+      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z",
+      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z",
+      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z",
+      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z",
+      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z"
+    ],
+    "script": "docs/experiments/f3.2/analysis/aggregate_trials.py",
+    "seeds": [
+      3001,
+      3002,
+      3003,
+      3004,
+      3005
+    ],
+    "summary_sha256": {
+      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": "e92b9612bb50589001f8c83f8388a1aa9f9f3d3f812f3e0aa5b02ed696f35909",
+      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": "4502a25112ecdc88f69f944a8ad8118160e9333631610dc45df6b1d7a866b581",
+      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": "4e1d7056be8be4957568db23928d8333ea2c5c0c41a3448f0c51162de57b9f23",
+      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": "c46d3ab8a07039a16661350634778ec10e1d4d04f8446b4cf4c907b6ea8c6c9a",
+      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": "528ec735980511a5c6e6e399f073f134a48cfda000b0ed6662e3c24efe6ace97"
+    },
+    "telemetry_summary_sha256": {
+      "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": "89d6b1ba1ae05515259cbe1b7b7c15197c33f41e6959b5c533c48d39abc44e64",
+      "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": "0cf8a6b785ed0042d0dd172e7730f249cd129474d115853de18f87fea09f1a9d",
+      "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": "53fcb86494b60c1cbe8dd1bf950e8d8ebe3896136a8d62e6509d04099d78b061",
+      "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": "b3e928bd8a5df8070ec73620ce94e68a164f4ff1d4fc277b2d435d467c1b854b",
+      "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": "3a6eed53e95fbf32c6f89028fd156e1822eda271b7ddb79c0a4f62d100f8e27e"
+    }
+  },
+  "run_kind_counts": {
+    "accepted_candidate": 5,
+    "functional": 0,
+    "pilot": 0
+  },
+  "trials": 5,
+  "warnings": [
+    "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z: Gate 5 fail",
+    "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z: Gate 5 fail"
+  ]
+}

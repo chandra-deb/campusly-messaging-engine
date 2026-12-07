@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="746" viewBox="0 0 1240 746" role="img">
+<title>F3.2 latency waterfall · independent stage durations</title>
+<desc>Each row is measured on the host that owns it; no percentile is subtracted from another stage. Server histogram rows are 13-bucket linear approximations; client raw rows are exact nearest-rank percentiles. Overflow rows read &gt; last finite bucket.</desc>
+<rect x="0.00" y="0.00" width="1240.00" height="746.00" rx="0.0" fill="#ffffff"/>
+<text x="28.00" y="34.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="19" fill="#1b2430" text-anchor="start" font-weight="600">F3.2 latency waterfall · independent stage durations</text>
+<text x="28.00" y="56.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#5d6b7a" text-anchor="start">Each row is measured on the host that owns it; no percentile is subtracted from another stage. Server histogram rows are 13-bucket linear approximations; client raw rows are exact nearest-rank percentiles. Overflow rows read &gt; last finite bucket.</text>
+<text x="28.00" y="80.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="12" fill="#b23a3a" text-anchor="start" font-weight="600">Independent stage durations — not additive percentiles</text>
+<text x="28.00" y="98.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="start">Stage p50 / p95 / p99 (ms, log scale) · server histogram rows: 13-bucket linear approximation · client rows: exact nearest-rank</text>
+<line x1="380.00" y1="108.00" x2="380.00" y2="646.00" stroke="#d9e1e8" stroke-width="1.00"/>
+<text x="380.00" y="660.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="middle">0.001</text>
+<line x1="485.00" y1="108.00" x2="485.00" y2="646.00" stroke="#d9e1e8" stroke-width="1.00"/>
+<text x="485.00" y="660.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="middle">0.01</text>
+<line x1="590.00" y1="108.00" x2="590.00" y2="646.00" stroke="#d9e1e8" stroke-width="1.00"/>
+<text x="590.00" y="660.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="middle">0.1</text>
+<line x1="695.00" y1="108.00" x2="695.00" y2="646.00" stroke="#d9e1e8" stroke-width="1.00"/>
+<text x="695.00" y="660.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="middle">1</text>
+<line x1="800.00" y1="108.00" x2="800.00" y2="646.00" stroke="#d9e1e8" stroke-width="1.00"/>
+<text x="800.00" y="660.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="middle">10</text>
+<line x1="905.00" y1="108.00" x2="905.00" y2="646.00" stroke="#d9e1e8" stroke-width="1.00"/>
+<text x="905.00" y="660.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="middle">100</text>
+<line x1="1010.00" y1="108.00" x2="1010.00" y2="646.00" stroke="#d9e1e8" stroke-width="1.00"/>
+<text x="1010.00" y="660.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="middle">1000</text>
+<text x="695.00" y="676.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="middle">milliseconds (log10)</text>
+<text x="28.00" y="660.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="start" font-weight="600">stage</text>
+<rect x="700.00" y="72.00" width="12.00" height="10.00" rx="2.0" fill="#2f6f9f"/>
+<text x="718.00" y="81.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="11" fill="#5d6b7a" text-anchor="start">p50</text>
+<rect x="770.00" y="72.00" width="12.00" height="10.00" rx="2.0" fill="#cc7a2b"/>
+<text x="788.00" y="81.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="11" fill="#5d6b7a" text-anchor="start">p95</text>
+<rect x="840.00" y="72.00" width="12.00" height="10.00" rx="2.0" fill="#8a3f63"/>
+<text x="858.00" y="81.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="11" fill="#5d6b7a" text-anchor="start">p99</text>
+<text x="28.00" y="138.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="11" fill="#1b2430" text-anchor="start">Generator schedule lag</text>
+<text x="28.00" y="153.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">scheduled → send_start (generator clock)</text>
+<rect x="380.00" y="122.00" width="283.85" height="7.00" rx="2.0" fill="#2f6f9f"/>
+<text x="669.85" y="128.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">0.505</text>
+<rect x="380.00" y="132.00" width="321.96" height="7.00" rx="2.0" fill="#cc7a2b"/>
+<text x="707.96" y="138.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">1.17</text>
+<rect x="380.00" y="142.00" width="460.40" height="7.00" rx="2.0" fill="#8a3f63"/>
+<text x="846.40" y="148.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">24.3</text>
+<text x="28.00" y="184.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="11" fill="#1b2430" text-anchor="start">Sender HTTP ACK</text>
+<text x="28.00" y="199.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">send_start → ACK (generator clock)</text>
+<rect x="380.00" y="168.00" width="483.15" height="7.00" rx="2.0" fill="#2f6f9f"/>
+<text x="869.15" y="174.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">39.9</text>
+<rect x="380.00" y="178.00" width="530.63" height="7.00" rx="2.0" fill="#cc7a2b"/>
+<text x="916.63" y="184.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">113</text>
+<rect x="380.00" y="188.00" width="549.39" height="7.00" rx="2.0" fill="#8a3f63"/>
+<text x="935.39" y="194.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">171</text>
+<text x="28.00" y="230.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="11" fill="#1b2430" text-anchor="start">API send handler</text>
+<text x="28.00" y="245.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">server histogram (route=send)</text>
+<rect x="380.00" y="214.00" width="475.55" height="7.00" rx="2.0" fill="#2f6f9f"/>
+<text x="861.55" y="220.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">33.8</text>
+<rect x="380.00" y="224.00" width="524.28" height="7.00" rx="2.0" fill="#cc7a2b"/>
+<text x="910.28" y="230.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">98.4</text>
+<rect x="380.00" y="234.00" width="559.51" height="7.00" rx="2.0" fill="#8a3f63"/>
+<text x="945.51" y="240.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">213</text>
+<text x="28.00" y="276.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="11" fill="#1b2430" text-anchor="start">Outbox claim</text>
+<text x="28.00" y="291.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">outbox phase histogram</text>
+<rect x="380.00" y="260.00" width="373.95" height="7.00" rx="2.0" fill="#2f6f9f"/>
+<text x="759.95" y="266.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">3.64</text>
+<rect x="380.00" y="270.00" width="409.20" height="7.00" rx="2.0" fill="#cc7a2b"/>
+<text x="795.20" y="276.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">7.89</text>
+<rect x="380.00" y="280.00" width="423.83" height="7.00" rx="2.0" fill="#8a3f63"/>
+<text x="809.83" y="286.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">10.9</text>
+<text x="28.00" y="322.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="11" fill="#1b2430" text-anchor="start">Outbox publish</text>
+<text x="28.00" y="337.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">outbox phase histogram</text>
+<rect x="380.00" y="306.00" width="302.43" height="7.00" rx="2.0" fill="#2f6f9f"/>
+<text x="688.43" y="312.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">0.759</text>
+<rect x="380.00" y="316.00" width="344.39" height="7.00" rx="2.0" fill="#cc7a2b"/>
+<text x="730.39" y="322.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">1.91</text>
+<rect x="380.00" y="326.00" width="407.14" height="7.00" rx="2.0" fill="#8a3f63"/>
+<text x="793.14" y="332.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">7.54</text>
+<text x="28.00" y="368.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="11" fill="#1b2430" text-anchor="start">Outbox mark</text>
+<text x="28.00" y="383.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">outbox phase histogram</text>
+<rect x="380.00" y="352.00" width="385.59" height="7.00" rx="2.0" fill="#2f6f9f"/>
+<text x="771.59" y="358.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">4.70</text>
+<rect x="380.00" y="362.00" width="438.49" height="7.00" rx="2.0" fill="#cc7a2b"/>
+<text x="824.49" y="368.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">15.0</text>
+<rect x="380.00" y="372.00" width="449.96" height="7.00" rx="2.0" fill="#8a3f63"/>
+<text x="835.96" y="378.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">19.3</text>
+<text x="28.00" y="414.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="11" fill="#1b2430" text-anchor="start">Edge revalidation (hint)</text>
+<text x="28.00" y="429.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">membership check histogram</text>
+<rect x="380.00" y="398.00" width="483.74" height="7.00" rx="2.0" fill="#2f6f9f"/>
+<text x="869.74" y="404.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">40.5</text>
+<rect x="380.00" y="408.00" width="523.62" height="7.00" rx="2.0" fill="#cc7a2b"/>
+<text x="909.62" y="414.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">97.0</text>
+<rect x="380.00" y="418.00" width="556.81" height="7.00" rx="2.0" fill="#8a3f63"/>
+<text x="942.81" y="424.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">201</text>
+<text x="28.00" y="460.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="11" fill="#1b2430" text-anchor="start">Edge hint write</text>
+<text x="28.00" y="475.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">WebSocket hint write histogram</text>
+<rect x="380.00" y="444.00" width="251.97" height="7.00" rx="2.0" fill="#2f6f9f"/>
+<text x="637.97" y="450.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">0.251</text>
+<rect x="380.00" y="454.00" width="281.15" height="7.00" rx="2.0" fill="#cc7a2b"/>
+<text x="667.15" y="460.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">0.476</text>
+<rect x="380.00" y="464.00" width="283.03" height="7.00" rx="2.0" fill="#8a3f63"/>
+<text x="669.03" y="470.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">0.496</text>
+<text x="28.00" y="506.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="11" fill="#1b2430" text-anchor="start">Client scheduled → hint</text>
+<text x="28.00" y="521.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">generator/reader shared clock</text>
+<rect x="380.00" y="490.00" width="557.53" height="7.00" rx="2.0" fill="#2f6f9f"/>
+<text x="943.53" y="496.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">204</text>
+<rect x="380.00" y="500.00" width="579.67" height="7.00" rx="2.0" fill="#cc7a2b"/>
+<text x="965.67" y="506.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">332</text>
+<rect x="380.00" y="510.00" width="585.63" height="7.00" rx="2.0" fill="#8a3f63"/>
+<text x="971.63" y="516.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">378</text>
+<text x="28.00" y="552.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="11" fill="#1b2430" text-anchor="start">API history handler</text>
+<text x="28.00" y="567.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">server histogram (route=history)</text>
+<rect x="380.00" y="536.00" width="480.21" height="7.00" rx="2.0" fill="#2f6f9f"/>
+<text x="866.21" y="542.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">37.4</text>
+<rect x="380.00" y="546.00" width="521.92" height="7.00" rx="2.0" fill="#cc7a2b"/>
+<text x="907.92" y="552.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">93.5</text>
+<rect x="380.00" y="556.00" width="524.84" height="7.00" rx="2.0" fill="#8a3f63"/>
+<text x="910.84" y="562.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">99.7</text>
+<text x="28.00" y="598.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="11" fill="#1b2430" text-anchor="start">Headline scheduled → applied</text>
+<text x="28.00" y="613.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">verified measure cohort through drain</text>
+<rect x="380.00" y="582.00" width="562.62" height="7.00" rx="2.0" fill="#2f6f9f"/>
+<text x="948.62" y="588.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">228</text>
+<rect x="380.00" y="592.00" width="585.77" height="7.00" rx="2.0" fill="#cc7a2b"/>
+<text x="971.77" y="598.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">379</text>
+<rect x="380.00" y="602.00" width="593.47" height="7.00" rx="2.0" fill="#8a3f63"/>
+<text x="979.47" y="608.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="9" fill="#5d6b7a" text-anchor="start">449</text>
+<line x1="28.00" y1="666.00" x2="1212.00" y2="666.00" stroke="#d9e1e8" stroke-width="1.00"/>
+<text x="28.00" y="684.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="start">run f3.2-cluster-ac-C-r0-s3001-20261207T102455Z · cell C · rep 0 · seed 3001 · A2</text>
+<text x="28.00" y="701.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="start">git bfd1ea3239fc6622857190c890fd0010e1f39550 · manifest sha256 197342f0e42e7d8519af072164c31d6b8369af49d709b37db60c8beb1dcad5d4</text>
+<text x="28.00" y="718.00" font-family="Inter, &#x27;Helvetica Neue&#x27;, Helvetica, Arial, sans-serif" font-size="10" fill="#5d6b7a" text-anchor="start">Independent stage durations — percentiles are never subtracted or pooled across hosts or trials.</text>
+</svg>

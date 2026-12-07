@@ -1,0 +1,5 @@
+{
+  "statusCode": 0,
+  "stderr": "Warning: Using a password with '-a' or '-u' option on the command line interface may not be safe.\nWarning: Using a password with '-a' or '-u' option on the command line interface may not be safe.\n",
+  "stdout": "previous_logs\nWarning: cannot change owner to 'redis' for '/usr/local/etc/redis/redis.conf': chown: /usr/local/etc/redis/redis.conf: Read-only file system. Use SKIP_FIX_PERMS=1 to skip permission changes.\nWarning: cannot change mode to 'u+r' for '/usr/local/etc/redis/redis.conf': chmod: /usr/local/etc/redis/redis.conf: Read-only file system. Use SKIP_FIX_PERMS=1 to skip permission changes.\nStarting Redis Server\n1:C 06 Dec 2026 18:39:35.377 # Fatal error, can't open config file '/usr/local/etc/redis/redis.conf': Permission denied\nworker_ping PONG\nedge_ping PONG\nmonitor_cannot_publish Warning: Using a password with '-a' or '-u' option on the command line interface may not be safe.\nworker_cannot_subscribe Warning: Using a password with '-a' or '-u' option on the command line interface may not be safe.\nlisten_sockets 10.66.32.13:6379\n"
+}

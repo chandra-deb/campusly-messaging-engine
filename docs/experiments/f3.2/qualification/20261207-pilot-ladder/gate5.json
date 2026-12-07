@@ -1,0 +1,38 @@
+{
+  "C": {
+    "active_subscriptions": 3,
+    "analysis": "/home/chandra/Projects/campusly-messaging-f3.2/.local/f3.2/qualification/cluster-20261207T071129Z/private/analysis/f3.2-cluster-fn-C-r0-s101-20261207T071507Z",
+    "broker_frames_received": 6.0,
+    "publish_subscriber_sum": 6.0,
+    "recipient_bodies_applied": 6,
+    "run_dir": "/home/chandra/Projects/campusly-messaging-f3.2/.local/f3.2/qualification/cluster-20261207T071129Z/private/runs/f3.2-cluster-fn-C-r0-s101-20261207T071507Z",
+    "status": "pass",
+    "writes": 2,
+    "writes_to_outbox": 2.0,
+    "ws_hints_written": 6.0
+  },
+  "D": {
+    "active_subscriptions": 8,
+    "analysis": "/home/chandra/Projects/campusly-messaging-f3.2/.local/f3.2/qualification/cluster-20261207T071129Z/private/analysis/f3.2-cluster-fn-D-r0-s101-20261207T071602Z",
+    "broker_frames_received": 16.0,
+    "publish_subscriber_sum": 16.0,
+    "recipient_bodies_applied": 16,
+    "run_dir": "/home/chandra/Projects/campusly-messaging-f3.2/.local/f3.2/qualification/cluster-20261207T071129Z/private/runs/f3.2-cluster-fn-D-r0-s101-20261207T071602Z",
+    "status": "pass",
+    "writes": 16,
+    "writes_to_outbox": 16.0,
+    "ws_hints_written": 16.0
+  },
+  "reset": {
+    "api": "running",
+    "api_ready": "200",
+    "edge": "running",
+    "edge_ready": "200",
+    "ingress": "running",
+    "migrate": "exited 0",
+    "postgres": "running healthy",
+    "proxy_ready": "200",
+    "worker": "running",
+    "worker_ready": "200"
+  }
+}
