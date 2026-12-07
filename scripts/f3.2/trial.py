@@ -23,6 +23,9 @@ from messaging import Client, MessagingError  # noqa: E402
 
 RUN_ID = re.compile(r"f3\.2-[A-Za-z0-9_-]{1,65}")
 KINDS = ("functional", "pilot", "accepted_candidate")
+# Minimum measure-cohort completions before a p99 is worth quoting. The
+# analyzer treats it as a validity criterion, never as acceptance.
+DEFAULT_P99_MIN_COMPLETIONS = 20
 
 
 def read(path):
@@ -97,6 +100,15 @@ def validate_plan(plan):
         raise ValueError("trial must fit within the credential lifetime with setup margin")
     if workload["fetch_timeout_millis"] < workload["fetch_retry_millis"]:
         raise ValueError("fetch timeout precedes retry")
+    if plan.get("analysis") is not None:
+        analysis = plan["analysis"]
+        if not isinstance(analysis, dict):
+            raise ValueError("analysis must be an object")
+        if analysis.get("percentile_method") != "nearest-rank":
+            raise ValueError("analysis percentile method must be nearest-rank")
+        count = analysis.get("p99_min_completions")
+        if type(count) is not int or count < 1:
+            raise ValueError("analysis.p99_min_completions must be a positive integer")
     if kind == "accepted_candidate":
         orders = plan.get("trials", [])
         keys = [(item["cell"], item["rep"]) for item in orders]
@@ -150,7 +162,7 @@ def prepare(args):
     (args.run_dir / "plan.json").write_bytes(args.plan.read_bytes())
     started = datetime.now(timezone.utc).isoformat()
     manifest = {
-        "schema_version": 1,
+        "schema_version": 2,
         "architecture": "A2",
         "run_id": args.run_id,
         "run_kind": kind,
@@ -163,6 +175,10 @@ def prepare(args):
         "plan_sha256": plan_sha,
         "resources": plan.get("resources", {}),
         "validity": plan.get("validity", {}),
+        "analysis": plan.get("analysis") or {
+            "p99_min_completions": DEFAULT_P99_MIN_COMPLETIONS,
+            "percentile_method": "nearest-rank",
+        },
         "rooms": [],
     }
     if kind == "accepted_candidate":

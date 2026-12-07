@@ -274,8 +274,11 @@ validates every write against this rule, including skipped writes. A mismatch is
   `(after, applied_through]`. A request without `applied_through` covers only
   `seq` when `messages > 0`. Each verified recipient should be covered by at
   least one successful request.
-- `recipient.fetch_count` must equal the number of successful covering
-  requests. A different declared count is `fetch_mismatch`.
+- `recipient.fetch_count` must equal the number of fetch attempts that
+  targeted this `seq`, plus one when the request that applied the body
+  targeted a different `seq`. The harness counts attempts, not successes,
+  so a retry raises the declared count while coverage stays single. A
+  different declared count is `fetch_mismatch`.
 - A `200` request with `messages == 0` and empty `error` is `fetch_empty`; a
   zero-message attempt followed by a successful one is `missing_fetch`. These
   are diagnostics, not the same as missing coverage.

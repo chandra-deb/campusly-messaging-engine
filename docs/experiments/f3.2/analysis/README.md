@@ -241,9 +241,10 @@ contract rather than silently changing the denominator.
 - **`readers.ready.expected` is a membership count.** If the harness starts one
   socket per unique reader rather than one per room-reader membership, the
   admission check must be revised for multi-room readers.
-- **`fetch_count` is the number of successful covering requests.** If the Go
-  reader counts attempts differently (e.g., includes zero-message retries), the
-  analyzer will report `fetch_mismatch`. Align the definition before measuring.
+- **`fetch_count` is the number of fetch attempts targeting that sequence**,
+  plus one when the applying request targeted a different sequence. The Go
+  harness counts attempts, so a retry raises the declared count while
+  coverage stays single. The analyzer compares against attempts.
 - **Per-message p99 is exploratory.** It is computed and marked, but the
   headline relies on per-recipient power.
 - **Cell meanings C/D are not defined here.** They are reserved for the owner's

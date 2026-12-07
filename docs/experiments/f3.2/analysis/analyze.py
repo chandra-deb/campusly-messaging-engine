@@ -1697,7 +1697,7 @@ def _audit(
                 expected_warmup_keys.add(expected_key)
 
     # ---- Fetch validation and coverage ------------------------------------
-    coverage: dict[tuple[str, int, str], list[tuple[int, int]]] = {}
+    coverage: dict[tuple[str, int, str], list[tuple[int, int, int]]] = {}
     target_fetches: dict[tuple[str, str, int], list[dict[str, Any]]] = {}
     fetch_errors_count = 0
     fetch_invalid_count = 0
@@ -1751,11 +1751,11 @@ def _audit(
             if fetch["status"] == 200:
                 for sequence in range(fetch["after"] + 1, through + 1):
                     coverage.setdefault((room_id, sequence, recipient), []).append(
-                        (fetch["start_ns"], fetch["end_ns"])
+                        (fetch["start_ns"], fetch["end_ns"], fetch["seq"])
                     )
         elif fetch["status"] == 200 and fetch["messages"] > 0:
             coverage.setdefault((room_id, fetch["seq"], recipient), []).append(
-                (fetch["start_ns"], fetch["end_ns"])
+                (fetch["start_ns"], fetch["end_ns"], fetch["seq"])
             )
         if fetch["status"] == 200 and fetch["messages"] == 0 and fetch.get("error", "") == "":
             fetch_empty_count += 1
@@ -1959,6 +1959,16 @@ def _audit(
         covering_ranges = coverage.get(key, [])
         covering_count = len(covering_ranges)
         declared_fetch_count = recipient["fetch_count"]
+        # The harness counts requests that targeted this sequence, and adds
+        # one when the request that applied the body targeted a different
+        # sequence. Counting only successful covering requests would flag
+        # every retry as a mismatch.
+        attempts_targeting = len(target_fetches.get((key[0], key[2], key[1]), []))
+        cross_target = sum(
+            1 for start, end, target in covering_ranges
+            if target != key[1] and start <= applied_ns <= end
+        )
+        expected_fetch_count = attempts_targeting + cross_target
         if fetches_file["present"]:
             if covering_count == 0:
                 fetch_missing_count += 1
@@ -1969,7 +1979,7 @@ def _audit(
                     seq=key[1],
                     recipient=key[2],
                 )
-            if covering_count != declared_fetch_count:
+            if expected_fetch_count != declared_fetch_count:
                 fetch_mismatch_count += 1
                 _flag(
                     flags,
@@ -1978,10 +1988,11 @@ def _audit(
                     seq=key[1],
                     recipient=key[2],
                     declared=declared_fetch_count,
+                    expected=expected_fetch_count,
                     covering=covering_count,
                 )
             if covering_ranges and not any(
-                start <= applied_ns <= end for start, end in covering_ranges
+                start <= applied_ns <= end for start, end, _target in covering_ranges
             ):
                 fetch_window_mismatch_count += 1
                 _flag(
