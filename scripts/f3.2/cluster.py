@@ -231,6 +231,27 @@ docker inspect -f '{{{{.State.Status}}}} {{{{if .State.Health}}}}{{{{.State.Heal
     fail(f"{role}/{service} did not become healthy: {out}")
 
 
+def wait_database(api: freestyle.Freestyle, state: dict, attempts: int = 60) -> None:
+    """Wait past init-db.sh for a real application-role connection.
+
+    The image's own healthcheck can report ready during the entrypoint's
+    temporary init server, before the application role exists or before the
+    final server is listening on TCP. The migration must not race it.
+    """
+    script = f"""
+set -u
+cid=$({compose('postgres', 'ps -q db')} 2>/dev/null | head -1)
+if [ -z "$cid" ]; then echo missing; exit 0; fi
+docker exec "$cid" sh -c 'PGPASSWORD="$MESSAGING_PASSWORD" psql -h 127.0.0.1 -U messaging -d messaging -tAc "select 1"' 2>/dev/null
+"""
+    for _ in range(attempts):
+        out = execute(api, state, "postgres", script)["stdout"].strip()
+        if out == "1":
+            return
+        time.sleep(2)
+    fail(f"database never accepted the application role: {out}")
+
+
 def take_ownership(api: freestyle.Freestyle, state: dict, role: str) -> None:
     """fs/write lands files owned by root; the exec user must be able to read them."""
     execute(api, state, role,
@@ -336,6 +357,7 @@ def deploy(api: freestyle.Freestyle, state: dict, private: Path) -> dict:
 
     execute(api, state, "postgres", f"set -eu\n{compose('postgres', 'up -d --remove-orphans')}")
     report["postgres"] = wait_service(api, state, "postgres", "db")
+    wait_database(api, state)
 
     execute(api, state, "redis", f"set -eu\n{compose('redis', 'up -d --remove-orphans')}")
     report["redis"] = wait_service(api, state, "redis", "redis")
@@ -567,6 +589,7 @@ def reset(api: freestyle.Freestyle, state: dict, private: Path) -> dict:
     execute(api, state, "postgres",
             f"set -eu\n{compose('postgres', 'up -d --remove-orphans')}")
     report["postgres"] = wait_service(api, state, "postgres", "db")
+    wait_database(api, state)
 
     # 2. Migrate the empty database synchronously. A one-off container
     #    returns the migration exit status directly.

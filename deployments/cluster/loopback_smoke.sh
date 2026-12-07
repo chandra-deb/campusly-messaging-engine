@@ -58,11 +58,18 @@ start_db() {
 }
 
 wait_db() {
-  for _ in $(seq 1 60); do
-    docker exec f32lb-db pg_isready -q -U postgres -d messaging 2>/dev/null && return 0
+  # init-db.sh creates the application role after the entrypoint's
+  # temporary init server is already accepting local connections, so
+  # pg_isready alone can let the migration race the role creation.
+  for _ in $(seq 1 90); do
+    if docker exec f32lb-db sh -c \
+      'PGPASSWORD="$MESSAGING_PASSWORD" psql -h 127.0.0.1 -U messaging -d messaging -tAc "select 1"' \
+      2>/dev/null | grep -qx 1; then
+      return 0
+    fi
     sleep 1
   done
-  echo 'database did not become ready' >&2
+  echo 'database did not become ready for the application role' >&2
   return 1
 }
 
