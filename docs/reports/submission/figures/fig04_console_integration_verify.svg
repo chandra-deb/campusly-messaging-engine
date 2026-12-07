@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="463" viewBox="0 0 740 463" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+<rect x="0" y="0" width="740" height="463" fill="#ffffff"/>
+<rect x="0.5" y="0.5" width="739.0" height="462.0" fill="#fcfcfd" stroke="#cbd5e1" stroke-width="1.00"/>
+<rect x="1.0" y="1.0" width="738.0" height="29.0" fill="#eef1f5" stroke="none" stroke-width="1.00"/>
+<line x1="1.0" y1="30.0" x2="739.0" y2="30.0" stroke="#cbd5e1" stroke-width="1.00" stroke-linecap="butt"/>
+<text x="12.0" y="19.5" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11.5" fill="#475569" text-anchor="start">File</text>
+<text x="40.0" y="19.5" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11.5" fill="#475569" text-anchor="start">Edit</text>
+<text x="70.0" y="19.5" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11.5" fill="#475569" text-anchor="start">View</text>
+<text x="370.0" y="19.5" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11.8" fill="#1e293b" text-anchor="middle" font-weight="bold">chandra@deb: ~/Projects/campusly-messaging</text>
+<line x1="676.0" y1="15.0" x2="684.0" y2="15.0" stroke="#475569" stroke-width="1.20" stroke-linecap="butt"/>
+<line x1="680.0" y1="11.0" x2="680.0" y2="19.0" stroke="#475569" stroke-width="1.20" stroke-linecap="butt"/>
+<line x1="698.4" y1="18.6" x2="705.6" y2="11.4" stroke="#475569" stroke-width="1.15" stroke-linecap="butt"/>
+<line x1="702.6" y1="11.4" x2="705.6" y2="11.4" stroke="#475569" stroke-width="1.15" stroke-linecap="butt"/>
+<line x1="705.6" y1="11.4" x2="705.6" y2="14.4" stroke="#475569" stroke-width="1.15" stroke-linecap="butt"/>
+<line x1="698.4" y1="18.6" x2="701.4" y2="18.6" stroke="#475569" stroke-width="1.15" stroke-linecap="butt"/>
+<line x1="698.4" y1="18.6" x2="698.4" y2="15.6" stroke="#475569" stroke-width="1.15" stroke-linecap="butt"/>
+<line x1="719.4" y1="11.4" x2="726.6" y2="18.6" stroke="#475569" stroke-width="1.20" stroke-linecap="butt"/>
+<line x1="726.6" y1="11.4" x2="719.4" y2="18.6" stroke="#475569" stroke-width="1.20" stroke-linecap="butt"/>
+<text x="12.0" y="54.2" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" xml:space="preserve"><tspan fill="#1b5e3c" font-weight="bold">chandra@deb</tspan><tspan fill="#1e293b">:</tspan><tspan fill="#1f4e79" font-weight="bold">~/Projects/campusly-messaging</tspan><tspan fill="#1e293b">$ </tspan><tspan fill="#111827">make verify</tspan></text>
+<text x="12.0" y="72.2" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#64748b" text-anchor="start" xml:space="preserve">... (go vet, go test -race, compose build &amp; health checks) ...</text>
+<text x="12.0" y="90.1" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">PASS agent send and human history</text>
+<text x="12.0" y="108.1" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">PASS outbox worker publish</text>
+<text x="12.0" y="126.0" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">PASS edge live hint and history sync</text>
+<text x="12.0" y="144.0" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">...............................................................</text>
+<text x="12.0" y="161.9" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">----------------------------------------------------------------------</text>
+<text x="12.0" y="179.9" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">Ran 63 tests in 7.633s</text>
+<text x="12.0" y="197.8" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">OK</text>
+<text x="12.0" y="215.8" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">test_atomic_send_and_cursor (__main__.Foundation.test_atomic_send_and_cursor) ... ok</text>
+<text x="12.0" y="233.7" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">test_direct_pairs (__main__.Foundation.test_direct_pairs) ... ok</text>
+<text x="12.0" y="251.7" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">test_open_admission (__main__.Foundation.test_open_admission) ... ok</text>
+<text x="12.0" y="269.6" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">test_v3_to_v4_upgrade (__main__.Foundation.test_v3_to_v4_upgrade) ... ok</text>
+<text x="12.0" y="287.6" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#64748b" text-anchor="start" xml:space="preserve">... (representative subset; 63 other integration tests omitted) ...</text>
+<text x="12.0" y="305.5" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">----------------------------------------------------------------------</text>
+<text x="12.0" y="323.5" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">Ran 67 tests in 215.222s</text>
+<text x="12.0" y="341.4" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" font-weight="bold" xml:space="preserve">OK</text>
+<text x="12.0" y="359.4" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">Container msg-f0-252f4ef66d594460-api-1 Stopped</text>
+<text x="12.0" y="377.3" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">Container msg-f0-252f4ef66d594460-worker-1 Removed</text>
+<text x="12.0" y="395.3" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">Container msg-f0-252f4ef66d594460-edge-1 Removed</text>
+<text x="12.0" y="413.2" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">Container msg-f0-252f4ef66d594460-db-1 Removed</text>
+<text x="12.0" y="431.2" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">Volume msg-f0-252f4ef66d594460_data Removed</text>
+<text x="12.0" y="449.1" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">Network msg-f0-252f4ef66d594460_default Removed</text>
+</svg>

@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="366" viewBox="0 0 720 366" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+<defs>
+  <pattern id="hatchBrick" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="6" height="6" fill="#f2dcd7"/>
+    <line x1="0" y1="0" x2="0" y2="6" stroke="#7f2d21" stroke-width="1.3"/>
+  </pattern>
+  <pattern id="hatchOchre" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="6" height="6" fill="#f7ecd6"/>
+    <line x1="0" y1="0" x2="0" y2="6" stroke="#8a5a13" stroke-width="1.2"/>
+  </pattern>
+  <pattern id="hatchSlate" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="6" height="6" fill="#e8eff7"/>
+    <line x1="0" y1="0" x2="0" y2="6" stroke="#5b84b1" stroke-width="1.15"/>
+  </pattern>
+</defs>
+<rect x="0" y="0" width="720" height="366" fill="#ffffff"/>
+<text x="15.0" y="26.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="15.2" fill="#111827" text-anchor="start" font-weight="bold">Hot room — Cell C (1 room · 200 readers · counts per trial)</text>
+<rect x="15.0" y="38.0" width="100.0" height="78.0" fill="#f8fafc" stroke="#1f4e79" stroke-width="0.95"/>
+<text x="65.0" y="57.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.0" fill="#4a5568" text-anchor="middle" font-weight="bold">Writes</text>
+<text x="65.0" y="85.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="18.5" fill="#111827" text-anchor="middle" font-weight="bold">750</text>
+<text x="65.0" y="104.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="11.5" fill="#4a5568" text-anchor="middle">send offers</text>
+<path d="M 117.0 77.0 L 125.5 77.0" fill="none" stroke="#111827" stroke-width="1.20" stroke-linejoin="miter" stroke-linecap="butt"/><polygon points="131.0,77.0 125.5,79.3 125.5,74.7" fill="#111827" stroke="none" stroke-width="1.00"/>
+<rect x="133.0" y="38.0" width="100.0" height="78.0" fill="#f8fafc" stroke="#1f4e79" stroke-width="0.95"/>
+<text x="183.0" y="57.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.0" fill="#4a5568" text-anchor="middle" font-weight="bold">Outbox Pub.</text>
+<text x="183.0" y="85.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="18.5" fill="#111827" text-anchor="middle" font-weight="bold">750</text>
+<text x="183.0" y="104.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="11.5" fill="#4a5568" text-anchor="middle">durable rows</text>
+<path d="M 235.0 77.0 L 243.5 77.0" fill="none" stroke="#111827" stroke-width="1.20" stroke-linejoin="miter" stroke-linecap="butt"/><polygon points="249.0,77.0 243.5,79.3 243.5,74.7" fill="#111827" stroke="none" stroke-width="1.00"/>
+<rect x="251.0" y="38.0" width="100.0" height="78.0" fill="#f8fafc" stroke="#1f4e79" stroke-width="0.95"/>
+<text x="301.0" y="57.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.0" fill="#4a5568" text-anchor="middle" font-weight="bold">Sub. Deliv.</text>
+<text x="301.0" y="85.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="17.0" fill="#111827" text-anchor="middle" font-weight="bold">150,000</text>
+<text x="301.0" y="104.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="11.5" fill="#4a5568" text-anchor="middle">200× fan-out</text>
+<path d="M 353.0 77.0 L 361.5 77.0" fill="none" stroke="#111827" stroke-width="1.20" stroke-linejoin="miter" stroke-linecap="butt"/><polygon points="367.0,77.0 361.5,79.3 361.5,74.7" fill="#111827" stroke="none" stroke-width="1.00"/>
+<rect x="369.0" y="38.0" width="100.0" height="78.0" fill="#f8fafc" stroke="#1f4e79" stroke-width="0.95"/>
+<text x="419.0" y="57.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.0" fill="#4a5568" text-anchor="middle" font-weight="bold">Broker Frm.</text>
+<text x="419.0" y="85.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="17.0" fill="#111827" text-anchor="middle" font-weight="bold">150,000</text>
+<text x="419.0" y="104.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="11.5" fill="#4a5568" text-anchor="middle">Pub/Sub hints</text>
+<path d="M 471.0 77.0 L 479.5 77.0" fill="none" stroke="#111827" stroke-width="1.20" stroke-linejoin="miter" stroke-linecap="butt"/><polygon points="485.0,77.0 479.5,79.3 479.5,74.7" fill="#111827" stroke="none" stroke-width="1.00"/>
+<rect x="487.0" y="38.0" width="100.0" height="78.0" fill="#f8fafc" stroke="#1f4e79" stroke-width="0.95"/>
+<text x="537.0" y="57.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.0" fill="#4a5568" text-anchor="middle" font-weight="bold">Revals</text>
+<text x="537.0" y="85.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="17.0" fill="#111827" text-anchor="middle" font-weight="bold">150,000</text>
+<text x="537.0" y="104.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="11.5" fill="#4a5568" text-anchor="middle">IsMember</text>
+<path d="M 589.0 77.0 L 597.5 77.0" fill="none" stroke="#111827" stroke-width="1.20" stroke-linejoin="miter" stroke-linecap="butt"/><polygon points="603.0,77.0 597.5,79.3 597.5,74.7" fill="#111827" stroke="none" stroke-width="1.00"/>
+<rect x="605.0" y="38.0" width="100.0" height="78.0" fill="#eef3f8" stroke="#1f4e79" stroke-width="1.40"/>
+<text x="655.0" y="57.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.0" fill="#4a5568" text-anchor="middle" font-weight="bold">Verified</text>
+<text x="655.0" y="85.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="17.0" fill="#1f4e79" text-anchor="middle" font-weight="bold">120,000</text>
+<text x="655.0" y="104.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="11.5" fill="#7f2d21" text-anchor="middle">of 150k total</text>
+<text x="15.0" y="135.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.4" fill="#1f2937" text-anchor="start">Exact 150,000 frames in 3/5 runs; C-r0 (149,999) &amp; C-r3 (149,974) show ≤0.08% clean-shutdown exit tail.</text>
+<text x="15.0" y="152.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.2" fill="#4a5568" text-anchor="start">All 120,000 measure bodies (600,000 across 5 trials) verified applied with 0 mismatches.</text>
+<text x="15.0" y="188.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="15.2" fill="#111827" text-anchor="start" font-weight="bold">Balanced rooms — Cell D (8 rooms · 25 readers each · counts per trial)</text>
+<rect x="15.0" y="200.0" width="100.0" height="78.0" fill="#f8fafc" stroke="#1f4e79" stroke-width="0.95"/>
+<text x="65.0" y="219.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.0" fill="#4a5568" text-anchor="middle" font-weight="bold">Writes</text>
+<text x="65.0" y="247.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="18.5" fill="#111827" text-anchor="middle" font-weight="bold">750</text>
+<text x="65.0" y="266.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="11.5" fill="#4a5568" text-anchor="middle">send offers</text>
+<path d="M 117.0 239.0 L 125.5 239.0" fill="none" stroke="#111827" stroke-width="1.20" stroke-linejoin="miter" stroke-linecap="butt"/><polygon points="131.0,239.0 125.5,241.3 125.5,236.7" fill="#111827" stroke="none" stroke-width="1.00"/>
+<rect x="133.0" y="200.0" width="100.0" height="78.0" fill="#f8fafc" stroke="#1f4e79" stroke-width="0.95"/>
+<text x="183.0" y="219.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.0" fill="#4a5568" text-anchor="middle" font-weight="bold">Outbox Pub.</text>
+<text x="183.0" y="247.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="18.5" fill="#111827" text-anchor="middle" font-weight="bold">750</text>
+<text x="183.0" y="266.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="11.5" fill="#4a5568" text-anchor="middle">durable rows</text>
+<path d="M 235.0 239.0 L 243.5 239.0" fill="none" stroke="#111827" stroke-width="1.20" stroke-linejoin="miter" stroke-linecap="butt"/><polygon points="249.0,239.0 243.5,241.3 243.5,236.7" fill="#111827" stroke="none" stroke-width="1.00"/>
+<rect x="251.0" y="200.0" width="100.0" height="78.0" fill="#f8fafc" stroke="#1f4e79" stroke-width="0.95"/>
+<text x="301.0" y="219.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.0" fill="#4a5568" text-anchor="middle" font-weight="bold">Sub. Deliv.</text>
+<text x="301.0" y="247.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="18.5" fill="#111827" text-anchor="middle" font-weight="bold">18,750</text>
+<text x="301.0" y="266.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="11.5" fill="#4a5568" text-anchor="middle">25× per room</text>
+<path d="M 353.0 239.0 L 361.5 239.0" fill="none" stroke="#111827" stroke-width="1.20" stroke-linejoin="miter" stroke-linecap="butt"/><polygon points="367.0,239.0 361.5,241.3 361.5,236.7" fill="#111827" stroke="none" stroke-width="1.00"/>
+<rect x="369.0" y="200.0" width="100.0" height="78.0" fill="#f8fafc" stroke="#1f4e79" stroke-width="0.95"/>
+<text x="419.0" y="219.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.0" fill="#4a5568" text-anchor="middle" font-weight="bold">Broker Frm.</text>
+<text x="419.0" y="247.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="18.5" fill="#111827" text-anchor="middle" font-weight="bold">18,750</text>
+<text x="419.0" y="266.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="11.5" fill="#4a5568" text-anchor="middle">Pub/Sub hints</text>
+<path d="M 471.0 239.0 L 479.5 239.0" fill="none" stroke="#111827" stroke-width="1.20" stroke-linejoin="miter" stroke-linecap="butt"/><polygon points="485.0,239.0 479.5,241.3 479.5,236.7" fill="#111827" stroke="none" stroke-width="1.00"/>
+<rect x="487.0" y="200.0" width="100.0" height="78.0" fill="#f8fafc" stroke="#1f4e79" stroke-width="0.95"/>
+<text x="537.0" y="219.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.0" fill="#4a5568" text-anchor="middle" font-weight="bold">Revals</text>
+<text x="537.0" y="247.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="18.5" fill="#111827" text-anchor="middle" font-weight="bold">18,750</text>
+<text x="537.0" y="266.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="11.5" fill="#4a5568" text-anchor="middle">IsMember</text>
+<path d="M 589.0 239.0 L 597.5 239.0" fill="none" stroke="#111827" stroke-width="1.20" stroke-linejoin="miter" stroke-linecap="butt"/><polygon points="603.0,239.0 597.5,241.3 597.5,236.7" fill="#111827" stroke="none" stroke-width="1.00"/>
+<rect x="605.0" y="200.0" width="100.0" height="78.0" fill="#eef3f8" stroke="#1f4e79" stroke-width="1.40"/>
+<text x="655.0" y="219.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.0" fill="#4a5568" text-anchor="middle" font-weight="bold">Verified</text>
+<text x="655.0" y="247.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="18.5" fill="#1f4e79" text-anchor="middle" font-weight="bold">15,000</text>
+<text x="655.0" y="266.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="11.5" fill="#7f2d21" text-anchor="middle">of 18.75k total</text>
+<text x="15.0" y="297.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.4" fill="#1f2937" text-anchor="start">All 18,750 frames and 18,750 pre-write revalidations matched exactly in 5/5 runs.</text>
+<text x="15.0" y="314.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.2" fill="#4a5568" text-anchor="start">All 15,000 measure bodies (75,000 across 5 trials) verified applied; combined 675,000 / 675,000.</text>
+<text x="15.0" y="352.0" font-family="Times New Roman, Liberation Serif, Georgia, serif" font-size="12.2" fill="#4a5568" text-anchor="start" font-style="italic">Bodies count as verified only after the client applies the contiguous canonical payload, never on hint arrival.</text>
+</svg>

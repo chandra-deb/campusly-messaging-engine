@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="553" viewBox="0 0 740 553" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+<rect x="0" y="0" width="740" height="553" fill="#ffffff"/>
+<rect x="0.5" y="0.5" width="739.0" height="552.0" fill="#fcfcfd" stroke="#cbd5e1" stroke-width="1.00"/>
+<rect x="1.0" y="1.0" width="738.0" height="29.0" fill="#eef1f5" stroke="none" stroke-width="1.00"/>
+<line x1="1.0" y1="30.0" x2="739.0" y2="30.0" stroke="#cbd5e1" stroke-width="1.00" stroke-linecap="butt"/>
+<text x="12.0" y="19.5" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11.5" fill="#475569" text-anchor="start">File</text>
+<text x="40.0" y="19.5" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11.5" fill="#475569" text-anchor="start">Edit</text>
+<text x="70.0" y="19.5" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11.5" fill="#475569" text-anchor="start">View</text>
+<text x="370.0" y="19.5" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11.8" fill="#1e293b" text-anchor="middle" font-weight="bold">chandra@deb: ~/Projects/campusly-messaging</text>
+<line x1="676.0" y1="15.0" x2="684.0" y2="15.0" stroke="#475569" stroke-width="1.20" stroke-linecap="butt"/>
+<line x1="680.0" y1="11.0" x2="680.0" y2="19.0" stroke="#475569" stroke-width="1.20" stroke-linecap="butt"/>
+<line x1="698.4" y1="18.6" x2="705.6" y2="11.4" stroke="#475569" stroke-width="1.15" stroke-linecap="butt"/>
+<line x1="702.6" y1="11.4" x2="705.6" y2="11.4" stroke="#475569" stroke-width="1.15" stroke-linecap="butt"/>
+<line x1="705.6" y1="11.4" x2="705.6" y2="14.4" stroke="#475569" stroke-width="1.15" stroke-linecap="butt"/>
+<line x1="698.4" y1="18.6" x2="701.4" y2="18.6" stroke="#475569" stroke-width="1.15" stroke-linecap="butt"/>
+<line x1="698.4" y1="18.6" x2="698.4" y2="15.6" stroke="#475569" stroke-width="1.15" stroke-linecap="butt"/>
+<line x1="719.4" y1="11.4" x2="726.6" y2="18.6" stroke="#475569" stroke-width="1.20" stroke-linecap="butt"/>
+<line x1="726.6" y1="11.4" x2="719.4" y2="18.6" stroke="#475569" stroke-width="1.20" stroke-linecap="butt"/>
+<text x="12.0" y="54.2" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" xml:space="preserve"><tspan fill="#1b5e3c" font-weight="bold">chandra@deb</tspan><tspan fill="#1e293b">:</tspan><tspan fill="#1f4e79" font-weight="bold">~/Projects/campusly-messaging</tspan><tspan fill="#1e293b">$ </tspan><tspan fill="#111827">(cd docs/experiments/f3.2/baseline &amp;&amp; \</tspan></text>
+<text x="12.0" y="72.2" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#111827" text-anchor="start" xml:space="preserve">  sha256sum -c checksums.sha256)</text>
+<text x="12.0" y="90.1" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">README.md: OK</text>
+<text x="12.0" y="108.1" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">analysis/C-r0-s3001/evidence.csv: OK</text>
+<text x="12.0" y="126.0" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#64748b" text-anchor="start" xml:space="preserve">... (347 further OK lines omitted) ...</text>
+<text x="12.0" y="144.0" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">windows/win3/trial-w3-a1-C-r2-s3003.json: OK</text>
+<text x="12.0" y="161.9" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">windows/win3/window-end-utc.txt: OK</text>
+<text x="12.0" y="179.9" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">windows/win3/window-start-utc.txt: OK</text>
+<text x="12.0" y="208.9" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" xml:space="preserve"><tspan fill="#1b5e3c" font-weight="bold">chandra@deb</tspan><tspan fill="#1e293b">:</tspan><tspan fill="#1f4e79" font-weight="bold">~/Projects/campusly-messaging</tspan><tspan fill="#1e293b">$ </tspan><tspan fill="#111827">(cd docs/experiments/f3.2/baseline &amp;&amp; \</tspan></text>
+<text x="12.0" y="226.9" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#111827" text-anchor="start" xml:space="preserve">  sha256sum -c checksums.sha256 | grep -c ': OK$')</text>
+<text x="12.0" y="244.9" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" font-weight="bold" xml:space="preserve">352</text>
+<text x="12.0" y="273.9" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" xml:space="preserve"><tspan fill="#1b5e3c" font-weight="bold">chandra@deb</tspan><tspan fill="#1e293b">:</tspan><tspan fill="#1f4e79" font-weight="bold">~/Projects/campusly-messaging</tspan><tspan fill="#1e293b">$ </tspan><tspan fill="#111827">python3 -B \</tspan></text>
+<text x="12.0" y="291.9" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#111827" text-anchor="start" xml:space="preserve">  docs/experiments/f3.2/analysis/aggregate_trials.py \</text>
+<text x="12.0" y="309.8" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#111827" text-anchor="start" xml:space="preserve">  --runs-dir /tmp/agg-C/runs --out /tmp/agg-C/out --cell C --require-approved</text>
+<text x="12.0" y="327.8" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">f3.2-cluster-ac-C-r0-s3001-20261207T102455Z: rep=0 seed=3001 kind=accepted_candidate statu</text>
+<text x="12.0" y="345.7" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">s=candidate approval=valid accepted=True p99=448823348.0</text>
+<text x="12.0" y="363.7" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#64748b" text-anchor="start" xml:space="preserve">... (r1..r4: 4 further accepted runs omitted) ...</text>
+<text x="12.0" y="381.6" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" font-weight="bold" xml:space="preserve">cell C: accepted=True (5/5 eligible)</text>
+<text x="12.0" y="410.7" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" xml:space="preserve"><tspan fill="#1b5e3c" font-weight="bold">chandra@deb</tspan><tspan fill="#1e293b">:</tspan><tspan fill="#1f4e79" font-weight="bold">~/Projects/campusly-messaging</tspan><tspan fill="#1e293b">$ </tspan><tspan fill="#111827">python3 -B \</tspan></text>
+<text x="12.0" y="428.7" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#111827" text-anchor="start" xml:space="preserve">  docs/experiments/f3.2/analysis/aggregate_trials.py \</text>
+<text x="12.0" y="446.6" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#111827" text-anchor="start" xml:space="preserve">  --runs-dir /tmp/agg-D/runs --out /tmp/agg-D/out --cell D --require-approved</text>
+<text x="12.0" y="464.6" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">f3.2-cluster-ac-D-r0-s3001-20261207T111723Z: rep=0 seed=3001 kind=accepted_candidate statu</text>
+<text x="12.0" y="482.5" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">s=candidate approval=valid accepted=True p99=365019686.0</text>
+<text x="12.0" y="500.5" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#64748b" text-anchor="start" xml:space="preserve">... (r1..r4: 4 further accepted runs omitted) ...</text>
+<text x="12.0" y="518.4" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" font-weight="bold" xml:space="preserve">cell D: accepted=True (5/5 eligible)</text>
+</svg>
