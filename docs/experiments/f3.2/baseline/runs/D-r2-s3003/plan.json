@@ -1,0 +1,224 @@
+{
+  "analysis": {
+    "criteria": {
+      "max_body_mismatch": 0,
+      "max_fetch_errors": 0,
+      "max_generator_lag_p99_ns": 50000000,
+      "max_http_failed": 0,
+      "max_identity_mismatch": 0,
+      "max_measure_skipped": 0,
+      "max_missing": 0,
+      "max_reader_failures": 0,
+      "max_socket_events": 0,
+      "require_power": true
+    },
+    "p99_min_completions": 20,
+    "percentile_method": "nearest-rank"
+  },
+  "api_base": "https://f32-232707648221.style.dev",
+  "approved_utc": "2026-12-07T09:07:00Z",
+  "architecture": "A2",
+  "blocks": [
+    {
+      "order": [
+        "D",
+        "C"
+      ],
+      "rep": 0,
+      "seed": 3001
+    },
+    {
+      "order": [
+        "D",
+        "C"
+      ],
+      "rep": 1,
+      "seed": 3002
+    },
+    {
+      "order": [
+        "D",
+        "C"
+      ],
+      "rep": 2,
+      "seed": 3003
+    },
+    {
+      "order": [
+        "C",
+        "D"
+      ],
+      "rep": 3,
+      "seed": 3004
+    },
+    {
+      "order": [
+        "C",
+        "D"
+      ],
+      "rep": 4,
+      "seed": 3005
+    }
+  ],
+  "code_baseline_sha": "f012e7917f0de6bd2805ff722a0fa04a78b8c3fc",
+  "edge_ws_url": "wss://f32-232707648221.style.dev/v1/ws",
+  "f3load_sha256": "0f9f8e619bcc5703b0fd6046466d288499cdf0a46fb9af49756ef18092897a1c",
+  "git_sha": "bfd1ea3239fc6622857190c890fd0010e1f39550",
+  "owner_decisions": {
+    "db_pools": "stock_defaults (Option A: api 16/4, edge 12/4, worker 4/2)",
+    "workload_cell": "200x5 (Option A: 200 readers x 5 sends/s)"
+  },
+  "qualification_archive": "docs/experiments/f3.2/qualification/20261207-pilot-ladder/checksums.sha256",
+  "qualification_sha256": "40f7ddcb16444531aabd9b228f6ba733a135f0a906a07740728747ed25eec402",
+  "randomization_method": "balanced_paired_block_shuffle_seed_20261207",
+  "randomization_seed": 20261207,
+  "readers": 200,
+  "resources": {
+    "db_pools": {
+      "api": {
+        "conn_max_idle_time": "5m",
+        "conn_max_lifetime": "30m",
+        "max_idle": 4,
+        "max_open": 16
+      },
+      "edge": {
+        "conn_max_idle_time": "5m",
+        "conn_max_lifetime": "30m",
+        "max_idle": 4,
+        "max_open": 12
+      },
+      "worker": {
+        "conn_max_idle_time": "5m",
+        "conn_max_lifetime": "30m",
+        "max_idle": 2,
+        "max_open": 4
+      }
+    },
+    "guests": {
+      "api": {
+        "memory_gib": 4,
+        "roles": [
+          "api",
+          "worker",
+          "ingress"
+        ],
+        "vcpu": 2
+      },
+      "edge": {
+        "memory_gib": 4,
+        "roles": [
+          "edge"
+        ],
+        "vcpu": 2
+      },
+      "generator": {
+        "cgroup": "disabled_bare_host",
+        "memory_gib": 4,
+        "vcpu": 2
+      },
+      "postgres": {
+        "image": "postgres:15-alpine@sha256:5fe8ca7fc662071188c30271cb870d1ce9a6ec4578c934b064697ae77a9241e1",
+        "memory_gib": 8,
+        "pg_stat_statements": true,
+        "track_io_timing": true,
+        "vcpu": 4
+      },
+      "redis": {
+        "container_cpus": 1.0,
+        "container_mem_limit_gib": 2,
+        "container_memswap_limit_gib": 2,
+        "image": "redis:alpine@sha256:2afba59292f25f5d1af200496db41bea2c6c816b059f57ae74703a50a03a27d0",
+        "memory_gib": 4,
+        "monitor_acl": "resetchannels -@all +ping +info +pubsub|numsub",
+        "vcpu": 2
+      }
+    },
+    "provider": "freestyle_free"
+  },
+  "run_kind": "accepted_candidate",
+  "schema_version": 1,
+  "status": "owner_approved_frozen_spec",
+  "trials": [
+    {
+      "cell": "D",
+      "rep": 0,
+      "seed": 3001
+    },
+    {
+      "cell": "C",
+      "rep": 0,
+      "seed": 3001
+    },
+    {
+      "cell": "D",
+      "rep": 1,
+      "seed": 3002
+    },
+    {
+      "cell": "C",
+      "rep": 1,
+      "seed": 3002
+    },
+    {
+      "cell": "D",
+      "rep": 2,
+      "seed": 3003
+    },
+    {
+      "cell": "C",
+      "rep": 2,
+      "seed": 3003
+    },
+    {
+      "cell": "C",
+      "rep": 3,
+      "seed": 3004
+    },
+    {
+      "cell": "D",
+      "rep": 3,
+      "seed": 3004
+    },
+    {
+      "cell": "C",
+      "rep": 4,
+      "seed": 3005
+    },
+    {
+      "cell": "D",
+      "rep": 4,
+      "seed": 3005
+    }
+  ],
+  "validity": {
+    "max_generator_host_cpu_pct": 70.0,
+    "max_ntp_steps": 0,
+    "max_oom_kill_delta": 0,
+    "max_slow_consumer_closes": 0,
+    "max_steal_pct": 1.0,
+    "max_swap_delta": 0,
+    "min_interior_coverage_ratio": 0.85,
+    "note_runtime_materialization": "Before launching trials in a clean window, materialize an ignored approved-plan.json under .local/ combining this manifest with exact runtime git_sha (=HEAD), f3load_sha256, api_base, and edge_ws_url, then pass its SHA-256 to --approved-plan-sha256.",
+    "require_probes_present": true,
+    "require_telemetry_pass": true,
+    "reset_before_every_trial": true,
+    "strict_redis_cap": true
+  },
+  "workload": {
+    "arrival": "fixed",
+    "drain_seconds": 10,
+    "fetch_retry_millis": 5,
+    "fetch_timeout_millis": 2000,
+    "history_page_limit": 100,
+    "max_in_flight": 256,
+    "measure_seconds": 120,
+    "offered_rate_per_second": 5,
+    "payload_mix": [
+      1
+    ],
+    "payload_sizes": [
+      128
+    ],
+    "warmup_seconds": 30
+  }
+}

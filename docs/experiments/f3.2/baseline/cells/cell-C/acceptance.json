@@ -1,0 +1,54 @@
+{
+  "accepted": false,
+  "accepted_run_ids": [],
+  "approval_sha256_by_run": {
+    "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": null,
+    "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": null,
+    "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": null,
+    "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": null,
+    "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": null
+  },
+  "cell": "C",
+  "contract": "f3.2-cell-acceptance/v1",
+  "criteria_sha256_by_run": {
+    "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+    "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+    "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+    "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d",
+    "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": "65221d64579d215a873876beebf2f298cfcfd6fea10f27fade1bea6777d5747d"
+  },
+  "eligible_run_ids": [
+    "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z",
+    "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z",
+    "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z",
+    "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z",
+    "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z"
+  ],
+  "incomplete_run_ids": [],
+  "not_eligible_run_ids": [],
+  "note": "A trial is accepted only when qualification.status=candidate and run_dir/approval.json matches both its qualification SHA-256 and criteria SHA-256 with decision=accept. Analysis alone never accepts a trial.",
+  "owner_approval_required": true,
+  "qualification_sha256_by_run": {
+    "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z": "54fa74fa9d492877e0785af4a088cd3fc5c65f7b282a516a5a0f0a259c50c8b0",
+    "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z": "724d71eca86fcad074d16abe333c377d592acb5e61a4c89269f0baf26b0febad",
+    "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z": "d45f208b7ebea18cb621d93ee650f93e6f14dbd9946fe25cde5448b1ca549bc8",
+    "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z": "5c685e54138d138bfcbee20a168b370536709c02c8d7d7c39820c0edfca92274",
+    "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z": "6a04610e2281c98595d258ad86f0099630039642aceb5b210e1fe1c112d80e41"
+  },
+  "reasons": [
+    "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z: owner approval missing or invalid",
+    "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z: owner approval missing or invalid",
+    "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z: owner approval missing or invalid",
+    "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z: owner approval missing or invalid",
+    "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z: owner approval missing or invalid"
+  ],
+  "rejected_by_owner_run_ids": [],
+  "rejected_run_ids": [],
+  "unapproved_run_ids": [
+    "f3.2-cluster-ac-C-r0-s3001-20261207T102455Z",
+    "f3.2-cluster-ac-C-r1-s3002-20261207T103509Z",
+    "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z",
+    "f3.2-cluster-ac-C-r3-s3004-20261207T105104Z",
+    "f3.2-cluster-ac-C-r4-s3005-20261207T110109Z"
+  ]
+}

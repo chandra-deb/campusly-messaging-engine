@@ -1,0 +1,2 @@
+trial: run=f3.2-cluster-ac-C-r1-s3002-20261207T103509Z rep=1 readers=200 rate=5.000
+trial: done

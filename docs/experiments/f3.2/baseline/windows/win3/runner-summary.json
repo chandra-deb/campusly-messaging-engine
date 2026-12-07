@@ -1,0 +1,21 @@
+{
+  "window": "/home/chandra/Projects/campusly-messaging-f3.2/.local/f3.2/baseline/cluster-20261207T112458Z-win3",
+  "attempts": [
+    {
+      "attempt": 1,
+      "tag": "w3-a1-C-r2-s3003",
+      "cell": "C",
+      "rep": 2,
+      "seed": 3003,
+      "exit_code": 0,
+      "elapsed_s": 278.79,
+      "finished_utc": "2026-12-07T11:32:06Z",
+      "run_id": "f3.2-cluster-ac-C-r2-s3003-20261207T112729Z",
+      "run_dir": "/home/chandra/Projects/campusly-messaging-f3.2/.local/f3.2/baseline/cluster-20261207T112458Z-win3/private/runs/f3.2-cluster-ac-C-r2-s3003-20261207T112729Z",
+      "recovery_errors": {}
+    }
+  ],
+  "succeeded": true,
+  "abort_reason": null,
+  "teardown_ok": true
+}

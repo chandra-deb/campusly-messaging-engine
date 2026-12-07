@@ -1,0 +1,73 @@
+{
+  "run_id": "f3.2-cluster-ac-C-r2-s3003-20261207T104601Z",
+  "run_kind": "accepted_candidate",
+  "cell": "C",
+  "rep": 2,
+  "seed": 3003,
+  "plan_sha256": "eb21b52a3010a76bc894e14c23e1aa1de755063c28435b371476b99fd079ad82",
+  "telemetry_enabled": true,
+  "clock_measurements": {
+    "api": {
+      "t0_ns": 1796640417267324376,
+      "t1_ns": 1796640417647596585,
+      "guest_ns": 1796640417558224365,
+      "rtt_ns": 380272209,
+      "skew_ns": 100763885,
+      "sync_uncertainty_ns": 290899989
+    },
+    "edge": {
+      "t0_ns": 1796640420782529222,
+      "t1_ns": 1796640421188186767,
+      "guest_ns": 1796640421098348436,
+      "rtt_ns": 405657545,
+      "skew_ns": 112990442,
+      "sync_uncertainty_ns": 315819214
+    },
+    "postgres": {
+      "t0_ns": 1796640421188214005,
+      "t1_ns": 1796640421595338355,
+      "guest_ns": 1796640421498040803,
+      "rtt_ns": 407124350,
+      "skew_ns": 106264623,
+      "sync_uncertainty_ns": 309826798
+    },
+    "redis": {
+      "t0_ns": 1796640425171400273,
+      "t1_ns": 1796640425700196583,
+      "guest_ns": 1796640425606184780,
+      "rtt_ns": 528796310,
+      "skew_ns": 170386352,
+      "sync_uncertainty_ns": 434784507
+    },
+    "generator": {
+      "t0_ns": 1796640426589660177,
+      "t1_ns": 1796640427113356331,
+      "guest_ns": 1796640427019490238,
+      "rtt_ns": 523696154,
+      "skew_ns": 167981984,
+      "sync_uncertainty_ns": 429830061
+    }
+  },
+  "remove_guest_credentials": 0,
+  "generator_evidence": {
+    "bytes": 4611033,
+    "sha256": "b7c681ed35a560380ec0e5e5350c0f3a11d5843626702b75f22ede07f5c5d973"
+  },
+  "probes": {
+    "generator": {
+      "records": 84,
+      "run_records": 84,
+      "bytes": 85123
+    },
+    "internal": {
+      "records": 245,
+      "run_records": 245,
+      "bytes": 217943
+    }
+  },
+  "trial_exit": 0,
+  "recovery_errors": {
+    "stop_observers": "URLError",
+    "telemetry": "incomplete or foreign postgres telemetry stream"
+  }
+}

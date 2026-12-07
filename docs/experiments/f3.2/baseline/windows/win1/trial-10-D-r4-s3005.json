@@ -1,0 +1,99 @@
+{
+  "cell": "D",
+  "clock_measurements": {
+    "api": {
+      "guest_ns": 1796641663703257563,
+      "rtt_ns": 421166665,
+      "skew_ns": 119850132,
+      "sync_uncertainty_ns": 330433464,
+      "t0_ns": 1796641663372824099,
+      "t1_ns": 1796641663793990764
+    },
+    "edge": {
+      "guest_ns": 1796641665682524452,
+      "rtt_ns": 408494450,
+      "skew_ns": 116158372,
+      "sync_uncertainty_ns": 320405597,
+      "t0_ns": 1796641665362118855,
+      "t1_ns": 1796641665770613305
+    },
+    "generator": {
+      "guest_ns": 1796641672320408834,
+      "rtt_ns": 401199218,
+      "skew_ns": 98493265,
+      "sync_uncertainty_ns": 299092874,
+      "t0_ns": 1796641672021315960,
+      "t1_ns": 1796641672422515178
+    },
+    "postgres": {
+      "guest_ns": 1796641668879389806,
+      "rtt_ns": 534079650,
+      "skew_ns": 177392376,
+      "sync_uncertainty_ns": 444432201,
+      "t0_ns": 1796641668434957605,
+      "t1_ns": 1796641668969037255
+    },
+    "redis": {
+      "guest_ns": 1796641670339285887,
+      "rtt_ns": 390148222,
+      "skew_ns": 105268500,
+      "sync_uncertainty_ns": 300342611,
+      "t0_ns": 1796641670038943276,
+      "t1_ns": 1796641670429091498
+    }
+  },
+  "generator_evidence": {
+    "bytes": 952900,
+    "sha256": "786ca8dda3a3ab7148b2010d43c476ac3128e1e1cc1e061571fd25575f647487"
+  },
+  "plan_sha256": "eb21b52a3010a76bc894e14c23e1aa1de755063c28435b371476b99fd079ad82",
+  "probes": {
+    "generator": {
+      "bytes": 85038,
+      "records": 84,
+      "run_records": 84
+    },
+    "internal": {
+      "bytes": 217934,
+      "records": 245,
+      "run_records": 245
+    }
+  },
+  "recovery_errors": {},
+  "remove_guest_credentials": 0,
+  "rep": 4,
+  "run_dir": "/home/chandra/Projects/campusly-messaging-f3.2/.local/f3.2/baseline/cluster-20261207T101933Z/private/runs/f3.2-cluster-ac-D-r4-s3005-20261207T110626Z",
+  "run_id": "f3.2-cluster-ac-D-r4-s3005-20261207T110626Z",
+  "run_kind": "accepted_candidate",
+  "seed": 3005,
+  "stop_observers": null,
+  "telemetry": {
+    "api": {
+      "bytes": 12484838,
+      "records": 163,
+      "run_records": 163
+    },
+    "edge": {
+      "bytes": 5490286,
+      "records": 165,
+      "run_records": 165
+    },
+    "generator": {
+      "bytes": 1871205,
+      "records": 166,
+      "run_records": 166
+    },
+    "postgres": {
+      "bytes": 19008569,
+      "records": 165,
+      "run_records": 165
+    },
+    "redis": {
+      "bytes": 4564840,
+      "records": 164,
+      "run_records": 164
+    }
+  },
+  "telemetry_enabled": true,
+  "trial_exit": 0
+}

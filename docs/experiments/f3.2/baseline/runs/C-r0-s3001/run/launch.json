@@ -1,0 +1,5 @@
+{
+  "command": "f3load trial --config <private> --out <run-dir>",
+  "f3load_sha256": "0f9f8e619bcc5703b0fd6046466d288499cdf0a46fb9af49756ef18092897a1c",
+  "started_utc": "2026-12-07T10:26:07.493852+00:00"
+}

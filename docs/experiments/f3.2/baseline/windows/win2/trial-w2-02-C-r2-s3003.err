@@ -1,0 +1,18 @@
+exit=1
+STDOUT:
+
+STDERR:
+Lab action failed (URLError)
+Traceback (most recent call last):
+  File "/home/chandra/Projects/campusly-messaging-f3.2/scripts/f3.2/cluster.py", line 1167, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/chandra/Projects/campusly-messaging-f3.2/scripts/f3.2/cluster.py", line 1156, in main
+    result = trial(api, state, private, journal, args.plan, args.cell,
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/chandra/Projects/campusly-messaging-f3.2/scripts/f3.2/cluster.py", line 904, in trial
+    subprocess.run(prepare_cmd, check=True, env={**os.environ, "no_proxy": domain, "NO_PROXY": domain})
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/usr/bin/python3', '-B', '/home/chandra/Projects/campusly-messaging-f3.2/scripts/f3.2/trial.py', 'prepare', '--plan', '/home/chandra/Projects/campusly-messaging-f3.2/.local/f3.2/baseline/cluster-20261207T111445Z-win2/private/approved-plan.json', '--run-id', 'f3.2-cluster-ac-C-r2-s3003-20261207T112246Z', '--cell', 'C', '--rep', '2', '--seed', '3003', '--run-dir', '/home/chandra/Projects/campusly-messaging-f3.2/.local/f3.2/baseline/cluster-20261207T111445Z-win2/private/runs/f3.2-cluster-ac-C-r2-s3003-20261207T112246Z', '--private-config', '/home/chandra/Projects/campusly-messaging-f3.2/.local/f3.2/baseline/cluster-20261207T111445Z-win2/private/config-f3.2-cluster-ac-C-r2-s3003-20261207T112246Z.json', '--issuer-dir', '/home/chandra/Projects/campusly-messaging-f3.2/.local/issuer', '--devissuer', '/home/chandra/Projects/campusly-messaging-f3.2/.local/devissuer', '--api', 'https://f32-d13d335312e8.style.dev', '--websocket', 'wss://f32-d13d335312e8.style.dev/v1/ws', '--approved-plan-sha256', 'dfafd1b5aeb90302a8061963843f50dca6c006428f7cdf0625157f4456495c0b']' returned non-zero exit status 1.
+
