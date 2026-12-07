@@ -358,6 +358,15 @@ def deploy(api: freestyle.Freestyle, state: dict, private: Path) -> dict:
         report["guests"][role] = {"files": sorted(uploads),
                                  "image": image_id if role in ("api", "edge") else None}
 
+    # The generator runs no Compose project, but it does run the collector.
+    execute(api, state, "generator",
+            f"set -eu; mkdir -p {REMOTE}/telemetry-tool; chmod 700 {REMOTE}")
+    upload(api, state, "generator", telemetry_archive(private),
+           f"{REMOTE}/telemetry.tar.gz")
+    take_ownership(api, state, "generator")
+    execute(api, state, "generator",
+            f"set -eu; tar -xzf {REMOTE}/telemetry.tar.gz -C {REMOTE}/telemetry-tool")
+
     execute(api, state, "postgres", f"set -eu\n{compose('postgres', 'up -d --remove-orphans')}")
     report["postgres"] = wait_service(api, state, "postgres", "db")
     wait_database(api, state)
