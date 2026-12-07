@@ -220,6 +220,11 @@ func runOffers(ctx context.Context, cfg *Config, rooms []Room, window sendWindow
 	}
 	wg.Wait()
 	actualEnd := MonotonicNS()
+	if trial && actualEnd < measureEnd {
+		// The measure phase ends at its scheduled boundary; the event and
+		// send.done must carry the same boundary value.
+		actualEnd = measureEnd
+	}
 	done.ActualEndNS = actualEnd
 	done.Offered, done.Sent, done.Failed, done.Skipped = index, sent.Load(), failed.Load(), skipped
 	if trial {

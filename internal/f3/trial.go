@@ -142,12 +142,6 @@ func RunTrial(parent context.Context, cfg *Config, outDir string) (result error)
 	if cfg.Workload.DrainSeconds > 0 {
 		sleepUntil(ctx, window.MeasureEndNS)
 	}
-	// The measure phase ends at its scheduled boundary even when the last
-	// offer completed earlier. Readers derive their drain deadline from
-	// this value, so leaving it at the last send would shorten the drain.
-	if done.ActualEndNS < window.MeasureEndNS {
-		done.ActualEndNS = window.MeasureEndNS
-	}
 	if err := writeMarker(runDir, "send.done", done); err != nil {
 		return err
 	}

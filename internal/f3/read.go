@@ -446,7 +446,10 @@ func catchUp(
 			fetchCount := attempts[message.Seq]
 			var hint *int64
 			if message.Seq != target {
-				fetchCount++ // The request that applied this body targeted another sequence.
+				// A body piggybacked on another sequence's fetch was
+				// recovered, not delivered by its own hint.
+				record.Trigger = "recovery"
+				fetchCount++
 			} else if hintNS > 0 {
 				hint = &hintNS
 			}
