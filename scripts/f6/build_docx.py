@@ -71,7 +71,7 @@ DEFAULTS = {
     "school": "School of Computer Science (CIE)",
     "major": "Computer Science and Technology",
     "year": "2023",
-    "class_name": "Class(1)",
+    "class_name": "1",
     "student_name": "Barmon Chandra Deb",
     "student_id": "202353080101",
     "date": "7th December 2026",
@@ -1765,7 +1765,7 @@ def cover_table(metadata: dict[str, str]) -> str:
                 first_line=0,
                 left=0,
             )
-            + run(value, 28, bold=True, underline=True)
+            + run(value, 28, bold=True)
             + "</w:p>"
         )
         out.append(
@@ -1830,9 +1830,9 @@ def cover_xml(metadata: dict[str, str], title: str) -> str:
                 + '" w:cs="'
                 + TNR
                 + '"/><w:b/><w:bCs/><w:sz w:val="32"/><w:szCs w:val="32"/>'
-                '<w:u w:val="single"/></w:rPr><w:br/></w:r>'
+                "</w:rPr><w:br/></w:r>"
             )
-        title_runs += run(line, 32, bold=True, underline=True)
+        title_runs += run(line, 32, bold=True)
     out.append(
         para(
             "".join(title_runs),

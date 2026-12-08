@@ -1,6 +1,7 @@
 # Supervisor Walkthrough — Viva Cheat Sheet
 
-**Prepared for Professor Xingpo Ma** · Barmon Chandra Deb · 202353080101 · Introduction to Cloud Computing
+**Prepared for Professor Xingpo Ma** · Barmon Chandra Deb · 202353080101 · Introduction to Cloud Computing  
+**Public repository:** https://github.com/chandra-deb/campusly-messaging-engine
 
 **Opening (30 s).** “I separated durable message authority from live delivery. PostgreSQL owns the commit, a leased outbox hands a metadata-only hint to ephemeral Redis Pub/Sub, and a read-only WebSocket edge revalidates membership before every write. The headline is bottleneck migration: the broker stays below 6.1% of one vCPU and SQL at most 4.8% of four vCPUs (3.8%–4.7% rounded), while stock Go pool churn dominates handler latency.”
 
