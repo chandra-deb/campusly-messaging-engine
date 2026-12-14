@@ -1,0 +1,16 @@
+=== Cell C (exit=0) ===
+f3.2-cluster-ac-C-r0-s3001-20261207T102455Z: rep=0 seed=3001 kind=accepted_candidate status=candidate approval=valid accepted=True p99=448823348.0
+f3.2-cluster-ac-C-r1-s3002-20261207T103509Z: rep=1 seed=3002 kind=accepted_candidate status=candidate approval=valid accepted=True p99=534100449.0
+f3.2-cluster-ac-C-r2-s3003-20261207T112729Z: rep=2 seed=3003 kind=accepted_candidate status=candidate approval=valid accepted=True p99=583659403.0
+f3.2-cluster-ac-C-r3-s3004-20261207T105104Z: rep=3 seed=3004 kind=accepted_candidate status=candidate approval=valid accepted=True p99=463961095.0
+f3.2-cluster-ac-C-r4-s3005-20261207T110109Z: rep=4 seed=3005 kind=accepted_candidate status=candidate approval=valid accepted=True p99=507858191.0
+cell C: accepted=True (5/5 eligible)
+outputs: /home/chandra/.t3/userdata/antigravity-tmp/ac0a3dfd6ddd/run-m4F0kc/f6-agg-C-ftcssxde/out
+=== Cell D (exit=0) ===
+f3.2-cluster-ac-D-r0-s3001-20261207T111723Z: rep=0 seed=3001 kind=accepted_candidate status=candidate approval=valid accepted=True p99=365019686.0
+f3.2-cluster-ac-D-r1-s3002-20261207T102943Z: rep=1 seed=3002 kind=accepted_candidate status=candidate approval=valid accepted=True p99=353815503.0
+f3.2-cluster-ac-D-r2-s3003-20261207T104053Z: rep=2 seed=3003 kind=accepted_candidate status=candidate approval=valid accepted=True p99=359623493.0
+f3.2-cluster-ac-D-r3-s3004-20261207T105605Z: rep=3 seed=3004 kind=accepted_candidate status=candidate approval=valid accepted=True p99=360577387.0
+f3.2-cluster-ac-D-r4-s3005-20261207T110626Z: rep=4 seed=3005 kind=accepted_candidate status=candidate approval=valid accepted=True p99=404856547.0
+cell D: accepted=True (5/5 eligible)
+outputs: /home/chandra/.t3/userdata/antigravity-tmp/ac0a3dfd6ddd/run-m4F0kc/f6-agg-D-njog8eb_/out

@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="787" viewBox="0 0 740 787" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+<rect x="0" y="0" width="740" height="787" fill="#ffffff"/>
+<rect x="0.5" y="0.5" width="739.0" height="786.0" fill="#fcfcfd" stroke="#cbd5e1" stroke-width="1.00"/>
+<rect x="1.0" y="1.0" width="738.0" height="29.0" fill="#eef1f5" stroke="none" stroke-width="1.00"/>
+<line x1="1.0" y1="30.0" x2="739.0" y2="30.0" stroke="#cbd5e1" stroke-width="1.00" stroke-linecap="butt"/>
+<text x="12.0" y="19.5" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11.5" fill="#475569" text-anchor="start">File</text>
+<text x="40.0" y="19.5" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11.5" fill="#475569" text-anchor="start">Edit</text>
+<text x="70.0" y="19.5" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11.5" fill="#475569" text-anchor="start">View</text>
+<text x="370.0" y="19.5" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11.8" fill="#1e293b" text-anchor="middle" font-weight="bold">chandra@deb: ~/Projects/campusly-messaging</text>
+<line x1="676.0" y1="15.0" x2="684.0" y2="15.0" stroke="#475569" stroke-width="1.20" stroke-linecap="butt"/>
+<line x1="680.0" y1="11.0" x2="680.0" y2="19.0" stroke="#475569" stroke-width="1.20" stroke-linecap="butt"/>
+<line x1="698.4" y1="18.6" x2="705.6" y2="11.4" stroke="#475569" stroke-width="1.15" stroke-linecap="butt"/>
+<line x1="702.6" y1="11.4" x2="705.6" y2="11.4" stroke="#475569" stroke-width="1.15" stroke-linecap="butt"/>
+<line x1="705.6" y1="11.4" x2="705.6" y2="14.4" stroke="#475569" stroke-width="1.15" stroke-linecap="butt"/>
+<line x1="698.4" y1="18.6" x2="701.4" y2="18.6" stroke="#475569" stroke-width="1.15" stroke-linecap="butt"/>
+<line x1="698.4" y1="18.6" x2="698.4" y2="15.6" stroke="#475569" stroke-width="1.15" stroke-linecap="butt"/>
+<line x1="719.4" y1="11.4" x2="726.6" y2="18.6" stroke="#475569" stroke-width="1.20" stroke-linecap="butt"/>
+<line x1="726.6" y1="11.4" x2="719.4" y2="18.6" stroke="#475569" stroke-width="1.20" stroke-linecap="butt"/>
+<text x="12.0" y="54.2" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" xml:space="preserve"><tspan fill="#1b5e3c" font-weight="bold">chandra@deb</tspan><tspan fill="#1e293b">:</tspan><tspan fill="#1f4e79" font-weight="bold">~/Projects/campusly-messaging</tspan><tspan fill="#1e293b">$ </tspan><tspan fill="#111827">python3 -B deployments/cluster/verify_static.py</tspan></text>
+<text x="12.0" y="72.2" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">[PASS] edge holds no worker publish credential</text>
+<text x="12.0" y="90.1" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">[PASS] edge holds no test or monitor credential</text>
+<text x="12.0" y="108.1" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">[PASS] edge holds no database owner credential</text>
+<text x="12.0" y="126.0" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#64748b" text-anchor="start" xml:space="preserve">... (59 further PASS checks omitted) ...</text>
+<text x="12.0" y="144.0" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">[PASS] database mounts telemetry init read-only</text>
+<text x="12.0" y="161.9" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">[PASS] ingress disables request logging</text>
+<text x="12.0" y="179.9" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" font-weight="bold" xml:space="preserve">64/64 checks passed</text>
+<text x="12.0" y="208.9" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" xml:space="preserve"><tspan fill="#1b5e3c" font-weight="bold">chandra@deb</tspan><tspan fill="#1e293b">:</tspan><tspan fill="#1f4e79" font-weight="bold">~/Projects/campusly-messaging</tspan><tspan fill="#1e293b">$ </tspan><tspan fill="#111827">make check</tspan></text>
+<text x="12.0" y="226.9" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">go vet ./...</text>
+<text x="12.0" y="244.9" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">go test -race -count=1 ./...</text>
+<text x="12.0" y="262.8" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">ok    campusly.dev/messaging/cmd/devissuer  1.051s</text>
+<text x="12.0" y="280.8" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">?     campusly.dev/messaging/cmd/f3load [no test files]</text>
+<text x="12.0" y="298.7" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">ok    campusly.dev/messaging/cmd/messaging  1.076s</text>
+<text x="12.0" y="316.7" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">ok    campusly.dev/messaging/internal/broker  2.014s</text>
+<text x="12.0" y="334.6" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">ok    campusly.dev/messaging/internal/edge  5.889s</text>
+<text x="12.0" y="352.6" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">ok    campusly.dev/messaging/internal/f3  8.686s</text>
+<text x="12.0" y="370.5" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">ok    campusly.dev/messaging/internal/httpapi 1.480s</text>
+<text x="12.0" y="388.5" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">ok    campusly.dev/messaging/internal/identity  1.095s</text>
+<text x="12.0" y="406.4" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">ok    campusly.dev/messaging/internal/metrics 1.014s</text>
+<text x="12.0" y="424.4" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">ok    campusly.dev/messaging/internal/outbox  1.602s</text>
+<text x="12.0" y="442.3" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">ok    campusly.dev/messaging/internal/storage 1.091s</text>
+<text x="12.0" y="460.3" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">ok    campusly.dev/messaging/migrations 1.022s</text>
+<text x="12.0" y="478.2" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">(cd deployments/cluster/proxy &amp;&amp; go vet ./... &amp;&amp; go test -race -count=1 ./...)</text>
+<text x="12.0" y="496.2" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">ok    campusly.dev/messaging/f32proxy 1.364s</text>
+<text x="12.0" y="514.1" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">python3 -B -m unittest tests/test_sdk.py</text>
+<text x="12.0" y="532.1" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">Ran 63 tests in 7.637s</text>
+<text x="12.0" y="550.0" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">OK</text>
+<text x="12.0" y="568.0" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">python3 -B docs/experiments/f3.1/analysis/test_analysis.py</text>
+<text x="12.0" y="585.9" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">Ran 16 tests in 0.144s</text>
+<text x="12.0" y="603.9" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">OK</text>
+<text x="12.0" y="621.8" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">python3 -B docs/experiments/f3.2/analysis/test_analysis.py</text>
+<text x="12.0" y="639.8" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">Ran 44 tests in 0.501s</text>
+<text x="12.0" y="657.7" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">OK</text>
+<text x="12.0" y="675.7" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">python3 -B docs/experiments/f3.2/analysis/test_telemetry_analysis.py</text>
+<text x="12.0" y="693.7" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">Ran 41 tests in 2.774s</text>
+<text x="12.0" y="711.6" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">OK</text>
+<text x="12.0" y="729.6" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">python3 -B -m unittest discover -s scripts/f3.2/telemetry/tests -t scripts/f3.2/telemetry</text>
+<text x="12.0" y="747.5" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1e293b" text-anchor="start" xml:space="preserve">Ran 77 tests in 7.957s</text>
+<text x="12.0" y="765.5" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13.2" fill="#1b5e3c" text-anchor="start" xml:space="preserve">OK</text>
+</svg>

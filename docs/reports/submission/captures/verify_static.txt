@@ -1,0 +1,66 @@
+[PASS] edge holds no worker publish credential
+[PASS] edge holds no test or monitor credential
+[PASS] edge holds no database owner credential
+[PASS] api holds no edge subscribe credential
+[PASS] api holds no database owner credential
+[PASS] postgres holds no broker credential
+[PASS] redis holds no database credential
+[PASS] both engine hosts receive the engine image
+[PASS] telemetry env carries only service URLs
+[PASS] telemetry broker URL uses the read-only monitor user
+[PASS] generator carries no telemetry credential
+[PASS] only database and broker receive a telemetry env
+[PASS] database receives telemetry password
+[PASS] other roles receive no telemetry database secret
+[PASS] API and edge receive no broker monitor secret
+[PASS] stale API and edge telemetry credentials removed
+[PASS] rendered credential files are mode 0600
+[PASS] database collector uses dedicated loopback role
+[PASS] broker collector uses dedicated loopback role
+[PASS] database uploads telemetry initialization
+[PASS] proxy listens on all interfaces
+[PASS] database binds the private address
+[PASS] broker binds the private address
+[PASS] edge binds the private address
+[PASS] edge upstream is the private edge
+[PASS] ingress image is pinned
+[PASS] edge upstream is an IP literal
+[PASS] postgres compose resolves
+[PASS] redis compose resolves
+[PASS] api compose resolves
+[PASS] edge compose resolves
+[PASS] api read-only
+[PASS] api drops every capability
+[PASS] api forbids privilege escalation
+[PASS] worker read-only
+[PASS] worker drops every capability
+[PASS] worker forbids privilege escalation
+[PASS] migrate read-only
+[PASS] migrate drops every capability
+[PASS] migrate forbids privilege escalation
+[PASS] ingress read-only
+[PASS] ingress drops every capability
+[PASS] ingress forbids privilege escalation
+[PASS] edge read-only
+[PASS] edge drops every capability
+[PASS] edge forbids privilege escalation
+[PASS] redis read-only
+[PASS] redis drops every capability
+[PASS] redis forbids privilege escalation
+[PASS] db port 5432 has exact bindings
+[PASS] redis port 6379 has exact bindings
+[PASS] api port 8090 has exact bindings
+[PASS] worker port 8091 has exact bindings
+[PASS] edge port 8093 has exact bindings
+[PASS] ingress port 8094 has exact bindings
+[PASS] broker CPU capped at one vCPU
+[PASS] broker memory capped at two GiB
+[PASS] broker swap capped at two GiB
+[PASS] monitor ACL clears channel grants
+[PASS] monitor ACL permits only PUBSUB NUMSUB
+[PASS] database preloads statement statistics
+[PASS] database enables query IDs
+[PASS] database mounts telemetry init read-only
+[PASS] ingress disables request logging
+
+64/64 checks passed
