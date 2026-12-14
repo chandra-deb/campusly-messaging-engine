@@ -74,6 +74,7 @@ services:
       APP_ID: demo
       PUBLIC_KEYS_FILE: /public.json
       LISTEN_ADDR: 0.0.0.0:8090
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
     volumes:
       - ./.local/issuer/public.json:/public.json:ro
     ports:
@@ -108,6 +109,7 @@ services:
       PUBLIC_KEYS_FILE: /public.json
       WS_LISTEN_ADDR: 0.0.0.0:8092
       OPS_LISTEN_ADDR: 0.0.0.0:8093
+      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:-}
       REDIS_URL: redis://edge:${REDIS_EDGE_PASSWORD:?run make prepare}@redis:6379/0
     volumes:
       - ./.local/issuer/public.json:/public.json:ro

@@ -48,6 +48,8 @@ type API struct {
 	Store      Store
 	ReadyCheck func(context.Context) error
 	Auth       *identity.Verifier
+	// AllowedOrigins is the exact-origin HTTP CORS allowlist.
+	AllowedOrigins []string
 	// DBStats, when set before serving, exposes database pool gauges on /metrics.
 	DBStats      func() sql.DBStats
 	requests     atomic.Uint64
@@ -81,6 +83,8 @@ const (
 	opDeclineInvitation
 	opNotFound
 	opMethodNotAllowed
+	opCORSPreflight
+	opCORSRejected
 	operationCount
 )
 
@@ -101,6 +105,8 @@ var operationNames = [operationCount]string{
 	opDeclineInvitation:   "decline_invitation",
 	opNotFound:            "not_found",
 	opMethodNotAllowed:    "method_not_allowed",
+	opCORSPreflight:       "cors_preflight",
+	opCORSRejected:        "cors_rejected",
 }
 
 type durationRoute int
@@ -131,6 +137,8 @@ var operationDurationRoutes = [operationCount]durationRoute{
 	opDeclineInvitation:   durationOther,
 	opNotFound:            durationOther,
 	opMethodNotAllowed:    durationOther,
+	opCORSPreflight:       durationOther,
+	opCORSRejected:        durationOther,
 }
 
 type statusClass int
@@ -309,7 +317,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/invitations/{invite_id}/accept", a.authorize(opAcceptInvitation, "join", false, a.acceptInvitation))
 	mux.HandleFunc("POST /v1/invitations/{invite_id}/decline", a.authorize(opDeclineInvitation, "join", false, a.declineInvitation))
 
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return a.wrapCORS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.RequestURI == "*" {
 			mux.ServeHTTP(w, r)
@@ -358,7 +366,7 @@ func (a *API) Handler() http.Handler {
 		default:
 			mux.ServeHTTP(w, r)
 		}
-	})
+	}))
 }
 
 func (a *API) authorize(opName operationID, scope string, serviceOnly bool, op operation) http.HandlerFunc {

@@ -1233,6 +1233,36 @@ func TestParseEdgeConfigInvalidBrokerKeepalive(t *testing.T) {
 	}
 }
 
+func TestParseAPIAllowedOrigins(t *testing.T) {
+	origins, err := parseAPIAllowedOrigins(envFrom(map[string]string{}))
+	if err != nil || origins != nil {
+		t.Fatalf("unset CORS_ALLOWED_ORIGINS = %v, %v; want nil, nil", origins, err)
+	}
+
+	origins, err = parseAPIAllowedOrigins(envFrom(map[string]string{
+		"CORS_ALLOWED_ORIGINS": " HTTP://EXAMPLE.COM:8080, http://example.com:8080, https://[2001:DB8::1], https://localhost ",
+	}))
+	want := []string{"http://example.com:8080", "https://[2001:db8::1]", "https://localhost"}
+	if err != nil || !reflect.DeepEqual(origins, want) {
+		t.Fatalf("parseAPIAllowedOrigins = %v, %v; want %v, nil", origins, err, want)
+	}
+
+	for _, raw := range []string{
+		" ", "null", "http://", "http://x/", "http://x?", "http://x#", "http://x/a",
+		"http://x:65536", "http://x:", "http://x:+80", "http://x:abc", "ftp://x",
+		"http://*.example.com", "http://user@x", "http://x%2e", "http://é.com",
+		"http://[::1%25eth0]", "http://[::1]x", "http://::1", "https://x,,https://y", "https://x,",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			_, err := parseAPIAllowedOrigins(envFrom(map[string]string{"CORS_ALLOWED_ORIGINS": raw}))
+			assertEdgeConfigError(t, err, "invalid CORS_ALLOWED_ORIGINS")
+			if strings.Contains(err.Error(), raw) && raw != " " && raw != "," {
+				t.Fatalf("error leaked raw origin %q: %q", raw, err.Error())
+			}
+		})
+	}
+}
+
 func TestEdgePoolDefaults(t *testing.T) {
 	if defaultEdgeMaxOpenConns != 12 || defaultEdgeMaxIdleConns != 4 {
 		t.Fatalf("edge pool defaults = %d/%d, want 12/4", defaultEdgeMaxOpenConns, defaultEdgeMaxIdleConns)
