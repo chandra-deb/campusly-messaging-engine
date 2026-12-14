@@ -433,3 +433,27 @@ func TestKeepaliveBlockedWrite(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeHintEventTypes(t *testing.T) {
+	at := time.Date(2026, 12, 5, 12, 0, 0, 123456000, time.UTC)
+	for _, eventType := range []string{EventTypeMessageCreated, EventTypeMessageRedacted} {
+		_, payload, err := EncodeHint(eventID, eventType, "app", roomID, 1, at)
+		if err != nil {
+			t.Fatalf("EncodeHint(%q): %v", eventType, err)
+		}
+		got, err := DecodeHint(payload)
+		want := Hint{1, strings.ToLower(eventID), eventType, "app", strings.ToLower(roomID), 1, "2026-12-05T12:00:00.123456Z"}
+		if err != nil || got != want {
+			t.Fatalf("DecodeHint = %+v, %v, want %+v", got, err, want)
+		}
+		for _, other := range []string{"", "message.redacted.v2", "message.deleted.v1", "Message.Redacted.v1", "message.redacted.v1 "} {
+			raw := strings.Replace(string(payload), eventType, other, 1)
+			if h, err := DecodeHint([]byte(raw)); err != ErrInvalidHint || h != (Hint{}) {
+				t.Errorf("DecodeHint accepted event type %q", other)
+			}
+			if _, _, err := EncodeHint(eventID, other, "app", roomID, 1, at); err != ErrInvalidHint {
+				t.Errorf("EncodeHint accepted event type %q", other)
+			}
+		}
+	}
+}

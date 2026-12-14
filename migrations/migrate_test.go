@@ -36,6 +36,7 @@ type stubDBState struct {
 	managerIndexExecs int
 	provisioningExecs int
 	outboxLeaseExecs  int
+	readinessExecs    int
 	updateExecs       int
 	insertExecs       int
 	commits           int
@@ -202,6 +203,8 @@ func (c *stubConn) ExecContext(ctx context.Context, query string, args []driver.
 		c.tx.provisioningExecs++
 	case q == strings.TrimSpace(outboxWorkerLease):
 		c.tx.outboxLeaseExecs++
+	case q == strings.TrimSpace(engineReadiness):
+		c.tx.readinessExecs++
 	default:
 		return nil, fmt.Errorf("unexpected exec SQL: %q", q)
 	}
@@ -276,6 +279,7 @@ type stubTx struct {
 	managerIndexExecs int
 	provisioningExecs int
 	outboxLeaseExecs  int
+	readinessExecs    int
 	updateExecs       int
 	insertExecs       int
 	queries           []string
@@ -294,6 +298,7 @@ func (t *stubTx) Commit() error {
 	s.managerIndexExecs += t.managerIndexExecs
 	s.provisioningExecs += t.provisioningExecs
 	s.outboxLeaseExecs += t.outboxLeaseExecs
+	s.readinessExecs += t.readinessExecs
 	s.updateExecs += t.updateExecs
 	s.insertExecs += t.insertExecs
 	s.committedQueries = append(s.committedQueries, t.queries...)
@@ -331,12 +336,13 @@ func (r *stubRows) Next(dest []driver.Value) error {
 func strPtr(s string) *string { return &s }
 
 func TestRegistryOrderAndChecksums(t *testing.T) {
-	if MinSupportedVersion != 4 || MaxSupportedVersion != 4 {
-		t.Fatalf("supported schema range = %d..%d, want 4..4", MinSupportedVersion, MaxSupportedVersion)
+	if MinSupportedVersion != 5 || MaxSupportedVersion != 5 {
+		t.Fatalf("supported schema range = %d..%d, want 5..5", MinSupportedVersion, MaxSupportedVersion)
 	}
 	list := Registry()
 	wantNames := []string{
 		"001_foundation", "002_group_manager_lookup", "003_invitations_discovery_provisioning", "004_outbox_worker_lease",
+		"005_engine_readiness",
 	}
 	if len(list) != len(wantNames) {
 		t.Fatalf("migration count = %d, want %d", len(list), len(wantNames))
@@ -368,7 +374,7 @@ func TestApplyFreshAndIdempotent(t *testing.T) {
 	state := &stubDBState{}
 	db := newStubDB(t, state)
 
-	// Apply all four migrations in one advisory-locked transaction.
+	// Apply all five migrations in one advisory-locked transaction.
 	if err := Apply(context.Background(), db); err != nil {
 		t.Fatalf("fresh Apply failed: %v", err)
 	}
@@ -376,9 +382,10 @@ func TestApplyFreshAndIdempotent(t *testing.T) {
 		t.Fatal("expected advisory transaction lock to be acquired")
 	}
 	if state.foundationExecs != 1 || state.managerIndexExecs != 1 || state.provisioningExecs != 1 ||
-		state.outboxLeaseExecs != 1 || state.insertExecs != 4 || state.commits != 1 {
-		t.Fatalf("unexpected fresh counts: foundation=%d index=%d provisioning=%d outbox=%d inserts=%d commits=%d",
-			state.foundationExecs, state.managerIndexExecs, state.provisioningExecs, state.outboxLeaseExecs, state.insertExecs, state.commits)
+		state.outboxLeaseExecs != 1 || state.readinessExecs != 1 || state.insertExecs != 5 || state.commits != 1 {
+		t.Fatalf("unexpected fresh counts: foundation=%d index=%d provisioning=%d outbox=%d readiness=%d inserts=%d commits=%d",
+			state.foundationExecs, state.managerIndexExecs, state.provisioningExecs, state.outboxLeaseExecs,
+			state.readinessExecs, state.insertExecs, state.commits)
 	}
 	insert := "INSERT INTO schema_versions(version, checksum) VALUES ($1, $2)"
 	want := []string{
@@ -386,20 +393,22 @@ func TestApplyFreshAndIdempotent(t *testing.T) {
 		strings.TrimSpace(groupManagerLookup), insert,
 		strings.TrimSpace(invitationsDiscoveryProvisioning), insert,
 		strings.TrimSpace(outboxWorkerLease), insert,
+		strings.TrimSpace(engineReadiness), insert,
 	}
 	if got := state.committedQueries; len(got) < len(want) || !slices.Equal(got[len(got)-len(want):], want) {
 		t.Fatal("expected all migrations in registry order, each followed by its version insert")
 	}
 	assertAppliedChecksums(t, state)
 
-	// Re-running at version 4 leaves every migration and checksum in place.
+	// Re-running at version 5 leaves every migration and checksum in place.
 	if err := Apply(context.Background(), db); err != nil {
 		t.Fatalf("idempotent Apply failed: %v", err)
 	}
 	if state.foundationExecs != 1 || state.managerIndexExecs != 1 || state.provisioningExecs != 1 ||
-		state.outboxLeaseExecs != 1 || state.insertExecs != 4 || state.updateExecs != 0 || state.commits != 2 {
-		t.Fatalf("unexpected idempotent counts: foundation=%d index=%d provisioning=%d outbox=%d inserts=%d updates=%d commits=%d",
-			state.foundationExecs, state.managerIndexExecs, state.provisioningExecs, state.outboxLeaseExecs, state.insertExecs, state.updateExecs, state.commits)
+		state.outboxLeaseExecs != 1 || state.readinessExecs != 1 || state.insertExecs != 5 || state.updateExecs != 0 || state.commits != 2 {
+		t.Fatalf("unexpected idempotent counts: foundation=%d index=%d provisioning=%d outbox=%d readiness=%d inserts=%d updates=%d commits=%d",
+			state.foundationExecs, state.managerIndexExecs, state.provisioningExecs, state.outboxLeaseExecs,
+			state.readinessExecs, state.insertExecs, state.updateExecs, state.commits)
 	}
 	assertAppliedChecksums(t, state)
 }
@@ -426,7 +435,7 @@ func TestApplyUpgradeFromVersion1(t *testing.T) {
 				t.Fatalf("upgrade Apply failed: %v", err)
 			}
 			if state.foundationExecs != 0 || state.managerIndexExecs != 1 || state.provisioningExecs != 1 ||
-				state.outboxLeaseExecs != 1 || state.updateExecs != tc.wantUpdates || state.insertExecs != 3 || state.commits != 1 {
+				state.outboxLeaseExecs != 1 || state.readinessExecs != 1 || state.updateExecs != tc.wantUpdates || state.insertExecs != 4 || state.commits != 1 {
 				t.Fatalf("unexpected upgrade counts: foundation=%d index=%d provisioning=%d outbox=%d updates=%d inserts=%d commits=%d",
 					state.foundationExecs, state.managerIndexExecs, state.provisioningExecs, state.outboxLeaseExecs,
 					state.updateExecs, state.insertExecs, state.commits)
@@ -439,8 +448,8 @@ func TestApplyUpgradeFromVersion1(t *testing.T) {
 	}
 }
 
-func TestApplyUpgradeFromVersion2Or3(t *testing.T) {
-	for _, version := range []int{2, 3} {
+func TestApplyUpgradeFromVersion2To4(t *testing.T) {
+	for _, version := range []int{2, 3, 4} {
 		t.Run(fmt.Sprintf("version_%d", version), func(t *testing.T) {
 			state := &stubDBState{
 				tableExists:     true,
@@ -451,8 +460,9 @@ func TestApplyUpgradeFromVersion2Or3(t *testing.T) {
 			if err := Apply(t.Context(), newStubDB(t, state)); err != nil {
 				t.Fatalf("upgrade Apply failed: %v", err)
 			}
-			if state.foundationExecs != 0 || state.managerIndexExecs != 0 || state.provisioningExecs != 3-version ||
-				state.outboxLeaseExecs != 1 || state.updateExecs != 0 || state.insertExecs != 4-version || state.commits != 1 {
+			if state.foundationExecs != 0 || state.managerIndexExecs != 0 || state.provisioningExecs != max(3-version, 0) ||
+				state.outboxLeaseExecs != min(4-version, 1) || state.readinessExecs != 1 || state.updateExecs != 0 ||
+				state.insertExecs != 5-version || state.commits != 1 {
 				t.Fatalf("unexpected upgrade counts: foundation=%d index=%d provisioning=%d outbox=%d updates=%d inserts=%d commits=%d",
 					state.foundationExecs, state.managerIndexExecs, state.provisioningExecs, state.outboxLeaseExecs,
 					state.updateExecs, state.insertExecs, state.commits)
@@ -469,6 +479,7 @@ func TestApplyMigrationFailureRollsBack(t *testing.T) {
 	}{
 		{"migration_003", "ALTER TABLE conversations"},
 		{"migration_004", "ALTER TABLE outbox"},
+		{"migration_005", "-- Schema v5"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			boom := errors.New("migration DDL failed")
@@ -529,6 +540,8 @@ func TestApplyChecksumMismatch(t *testing.T) {
 		{"version_3_rolls_back_legacy_backfill", 3, "", true},
 		{"version_4_different_hex", 4, strings.Repeat("a", 64), false},
 		{"version_4_rolls_back_legacy_backfill", 4, "", true},
+		{"version_5_different_hex", 5, strings.Repeat("a", 64), false},
+		{"version_5_rolls_back_legacy_backfill", 5, "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			versions := versionChecksums(tc.version)
@@ -571,13 +584,14 @@ func TestApplyUnsupportedSchema(t *testing.T) {
 		version int
 		rows    map[int]*string
 	}{
-		{"next_future_version", 5, map[int]*string{1: nil, 2: nil, 3: nil, 4: nil, 5: nil}},
+		{"next_future_version", 6, map[int]*string{1: nil, 2: nil, 3: nil, 4: nil, 5: nil, 6: nil}},
 		{"future_version", 99, map[int]*string{99: nil}},
 		{"unknown_low_version", 0, map[int]*string{0: nil}},
 		{"negative_version", -1, map[int]*string{-1: nil}},
 		{"missing_version_1", 2, map[int]*string{2: nil}},
 		{"missing_version_2", 3, map[int]*string{1: nil, 3: nil}},
 		{"missing_version_3", 4, map[int]*string{1: nil, 2: nil, 4: nil}},
+		{"missing_version_4", 5, map[int]*string{1: nil, 2: nil, 3: nil, 5: nil}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := &stubDBState{
@@ -604,10 +618,10 @@ func TestApplyUnsupportedSchema(t *testing.T) {
 }
 
 func TestCheckCompatibility(t *testing.T) {
-	t.Run("supported_version_4", func(t *testing.T) {
+	t.Run("supported_version_5", func(t *testing.T) {
 		state := &stubDBState{
 			tableExists: true,
-			versions:    versionChecksums(4),
+			versions:    versionChecksums(5),
 		}
 		db := newStubDB(t, state)
 		if err := CheckCompatibility(context.Background(), db); err != nil {
@@ -624,11 +638,13 @@ func TestCheckCompatibility(t *testing.T) {
 		{"unmigrated_f0", 1, map[int]*string{1: strPtr(Registry()[0].Checksum)}},
 		{"unmigrated_f1_1", 2, map[int]*string{1: nil, 2: nil}},
 		{"unmigrated_f1_2", 3, versionChecksums(3)},
+		{"unmigrated_f6", 4, versionChecksums(4)},
 		{"missing_version_1_gap", 2, map[int]*string{2: strPtr(Registry()[1].Checksum)}},
 		{"missing_version_2_gap", 3, map[int]*string{1: nil, 3: nil}},
 		{"missing_version_3_gap", 4, map[int]*string{1: nil, 2: nil, 4: nil}},
-		{"negative_and_version_4", 4, map[int]*string{-1: nil, 1: nil, 2: nil, 4: nil}},
-		{"next_future_version", 5, map[int]*string{1: nil, 2: nil, 3: nil, 4: nil, 5: nil}},
+		{"missing_version_4_gap", 5, map[int]*string{1: nil, 2: nil, 3: nil, 5: nil}},
+		{"negative_and_version_5", 5, map[int]*string{-1: nil, 1: nil, 2: nil, 3: nil, 5: nil}},
+		{"next_future_version", 6, map[int]*string{1: nil, 2: nil, 3: nil, 4: nil, 5: nil, 6: nil}},
 		{"future_version", 99, map[int]*string{1: nil, 2: nil, 99: nil}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

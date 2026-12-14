@@ -13,11 +13,12 @@ import (
 )
 
 const (
-	HintSchemaVersion       = 1
-	EventTypeMessageCreated = "message.created.v1"
-	TimestampLayout         = "2006-01-02T15:04:05.000000Z"
-	channelPrefix           = "messaging:v1:app:"
-	channelSeparator        = ":conv:"
+	HintSchemaVersion        = 1
+	EventTypeMessageCreated  = "message.created.v1"
+	EventTypeMessageRedacted = "message.redacted.v1"
+	TimestampLayout          = "2006-01-02T15:04:05.000000Z"
+	channelPrefix            = "messaging:v1:app:"
+	channelSeparator         = ":conv:"
 )
 
 var (
@@ -36,6 +37,10 @@ type Hint struct {
 	CreatedAt      string `json:"created_at"`
 }
 
+func validEventType(eventType string) bool {
+	return eventType == EventTypeMessageCreated || eventType == EventTypeMessageRedacted
+}
+
 func Channel(app, conversationID string) (string, error) {
 	if !appName.MatchString(app) || !uuid.MatchString(conversationID) {
 		return "", ErrInvalidHint
@@ -46,7 +51,7 @@ func Channel(app, conversationID string) (string, error) {
 func EncodeHint(eventID, eventType, app, conversationID string, seq int64, createdAt time.Time) (string, []byte, error) {
 	channel, err := Channel(app, conversationID)
 	utc := createdAt.UTC()
-	if err != nil || !uuid.MatchString(eventID) || eventType != EventTypeMessageCreated || seq <= 0 ||
+	if err != nil || !uuid.MatchString(eventID) || !validEventType(eventType) || seq <= 0 ||
 		createdAt.IsZero() || utc.Year() < 0 || utc.Year() > 9999 {
 		return "", nil, ErrInvalidHint
 	}
@@ -94,7 +99,8 @@ func DecodeHint(payload []byte) (Hint, error) {
 		return Hint{}, ErrInvalidHint
 	}
 
-	h := Hint{SchemaVersion: HintSchemaVersion, EventType: EventTypeMessageCreated}
+	h := Hint{SchemaVersion: HintSchemaVersion}
+	h.EventType, _ = fields["event_type"].(string)
 	h.EventID, _ = fields["event_id"].(string)
 	h.ConversationID, _ = fields["conversation_id"].(string)
 	h.App, _ = fields["app"].(string)
@@ -103,7 +109,7 @@ func DecodeHint(payload []byte) (Hint, error) {
 	var err error
 	h.Sequence, err = seq.Int64()
 	if err != nil || h.Sequence <= 0 || fields["schema_version"] != json.Number("1") ||
-		fields["event_type"] != EventTypeMessageCreated || !appName.MatchString(h.App) ||
+		!validEventType(h.EventType) || !appName.MatchString(h.App) ||
 		!uuid.MatchString(h.EventID) || strings.ToLower(h.EventID) != h.EventID ||
 		!uuid.MatchString(h.ConversationID) || strings.ToLower(h.ConversationID) != h.ConversationID {
 		return Hint{}, ErrInvalidHint

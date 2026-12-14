@@ -688,3 +688,29 @@ func TestPublishBudgetCappedByRemainingLease(t *testing.T) {
 		t.Fatalf("publish budget = %s, want <= ~300ms remaining lease", gotBudget)
 	}
 }
+
+func TestPublishesRedactedHint(t *testing.T) {
+	w, s, p := newWorker(t)
+	redacted := sample
+	redacted.EventType = broker.EventTypeMessageRedacted
+	var published []broker.Hint
+	p.publish = func(_ context.Context, channel string, data []byte) (int64, error) {
+		hint, err := broker.DecodeHint(data)
+		if want, _ := broker.Channel(sample.App, sample.Conversation); err != nil || channel != want {
+			t.Errorf("publish %q on %q: %v", data, channel, err)
+		}
+		published = append(published, hint)
+		return 1, nil
+	}
+	var marks int
+	s.mark = func(ctx context.Context, app, id, token string) error {
+		checkLease(t, ctx, app, id, token)
+		marks++
+		return nil
+	}
+	withClaims(t, w, s, redacted)
+	if len(published) != 1 || published[0].EventType != broker.EventTypeMessageRedacted || published[0].Sequence != redacted.Sequence ||
+		marks != 1 || w.published.Load() != 1 || w.invalidEvents.Load() != 0 {
+		t.Fatalf("published %+v, marks %d", published, marks)
+	}
+}

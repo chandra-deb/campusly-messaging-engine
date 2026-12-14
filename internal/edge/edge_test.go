@@ -1676,3 +1676,33 @@ func TestCanonicalOriginPortStrictnessAndClaimDefenseInDepth(t *testing.T) {
 		t.Fatal("wrong-app verifier claim was not rejected before subscribe")
 	}
 }
+
+// A redaction arrives for a sequence the client already has. It is a different
+// event, so deduplication must not drop it.
+func TestForwardsRedactedHintForDeliveredSequence(t *testing.T) {
+	f := fixture(t, DefaultConfig(testApp))
+	f.start(t, nil)
+	c := f.dial(t, nil)
+	authenticate(t, c)
+	wantReady(t, c)
+
+	f.sub.hints <- hint(t, 1)
+	wantHint(t, c, 1)
+
+	eventID := "87654321-1234-1234-1234-000000000001"
+	_, redacted, err := broker.EncodeHint(eventID, broker.EventTypeMessageRedacted, testApp, testRoom, 1,
+		time.Date(2026, 12, 5, 0, 0, 10, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.sub.hints <- redacted
+	want := `{"type":"hint","hint":{"schema_version":1,"event_id":"` + eventID + `","event_type":"message.redacted.v1",` +
+		`"app":"` + testApp + `","conversation_id":"` + testRoom + `","seq":1,"created_at":"2026-12-05T00:00:10.000000Z"}}`
+	if got := string(readFrame(t, c)); got != want {
+		t.Fatalf("frame = %s, want %s", got, want)
+	}
+	waitFor(t, func() bool { return f.server.hintsSent.Load() == 2 })
+	if f.server.hintsDuplicates.Load() != 0 {
+		t.Fatal("redaction was deduplicated against its message")
+	}
+}

@@ -48,62 +48,79 @@ func encodePageCursor(ts time.Time, id string, admission *string) string {
 	return base64.RawURLEncoding.EncodeToString(data)
 }
 
-// Inspect tokens because struct unmarshalling accepts case-insensitive keys
-// and silently replaces duplicate values.
-func decodePageCursor(raw string, admission *string) (pageCursor, error) {
-	var cur pageCursor
-	if raw == "" {
-		return cur, nil
-	}
+// decodeCursorFields reads an opaque cursor: unpadded base64url of one flat
+// JSON object with string or number values. It inspects tokens because struct
+// unmarshalling accepts case-insensitive keys and silently replaces duplicates.
+func decodeCursorFields(raw string) (map[string]any, error) {
 	if len(raw) > 256 || strings.ContainsAny(raw, "\r\n") {
-		return cur, ErrInvalid
+		return nil, ErrInvalid
 	}
 	data, err := base64.RawURLEncoding.Strict().DecodeString(raw)
 	if err != nil {
-		return cur, ErrInvalid
+		return nil, ErrInvalid
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
 	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
-		return cur, ErrInvalid
+		return nil, ErrInvalid
 	}
 	fields := make(map[string]any)
 	for decoder.More() {
 		token, err := decoder.Token()
 		key, ok := token.(string)
 		if err != nil || !ok {
-			return cur, ErrInvalid
+			return nil, ErrInvalid
 		}
 		if _, duplicate := fields[key]; duplicate {
-			return cur, ErrInvalid
+			return nil, ErrInvalid
 		}
 		value, err := decoder.Token()
 		if err != nil {
-			return cur, ErrInvalid
+			return nil, ErrInvalid
 		}
 		switch value.(type) {
 		case string, json.Number:
 			fields[key] = value
 		default:
-			return cur, ErrInvalid
+			return nil, ErrInvalid
 		}
 	}
 	if token, err := decoder.Token(); err != nil || token != json.Delim('}') {
-		return cur, ErrInvalid
+		return nil, ErrInvalid
 	}
 	if _, err := decoder.Token(); err != io.EOF {
-		return cur, ErrInvalid
+		return nil, ErrInvalid
 	}
+	return fields, nil
+}
 
+// cursorPosition checks the version and the (time, id) keyset position.
+func cursorPosition(fields map[string]any) (int64, string, error) {
 	id, validID := fields["id"].(string)
 	ts, validTime := fields["t"].(json.Number)
 	if fields["v"] != json.Number("1") || !validID || !uuidPattern.MatchString(id) ||
 		!validTime || !cursorInteger.MatchString(ts.String()) {
-		return cur, ErrInvalid
+		return 0, "", ErrInvalid
 	}
 	micros, err := strconv.ParseInt(ts.String(), 10, 64)
 	if err != nil || micros < 0 || micros > maxCursorTime {
-		return cur, ErrInvalid
+		return 0, "", ErrInvalid
+	}
+	return micros, id, nil
+}
+
+func decodePageCursor(raw string, admission *string) (pageCursor, error) {
+	var cur pageCursor
+	if raw == "" {
+		return cur, nil
+	}
+	fields, err := decodeCursorFields(raw)
+	if err != nil {
+		return cur, err
+	}
+	micros, id, err := cursorPosition(fields)
+	if err != nil {
+		return cur, err
 	}
 	if admission == nil {
 		if len(fields) != 3 {
