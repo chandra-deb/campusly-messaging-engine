@@ -3,14 +3,34 @@ info:
   title: Campusly Messaging
   version: 1.0.0
   description: >-
-    Versioned HTTP client contract for the app-scoped messaging API. F2.1 adds a separate outbox
-    worker subcommand that publishes metadata-only hints to Redis. F2.2 adds a separate messaging
-    edge process with a WebSocket hint listener (GET /v1/ws on its own listener) that delivers
-    read-only Hint v1 wake-up signals, plus operational /healthz, /readyz and /metrics endpoints
-    on its own operations listener; neither is part of this HTTP document. HTTP /v1 remains
-    independent of Redis in F2.2, and GET /v1/conversations/{id}/messages?after=<cursor> remains
-    the sole source of message bodies and canonical order. The API, worker and edge require schema
-    v4; acknowledged durable consumers are not part of this document.
+    Versioned HTTP client contract for the app-scoped messaging API. F7.1 freezes Schema v5
+    (`MinSupportedVersion = MaxSupportedVersion = 5`): inbox listing, per-member read state,
+    sender self-recall tombstones, service member seeding, hard group deletion and exact-origin
+    HTTP CORS. The API, outbox worker and WebSocket edge process must be drained and rolled out
+    together on Schema v5; a v4 process must not serve against a v5 database or vice versa.
+    F2.1 adds a separate outbox worker subcommand that publishes metadata-only hints to Redis.
+    F2.2 adds a separate messaging edge process with a WebSocket hint listener (GET /v1/ws on
+    its own listener) that delivers read-only Hint v1 wake-up signals, plus operational
+    /healthz, /readyz and /metrics endpoints on its own operations listener; neither the socket
+    nor the worker's own ops endpoints are part of this HTTP document. HTTP /v1 remains
+    independent of Redis. GET /v1/conversations/{id}/messages remains the sole source of message
+    bodies and canonical order; live hints carry no body and may arrive out of order. Hint v1
+    allows both `message.created.v1` and `message.redacted.v1` on the same
+    `messaging:v1:app:<app>:conv:<id>` channel, using the same seven-field JSON shape.
+    Exact-origin CORS applies to this HTTP API: an absent Origin is allowed, a present Origin on
+    an ops route is `403 forbidden`, a present Origin on a /v1 route must be a single header that
+    is byte-equal to an allowlisted canonical entry from `CORS_ALLOWED_ORIGINS` (shared with the
+    edge's `WS_ALLOWED_ORIGINS`), and an allowed Origin receives an exact
+    `Access-Control-Allow-Origin` plus `Vary: Origin` even on 4xx/5xx responses. Preflight
+    (`OPTIONS` with `Access-Control-Request-Method`) is handled before auth and method
+    canonicalization: methods GET and POST and headers Authorization, Content-Type and Accept are
+    allowed, with `204`, `Access-Control-Max-Age: 600` and `Vary: Origin,
+    Access-Control-Request-Method, Access-Control-Request-Headers`; an invalid method or header is
+    `403 forbidden`. Live clients treat `message.redacted.v1` hints at or below the cursor as an
+    in-place update (`after=seq-1&limit=1`, `on_redaction`, no cursor rewind), refetch cached
+    unredacted messages within the 35-second mutable window on reconnect and on `4409`/`4503`,
+    and treat `4403` and HTTP `404 unavailable` as terminal. Acknowledged durable consumers are
+    not part of this document.
 security: [{ bearer: [] }]
 paths:
   /v1/conversations:
@@ -25,7 +45,9 @@ paths:
         400 invalid_request, and any client_key on a direct conversation is rejected before the canonical
         pair lookup. A group member may carry an optional role (member or manager, default member); duplicate
         (kind, sub) members are rejected even when their roles differ. A direct member is a strict principal
-        ({kind, sub} only) and any explicit role is rejected before the canonical pair lookup.
+        ({kind, sub} only) and any explicit role is rejected before the canonical pair lookup. A keyed group
+        whose conversation was hard-deleted is not recreated: the same provision_hash returns 404
+        unavailable, while a different payload under the same key returns 409 key_conflict.
       requestBody:
         required: true
         content:
@@ -41,6 +63,26 @@ paths:
                 required: [id]
                 properties: { id: {type: string, format: uuid} }
         default: { $ref: '#/components/responses/Error' }
+    get:
+      operationId: listConversations
+      description: >-
+        Requires history scope (any principal kind). Lists the caller's conversations, direct and group,
+        in `(last_activity_at DESC, id DESC)` order from one lock-free READ COMMITTED MVCC statement. The
+        caller's typed principal comes strictly from the verified credential. `kind` is optional and is
+        bound into the returned cursor. `peer` is present iff `kind == "direct"`; `last_message` is present
+        iff the room's `last_seq > 0` and may be a redacted tombstone. `next_cursor` is omitted on the final
+        page. A malformed, tampered, empty or out-of-range cursor, an unknown or duplicated parameter, or a
+        cursor whose bound kind no longer matches returns `400 invalid_request`. This route grants no new
+        room authority: every returned field is derived from memberships the caller already holds.
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { in: query, name: kind, schema: {type: string, enum: [direct, group]}, description: 'Optional; bound into the cursor.' }
+      responses:
+        '200':
+          description: One page of the caller's conversations.
+          content: { application/json: { schema: { $ref: '#/components/schemas/InboxPage' } } }
+        default: { $ref: '#/components/responses/Error' }
   /v1/discover/conversations:
     get:
       operationId: discoverConversations
@@ -52,9 +94,9 @@ paths:
         unknown parameters, an empty or malformed cursor, a cursor whose admission no longer matches, or an
         out-of-range cursor return 400 invalid_request.
       parameters:
-        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
-        - {in: query, name: cursor, schema: {type: string, minLength: 1, maxLength: 256}}
-        - {in: query, name: admission, schema: {type: string, enum: [open, managed]}}
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { in: query, name: admission, schema: {type: string, enum: [open, managed]} }
       responses:
         '200':
           description: One page of public groups.
@@ -72,8 +114,11 @@ paths:
     post:
       operationId: joinOpenGroup
       description: >-
-        Requires join scope. Repeating an open-group join succeeds. Joining an open group also closes any
-        pending invitation for the caller in that group (superseded if live, expired if overdue).
+        Requires join scope. Repeating an open-group join succeeds and preserves the existing
+        `read_seq`. A newly admitted member starts with `read_seq` equal to the room's `last_seq` at
+        admission time, so retained history from seq 1 remains readable without inflating unread counts.
+        Joining an open group also closes any pending invitation for the caller in that group
+        (superseded if live, expired if overdue).
       responses:
         '204': { description: Membership exists. }
         default: { $ref: '#/components/responses/Error' }
@@ -90,6 +135,63 @@ paths:
         remains; the sole occupant of a one-person group leaves with 204.
       responses:
         '204': { description: Caller's group membership removed. }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/conversations/{id}/delete:
+    parameters: [{ $ref: '#/components/parameters/ConversationID' }]
+    post:
+      operationId: deleteGroup
+      description: >-
+        Requires conversations:delete scope (any principal kind) plus a room gate: the conversation must be
+        a group and the caller must be an app-scoped `service` principal or a current `manager` member. The
+        request body must be empty; more than zero bytes is `400 invalid_request`. `204` hard-deletes the
+        outbox, messages, invitations, members and conversations rows in one READ COMMITTED transaction
+        under `conversations ... FOR UPDATE`, and records the group's
+        `(app, provision_creator, client_key, provision_hash)` in `retired_provision_keys` so a late keyed
+        provisioning retry cannot resurrect it: the same hash returns `404 unavailable`, a different hash
+        under the same key returns `409 key_conflict`. Repeat deletion, direct rooms, non-managers,
+        non-members and missing or cross-app rooms all return uniform `404 unavailable`. Replaces the
+        abandoned `archive` concept; no archive endpoint or soft-delete state exists.
+      responses:
+        '204': { description: Group and all of its rows permanently deleted. }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/conversations/{id}/members:
+    parameters: [{ $ref: '#/components/parameters/ConversationID' }]
+    get:
+      operationId: listMembers
+      description: >-
+        Requires members:read scope (any principal kind) plus a room gate: the room must exist (`direct` or
+        `group`) and the caller must be an app-scoped `service` principal or a current member. The response
+        is a keyset page over `principal ASC`; `next_cursor` is omitted on the final page. It never exposes
+        `read_seq` or any other per-member private state. Non-members, missing or cross-app rooms return
+        uniform `404 unavailable`. A malformed, tampered, empty or out-of-range cursor, or an unknown or
+        duplicated query parameter, returns `400 invalid_request`.
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
+      responses:
+        '200':
+          description: One page of current room members.
+          content: { application/json: { schema: { $ref: '#/components/schemas/MemberPage' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/conversations/{id}/members/add:
+    parameters: [{ $ref: '#/components/parameters/ConversationID' }]
+    post:
+      operationId: addMember
+      description: >-
+        Requires members:write scope and a `service` principal; the room must be a group. Body is a strict
+        `MemberSeed` with an optional `role` defaulting to `member`. `204` admits a new member with
+        `read_seq` set to the room's current `last_seq` and supersedes (or lazily expires) any pending
+        invitation for that principal. An already-present target is an idempotent `204` when `role` is
+        omitted or matches, preserving the existing `read_seq` and `joined_at`; a different explicitly
+        requested role returns `409 already_member`. `404 unavailable` for a direct, missing or cross-app
+        room. The managing service does not become a member and gains no read or send access.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MemberSeed' }
+      responses:
+        '204': { description: Member admitted or already present with matching role. }
         default: { $ref: '#/components/responses/Error' }
   /v1/conversations/{id}/members/remove:
     parameters: [{ $ref: '#/components/parameters/ConversationID' }]
@@ -127,6 +229,102 @@ paths:
       responses:
         '204': { description: Role updated (or already matched). }
         default: { $ref: '#/components/responses/Error' }
+  /v1/conversations/{id}/read:
+    parameters: [{ $ref: '#/components/parameters/ConversationID' }]
+    post:
+      operationId: markRead
+      description: >-
+        Requires history scope and current membership (any principal kind). Body is a strict
+        `{"seq": int64 >= 0}`. It is a single lock-free READ COMMITTED statement
+        `UPDATE members ... FROM conversations` touching only the non-key column `read_seq` under a
+        `FOR NO KEY UPDATE` row lock; it never takes `conversations ... FOR UPDATE` and cannot deadlock with
+        `conversations -> members` writers. Non-members and missing/cross-app rooms always return `404
+        unavailable` before a valid member's `seq > conversations.last_seq` returns `400 invalid_request`.
+        `200` returns the resulting `ReadState` with `last_seq = GREATEST(conversations.last_seq,
+        members.read_seq)` and `unread_count = last_seq - read_seq` (tombstones included). Advancing is
+        monotonic: a smaller or equal `seq` is accepted and leaves `read_seq` unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [seq]
+              properties:
+                seq: {type: integer, format: int64, minimum: 0}
+      responses:
+        '200':
+          description: Current read state.
+          content: { application/json: { schema: { $ref: '#/components/schemas/ReadState' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/conversations/{id}/messages:
+    parameters: [{ $ref: '#/components/parameters/ConversationID' }]
+    post:
+      operationId: sendMessage
+      description: >-
+        Requires send scope and current membership. Body is a strict `SendInput`. `client_key` is required
+        and matched against `^[A-Za-z0-9._-]{1,128}$`; `text` is required, non-whitespace, 1..8192 UTF-8
+        bytes and contains no NUL (a plain-text fallback is always required). Optional `reply_to_seq` is a
+        positive int64; optional `mentions` is an array of 0..32 distinct `Principal` objects; optional
+        `metadata` is a bounded canonical JSON object. The idempotency hash is checked before `reply_to_seq`
+        or `mentions` validation, so an identical retry after redaction or peer departure still returns
+        `200` with the canonical normal message or tombstone, while a changed payload returns
+        `409 key_conflict` without retaining recalled plaintext. `reply_to_seq` greater than `last_seq`
+        returns `409 reply_target_not_found`; replying to a redacted message is allowed. A mentioned
+        principal who is not a current member returns `409 mention_not_member`; self-mention is allowed.
+        On success the sender's `read_seq` advances to `GREATEST(read_seq, seq)` and `last_activity_at`
+        advances with `last_seq`, both while holding `conversations ... FOR UPDATE`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SendInput' }
+      responses:
+        '200':
+          description: Committed canonical message (also returned on identical retry, including a tombstone).
+          content: { application/json: { schema: { $ref: '#/components/schemas/Message' } } }
+        default: { $ref: '#/components/responses/Error' }
+    get:
+      operationId: getHistory
+      description: >-
+        Requires history scope and current membership. `after` (>= 0, forward catch-up) and `before`
+        (>= 1, backward scroll) are mutually exclusive; supplying both is `400 invalid_request`. When
+        both are omitted the response is the latest `limit` messages. All three modes return `messages` in
+        ascending `seq` order together with `last_seq`; because sequences are contiguous from 1 to
+        `last_seq`, no `has_more` flag is needed. Empty `messages` means caught up for that MVCC snapshot.
+      parameters:
+        - { $ref: '#/components/parameters/After' }
+        - { $ref: '#/components/parameters/Before' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200':
+          description: One ascending page of messages plus the room's last_seq.
+          content: { application/json: { schema: { $ref: '#/components/schemas/HistoryResponse' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/conversations/{id}/messages/{seq}/redact:
+    parameters:
+      - { $ref: '#/components/parameters/ConversationID' }
+      - { $ref: '#/components/parameters/Seq' }
+    post:
+      operationId: redactMessage
+      description: >-
+        Requires send scope and current membership; the message sender must equal the caller. `{seq}` is a
+        strict positive base-10 integer in `1..2^63-1` with no sign and no leading zeros; otherwise `400
+        invalid_request`. The request body must be empty; more than zero bytes is `400 invalid_request`.
+        Recall is sender-only (no manager or service moderation) and strictly bounded to 30 seconds from
+        `messages.created_at`, evaluated as `statement_timestamp() <= created_at + interval '30 seconds'`
+        while holding `conversations ... FOR UPDATE`. A repeat recall of an already-redacted message by
+        its sender is idempotent `200` with the tombstone even after the window and inserts no new outbox
+        row. An expired window for a still-normal message returns `409 recall_window_expired`. A
+        non-member, a missing `seq`, or a different sender returns uniform `404 unavailable`. Redaction
+        clears `text`, `reply_to_seq`, `mentions` and `metadata`, sets `redacted_at`, preserves `seq` and
+        `send_hash`, does not update `last_activity_at`, and inserts `message.redacted.v1` into `outbox`.
+      responses:
+        '200':
+          description: The redacted tombstone (also on an idempotent repeat recall).
+          content: { application/json: { schema: { $ref: '#/components/schemas/Message' } } }
+        default: { $ref: '#/components/responses/Error' }
   /v1/conversations/{id}/invitations:
     parameters: [{ $ref: '#/components/parameters/ConversationID' }]
     post:
@@ -156,8 +354,8 @@ paths:
         MVCC snapshot; next_cursor is omitted on the final page. Missing or cross-app rooms, direct
         conversations and unauthorized callers return 404 unavailable.
       parameters:
-        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
-        - {in: query, name: cursor, schema: {type: string, minLength: 1, maxLength: 256}}
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
       responses:
         '200':
           description: One page of pending invitations.
@@ -187,44 +385,6 @@ paths:
       responses:
         '204': { description: 'Invitation revoked, expired or already terminal.' }
         default: { $ref: '#/components/responses/Error' }
-  /v1/conversations/{id}/messages:
-    parameters: [{ $ref: '#/components/parameters/ConversationID' }]
-    post:
-      operationId: sendMessage
-      description: Requires send scope and current membership. A conflict returns 409.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [client_key, text]
-              properties:
-                client_key: {type: string, pattern: '^[A-Za-z0-9._-]{1,128}$'}
-                text: {type: string, description: Nonblank text up to 8192 UTF-8 bytes without NUL.}
-      responses:
-        '200':
-          description: Committed canonical message (also returned on identical retry).
-          content: { application/json: { schema: { $ref: '#/components/schemas/Message' } } }
-        default: { $ref: '#/components/responses/Error' }
-    get:
-      operationId: getHistory
-      description: Requires history scope and current membership. Ascending conversation sequence.
-      parameters:
-        - {in: query, name: after, schema: {type: integer, format: int64, minimum: 0, default: 0}}
-        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
-      responses:
-        '200':
-          description: May be empty.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [messages]
-                properties:
-                  messages: {type: array, items: { $ref: '#/components/schemas/Message' }}
-        default: { $ref: '#/components/responses/Error' }
   /v1/invitations:
     get:
       operationId: listIncomingInvitations
@@ -233,8 +393,8 @@ paths:
         incoming invitations in created_at DESC, id DESC order from one MVCC snapshot; next_cursor is
         omitted on the final page. It never returns another invitee's rows.
       parameters:
-        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
-        - {in: query, name: cursor, schema: {type: string, minLength: 1, maxLength: 256}}
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
       responses:
         '200':
           description: One page of the caller's pending incoming invitations.
@@ -254,13 +414,14 @@ paths:
       description: >-
         Requires join scope (any principal kind) and binds the invitee from the verified credential. The
         request body must be empty; a non-empty body is 400 invalid_request. 200 atomically admits the
-        invitee as role member (never downgrading an existing manager) and returns the accepted invitation
-        with conversation_id and resolved_at. Replay is 200 only while the invitation is accepted and the
-        invitee is currently in members; while absent after leave or removal it returns 404 unavailable and
-        never re-admits (if the invitee independently rejoins via an open join or a new invitation, replaying
-        the old accepted invitation sees current membership and returns 200 without modifying members). Wrong
-        invitee, missing, cross-app, direct, expired, revoked, declined and superseded invitations return
-        404 unavailable.
+        invitee as role member (never downgrading an existing manager) with `read_seq` set to the room's
+        current `last_seq`, preserving an existing member's `read_seq` on replay, and returns the accepted
+        invitation with conversation_id and resolved_at. Replay is 200 only while the invitation is
+        accepted and the invitee is currently in members; while absent after leave or removal it returns
+        404 unavailable and never re-admits (if the invitee independently rejoins via an open join or a new
+        invitation, replaying the old accepted invitation sees current membership and returns 200 without
+        modifying members). Wrong invitee, missing, cross-app, direct, expired, revoked, declined and
+        superseded invitations return 404 unavailable.
       responses:
         '200':
           description: Accepted invitation.
@@ -284,37 +445,102 @@ paths:
     get:
       operationId: health
       security: []
-      responses: {'200': {description: Process is running.}}
+      description: >-
+        Liveness only. A present `Origin` on any ops route is `403 forbidden` with `Vary: Origin` and no
+        `Access-Control-Allow-Origin`; an absent Origin is allowed.
+      responses:
+        '200': {description: Process is running.}
+        '403': { $ref: '#/components/responses/Forbidden' }
   /readyz:
     get:
       operationId: readiness
       security: []
       description: >-
-        Reports API readiness: a supported database schema is available (v4 in F2.1). The outbox
-        worker is a separate process with its own loopback health, readiness and metrics endpoints;
-        it is not reachable through this client API.
-      responses: {'200': {description: Supported database version available.}, '503': {description: Unready.}}
+        Reports API readiness: a supported database schema is available (v5 in F7.1; `MinSupportedVersion =
+        MaxSupportedVersion = 5`). The outbox worker is a separate process with its own loopback health,
+        readiness and metrics endpoints; it is not reachable through this client API. A present `Origin` on
+        any ops route is `403 forbidden` with `Vary: Origin` and no `Access-Control-Allow-Origin`.
+      responses:
+        '200': {description: Supported database version available.}
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': {description: Unready.}
   /metrics:
     get:
       operationId: metrics
       security: []
-      responses: {'200': {description: Process-wide Prometheus text counters.}}
+      description: >-
+        Process-wide Prometheus text counters. A present `Origin` on any ops route is `403 forbidden` with
+        `Vary: Origin` and no `Access-Control-Allow-Origin`.
+      responses:
+        '200': {description: Process-wide Prometheus text counters.}
+        '403': { $ref: '#/components/responses/Forbidden' }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
   parameters:
     ConversationID: { in: path, name: id, required: true, schema: {type: string, format: uuid} }
     InvitationID: { in: path, name: invite_id, required: true, schema: {type: string, format: uuid} }
+    Seq:
+      in: path
+      name: seq
+      required: true
+      schema:
+        type: string
+        pattern: '^[1-9][0-9]*$'
+      description: >-
+        Strict base-10 int64 sequence in `1..2^63-1`; no sign, no leading zeros. Any other token is `400
+        invalid_request`.
+    Limit: { in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50} }
+    Cursor:
+      in: query
+      name: cursor
+      schema: {type: string, minLength: 1, maxLength: 256}
+      description: Opaque unpadded base64url keyset cursor. Malformed, tampered or out-of-range values are 400 invalid_request.
+    After: { in: query, name: after, schema: {type: integer, format: int64, minimum: 0} }
+    Before: { in: query, name: before, schema: {type: integer, format: int64, minimum: 1} }
+  headers:
+    AccessControlAllowOrigin:
+      description: >-
+        The exact request `Origin` on allowed origins. Never `*`, and never paired with
+        `Access-Control-Allow-Credentials`.
+      schema: {type: string}
+    VaryOrigin:
+      description: 'Always `Origin` on allowed responses; `Origin, Access-Control-Request-Method, Access-Control-Request-Headers` on preflight responses (which also return `Access-Control-Max-Age: 600`).'
+      schema: {type: string}
   responses:
     Error:
-      description: 400 invalid_request, 401 invalid_credential, 403 scope_denied, 404 unavailable, 405 method_not_allowed, 409 key_conflict, 409 last_manager, 409 already_member, 409 invite_pending, 409 invite_accepted or 503 storage_unavailable.
+      description: >-
+        400 invalid_request, 401 invalid_credential, 403 scope_denied, 403 forbidden (exact-origin CORS
+        rejection), 404 unavailable, 405 method_not_allowed, 409 key_conflict, 409 last_manager, 409
+        already_member, 409 invite_pending, 409 invite_accepted, 409 recall_window_expired, 409
+        reply_target_not_found, 409 mention_not_member or 503 storage_unavailable.
+      headers:
+        Access-Control-Allow-Origin: { $ref: '#/components/headers/AccessControlAllowOrigin' }
+        Vary: { $ref: '#/components/headers/VaryOrigin' }
       content:
         application/json:
           schema:
             type: object
             required: [error]
             properties: {error: {type: string}}
+    Forbidden:
+      description: >-
+        403 forbidden. Present `Origin` on an ops route, a present disallowed `Origin` on a /v1 route, or
+        an invalid preflight. The response carries `Vary: Origin` and never an
+        `Access-Control-Allow-Origin`.
+      headers:
+        Vary: { $ref: '#/components/headers/VaryOrigin' }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties: {error: {const: forbidden}}
   schemas:
+    PrincipalString:
+      type: string
+      pattern: '^(human|agent|service):[A-Za-z0-9._-]{1,128}$'
+      description: Typed principal as `kind:sub` within the application.
     Principal:
       type: object
       additionalProperties: false
@@ -361,8 +587,8 @@ components:
       properties:
         id: {type: string, format: uuid}
         conversation_id: {type: string, format: uuid}
-        inviter: {type: string, description: 'Authenticated kind:subject within the application.'}
-        invitee: {type: string, description: 'Authenticated kind:subject within the application.'}
+        inviter: { $ref: '#/components/schemas/PrincipalString' }
+        invitee: { $ref: '#/components/schemas/PrincipalString' }
         status: {type: string, enum: [pending, accepted, declined, revoked, expired, superseded]}
         created_at: {type: string, format: date-time, description: 'UTC microsecond RFC 3339, for example 2026-12-04T12:00:00.123456Z.'}
         expires_at: {type: string, format: date-time, description: 'UTC microsecond RFC 3339.'}
@@ -446,9 +672,162 @@ components:
         groups or direct conversations.
     Message:
       type: object
-      required: [id, seq, sender, text]
+      additionalProperties: false
+      required: [id, seq, sender, created_at]
       properties:
         id: {type: string, format: uuid}
         seq: {type: integer, format: int64, minimum: 1}
-        sender: {type: string, description: 'Authenticated kind:subject within the application.'}
-        text: {type: string}
+        sender: { $ref: '#/components/schemas/PrincipalString' }
+        created_at: {type: string, format: date-time, description: 'UTC microsecond RFC 3339, for example 2026-12-04T12:00:00.123456Z.'}
+        text: {type: string, minLength: 1, maxLength: 8192, description: 'Nonblank plain text, 1..8192 UTF-8 bytes, no NUL. Omitted on a tombstone.'}
+        reply_to_seq: {type: integer, format: int64, minimum: 1, description: 'Same-room, strictly earlier sequence. Omitted when unset and on a tombstone.'}
+        mentions:
+          type: array
+          minItems: 1
+          maxItems: 32
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/PrincipalString' }
+          description: 'Distinct `kind:sub` strings sorted bytewise. Omitted when empty and on a tombstone.'
+        metadata:
+          type: object
+          description: >-
+            Bounded canonical JSON object, omitted when unset and on a tombstone. See `SendInput.metadata`
+            for the exact byte, depth, key, node and integer bounds.
+        redacted_at: {type: string, format: date-time, description: 'Present only on a tombstone.'}
+      allOf:
+        - if:
+            required: [redacted_at]
+          then:
+            not:
+              anyOf:
+                - { required: [text] }
+                - { required: [reply_to_seq] }
+                - { required: [mentions] }
+                - { required: [metadata] }
+          else:
+            required: [text]
+      description: >-
+        A normal message has `text` and optional `reply_to_seq`, `mentions`, `metadata`. A redacted
+        tombstone has `redacted_at` instead and omits `text`, `reply_to_seq`, `mentions` and `metadata`
+        while preserving `id`, `seq`, `sender` and `created_at`.
+    SendInput:
+      type: object
+      additionalProperties: false
+      required: [client_key, text]
+      properties:
+        client_key:
+          type: string
+          pattern: '^[A-Za-z0-9._-]{1,128}$'
+        text:
+          type: string
+          minLength: 1
+          maxLength: 8192
+          description: >-
+            Required non-whitespace plain-text fallback, 1..8192 UTF-8 bytes with no NUL. A string of only
+            whitespace or an explicit null is 400 invalid_request.
+        reply_to_seq:
+          type: integer
+          format: int64
+          minimum: 1
+          description: >-
+            Same-room sequence of a strictly earlier message; a redacted target is allowed. A value above
+            the room's `last_seq` is `409 reply_target_not_found`.
+        mentions:
+          type: array
+          minItems: 0
+          maxItems: 32
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Principal' }
+          description: >-
+            Distinct typed principals, 0..32; self-mention is allowed and a non-member target is `409
+            mention_not_member`. The response renders them as sorted `kind:sub` strings.
+        metadata:
+          type: object
+          description: >-
+            Optional JSON object: at most 4096 canonical UTF-8 bytes, nesting depth at most 6, at most 64
+            total keys, key length 1..64 bytes, array length at most 64, at most 128 total nodes, integers
+            restricted to `|n| <= 2^53-1`, no duplicate keys, no NUL / `\u0000`, no lone UTF-16 surrogates,
+            and no top-level `null` (JSON `null` values inside the object or nested arrays are allowed).
+            The canonical byte form feeds `send_hash`.
+    HistoryResponse:
+      type: object
+      additionalProperties: false
+      required: [messages, last_seq]
+      properties:
+        messages: {type: array, items: { $ref: '#/components/schemas/Message' }}
+        last_seq: {type: integer, format: int64, minimum: 0}
+      description: >-
+        `messages` is always ascending by `seq`. There is no `has_more`: a room's messages are contiguous
+        from 1 to `last_seq`, so an older or newer range is exact.
+    ReadState:
+      type: object
+      additionalProperties: false
+      required: [read_seq, last_seq, unread_count]
+      properties:
+        read_seq: {type: integer, format: int64, minimum: 0}
+        last_seq: {type: integer, format: int64, minimum: 0}
+        unread_count:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 'Equals `last_seq - read_seq`; counts all sequences including tombstones.'
+    InboxConversation:
+      type: object
+      additionalProperties: false
+      required: [id, kind, visibility, admission, created_at, last_activity_at, role, last_seq, read_seq, unread_count]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [direct, group]}
+        visibility: {type: string, enum: [private, public]}
+        admission: {type: string, enum: [open, managed]}
+        created_at: {type: string, format: date-time, description: 'UTC microsecond RFC 3339.'}
+        last_activity_at: {type: string, format: date-time, description: 'UTC microsecond RFC 3339.'}
+        role: {type: string, enum: [member, manager]}
+        last_seq: {type: integer, format: int64, minimum: 0}
+        read_seq: {type: integer, format: int64, minimum: 0}
+        unread_count:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 'Equals `last_seq - read_seq`; counts all sequences including tombstones.'
+        peer:
+          allOf: [{ $ref: '#/components/schemas/PrincipalString' }]
+          description: 'The other direct participant as `kind:sub`; present iff `kind == "direct"`.'
+        last_message:
+          allOf: [{ $ref: '#/components/schemas/Message' }]
+          description: >-
+            The message at `last_seq`, normal or redacted; omitted when `last_seq == 0`.
+      allOf:
+        - if:
+            required: [kind]
+            properties: { kind: {const: direct} }
+          then:
+            required: [peer]
+          else:
+            not: { required: [peer] }
+    InboxPage:
+      type: object
+      additionalProperties: false
+      required: [conversations]
+      properties:
+        conversations: {type: array, items: { $ref: '#/components/schemas/InboxConversation' }}
+        next_cursor: {type: string, minLength: 1, maxLength: 256}
+      description: >-
+        Ordered by `(last_activity_at DESC, id DESC)`; `next_cursor` is omitted on the final page.
+    Member:
+      type: object
+      additionalProperties: false
+      required: [principal, role, joined_at]
+      properties:
+        principal: { $ref: '#/components/schemas/PrincipalString' }
+        role: {type: string, enum: [member, manager]}
+        joined_at: {type: string, format: date-time, description: 'UTC microsecond RFC 3339.'}
+      description: Never exposes `read_seq` or other private per-member state.
+    MemberPage:
+      type: object
+      additionalProperties: false
+      required: [members]
+      properties:
+        members: {type: array, items: { $ref: '#/components/schemas/Member' }}
+        next_cursor: {type: string, minLength: 1, maxLength: 256}
+      description: Keyset-paginated by `principal ASC`; `next_cursor` is omitted on the final page.
