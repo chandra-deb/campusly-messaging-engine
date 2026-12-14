@@ -497,3 +497,20 @@ func TestTLSAndConcurrentCalls(t *testing.T) {
 		t.Fatalf("expired idle socket reused: %v", err)
 	}
 }
+
+func TestRedactedHintRoundTrip(t *testing.T) {
+	createdAt := time.Date(2026, 12, 4, 0, 2, 3, 123456000, time.UTC)
+	channel, payload, err := EncodeHint(eventID, EventTypeMessageRedacted, "aPp-1.2_3", roomID, 3, createdAt)
+	if err != nil || channel != testChannel {
+		t.Fatalf("channel %q, error %v", channel, err)
+	}
+	want := `{"schema_version":1,"event_id":"` + strings.ToLower(eventID) + `","event_type":"message.redacted.v1","app":"aPp-1.2_3",` +
+		`"conversation_id":"` + strings.ToLower(roomID) + `","seq":3,"created_at":"2026-12-04T00:02:03.123456Z"}`
+	if string(payload) != want {
+		t.Fatalf("payload = %s, want %s", payload, want)
+	}
+	hint, err := DecodeHint(payload)
+	if err != nil || hint.EventType != EventTypeMessageRedacted || hint.Sequence != 3 || hint.EventID != strings.ToLower(eventID) {
+		t.Fatalf("DecodeHint = %+v, %v", hint, err)
+	}
+}

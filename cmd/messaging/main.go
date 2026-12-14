@@ -21,6 +21,7 @@ import (
 	"campusly.dev/messaging/internal/edge"
 	"campusly.dev/messaging/internal/httpapi"
 	"campusly.dev/messaging/internal/identity"
+	"campusly.dev/messaging/internal/origin"
 	"campusly.dev/messaging/internal/outbox"
 	"campusly.dev/messaging/internal/storage"
 	"campusly.dev/messaging/migrations"
@@ -341,6 +342,17 @@ func validateListenAddr(addr string) error {
 		return configErr("invalid listen address")
 	}
 	return nil
+}
+
+func parseAPIAllowedOrigins(getenv func(string) string) ([]string, error) {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	origins, err := origin.ParseAllowedOrigins(getenv("CORS_ALLOWED_ORIGINS"))
+	if err != nil {
+		return nil, configErr("invalid CORS_ALLOWED_ORIGINS")
+	}
+	return origins, nil
 }
 
 func errorCategory(err error) string {
@@ -699,6 +711,11 @@ func run() error {
 		return err
 	}
 
+	allowedOrigins, err := parseAPIAllowedOrigins(os.Getenv)
+	if err != nil {
+		return err
+	}
+
 	auth, err := identity.Load(os.Getenv("TOKEN_ISSUER"), os.Getenv("APP_ID"), os.Getenv("PUBLIC_KEYS_FILE"))
 	if err != nil {
 		return configErr("invalid verification configuration")
@@ -716,8 +733,9 @@ func run() error {
 		ReadyCheck: func(ctx context.Context) error {
 			return migrations.CheckCompatibility(ctx, db)
 		},
-		Auth:    auth,
-		DBStats: db.Stats,
+		Auth:           auth,
+		AllowedOrigins: allowedOrigins,
+		DBStats:        db.Stats,
 	}
 	srv := &http.Server{
 		Addr:              addr,

@@ -12,6 +12,7 @@ This guide is the entry point to the story-driven engineering chapters for the s
 - **Chapter 5: Measuring the Last Mile** — [05-measuring-the-last-mile.md](05-measuring-the-last-mile.md)
 
 - **Chapter 6: One Clock, Many Machines** — [06-one-clock-many-machines.md](06-one-clock-many-machines.md)
+- **Chapter 7: Engine Readiness, Schema v5 & The Clean Pre-Launch Contract** — [07-engine-readiness-and-schema-v5.md](07-engine-readiness-and-schema-v5.md)
 
 ## How to use this guide
 
@@ -34,7 +35,8 @@ The chapters are teaching material, not a substitute for the evidence files. Eve
 | F2.2 | 4 | Authenticated WebSocket edge, six-step admission, Hint v1 fanout, per-dispatch and idle-sweep revocation, credential expiry, bounded backpressure, read-only Redis ACL, graceful drain, and client catch-up at revision `b506005` | [F2.2.md](../engineering/evidence/F2.2.md), raw excerpts `6cd5db6`, `F2.2.md` typo fix `6c520e9` | Owner accepted on 5 December 2026; merged at `0c43aec`; tag `f2.2-verified` at the final evidence/handoff baseline |
 | F3.1 | 5 | Parity table, hand-computable fixture, deleted/duplicated-record tests, Go open-loop generator and readers, 5 Python parity syncers, one-clock instrumentation, generator headroom, a 5/5 measure-valid 20/10 one-core cell and a 5/5 valid 20/20 two-core resource cell; one preserved 20/20 one-core saturation failure | [F3.1.md](../engineering/evidence/F3.1.md), archive `f3.1-evidence-20261206.tar.gz`, gate `ba58673` | Owner authorized merge/tag; merged and pushed at `c08ac4c`; tag `f3.1-verified` at `283ceac`; `origin/main` `14984ee`. Audit remediation owner-accepted; merged and pushed at `feda339`; tag `f3.1-audited`; post-acceptance validation recorded. Milestone owner-accepted 6 December 2026; teach-back, academic review, submission and publication pending |
 | F3.2 | 6 | Five Freestyle guests, one generator monotonic clock, 4-sample cross-host uncertainty, room-qualified identity and canonical audit, six-point Gate 5 conservation, strict Redis cap, and the `MaxIdleConns=4` backend-fork churn limit; 10/10 accepted trials and 5/5 paired C/D blocks | [F3.2.md](../engineering/evidence/F3.2.md), [baseline archive](../experiments/f3.2/baseline/README.md) (`b483dea`), verified & audited at `1ddebb6` | Owner-accepted on 7 December 2026 (`2026-12-07T13:43:07Z`, `approval.json` issued, `cells/cell-{C,D}` `accepted: true` `5/5` each; `675,000/675,000` measure bodies; Cell C `230.7/388.0/507.9 ms` vs Cell D `196.7/329.6/360.6 ms`; median paired deltas `+34.2/+58.4/+103.4 ms`); locally merged to `main` and tagged `f3.2-verified` (no push); teach-back, F6, submission and F4/F5 separate |
-| F4–F8 | — | Aggregation, fault isolation, report freeze, Core integration, and durable acknowledged consumers | [roadmap.md](../engineering/roadmap.md) | Separate authorization and scope |
+| F7.1 | 7 | Schema v5 as one append-only migration: nullable `created_at` backfilled from `outbox`, salted binary `send_hash` with Go/SQL parity, strict bounded metadata, caller inbox with unread counts, lock-free `MarkRead` with the `GREATEST` clamp, sender-only 30-second redaction tombstones plus `message.redacted.v1` with a 35-second client heal, hard group deletion with `retired_provision_keys`, and exact-origin HTTP CORS shared with the edge | [F7.1.md](../engineering/evidence/F7.1.md), [check-56e13dc.txt](../engineering/evidence/check-56e13dc.txt), [integration-56e13dc.txt](../engineering/evidence/integration-56e13dc.txt); verified locally at `56e13dc` on `f7.1/engine-readiness` (`make check` + `make verify` `94/94` in `381.611s`, 4 smoke checks, 107 SDK tests, 242+10 Go tests under `-race`) | **VERIFIED locally** & **owner-accepted on 15 December 2026**; teach-back and push remain separate and pending |
+| F4–F5, F7.2, F8 | — | Aggregation, fault isolation, Core/H5 integration and TypeScript SDK, and durable acknowledged consumers | [roadmap.md](../engineering/roadmap.md) | Separate authorization and scope |
 
 Chapter 3 is pinned to the F2.1 revision `3658167`; its statements that F2.2 is "proposed" describe that checkout, not the F2.2 branch. Chapter 4 is the F2.2 chapter and supersedes that status. Chapter 5 is the F3.1 measurement chapter; it uses the F2.2 edge but does not add engine features.
 
@@ -169,6 +171,19 @@ completion stamped on a generator clock while five guests keep their own, a
 
 [Read Chapter 6: One Clock, Many Machines →](06-one-clock-many-machines.md)
 
+## F7.1 teach-back teaser
+
+Chapter 7 follows a migration that could reopen every old recall window, a recalled short word that must still replay, a receipt that could print `-1`, a deleted group that could come back, a recall hint lost while a phone was offline, and a browser that cannot read a `409`. Before reading it, try these:
+
+1. Why would `ADD COLUMN created_at NOT NULL DEFAULT now()` reopen the 30-second recall window on every v4 message, and where does the backfill get the real time?
+2. Why is `send_hash` binary length-prefixed and salted with `uuid_send(id)`, how does binary framing prevent Go-vs-SQL HTML-escape drift on v4 `body` backfill, and why must `metadata` be canonicalized without HTML escaping?
+3. Why does `MarkRead` deliberately avoid `conversations ... FOR UPDATE`, and how does `GREATEST(c.last_seq, m.read_seq)` stop `unread_count` from going negative under `EvalPlanQual`?
+4. A keyed group is hard-deleted and the original `Create` retries late. Why is a mandatory post-insert check on `retired_provision_keys` required even when the `INSERT` succeeded, and why is the reply self-FK `NO ACTION` rather than `RESTRICT`?
+5. Why must the SDK accept a `message.redacted.v1` hint at or below the cursor, and what event anchors the 35-second offline heal window?
+6. Why must a `409 key_conflict` carry `Access-Control-Allow-Origin`, and why does preflight run before auth and the `405` wrapper?
+
+[Read Chapter 7: Engine Readiness, Schema v5 & The Clean Pre-Launch Contract →](07-engine-readiness-and-schema-v5.md)
+
 ## F2.1 glossary
 
 These terms are used throughout Chapter 3. The earlier glossary still applies.
@@ -255,14 +270,18 @@ These terms are used throughout Chapter 6. The earlier glossaries still apply.
 - [Chapter 4: Live Transport, WebSocket Edge & Reconnect](04-live-transport-and-websocket-edge.md)
 - [Chapter 5: Measuring the Last Mile](05-measuring-the-last-mile.md)
 - [Chapter 6: One Clock, Many Machines](06-one-clock-many-machines.md)
+- [Chapter 7: Engine Readiness, Schema v5 & The Clean Pre-Launch Contract](07-engine-readiness-and-schema-v5.md)
 - [F2.1 local verification evidence](../engineering/evidence/F2.1.md)
 - [F2.2 local verification evidence](../engineering/evidence/F2.2.md)
 - [F3.1 local verification evidence](../engineering/evidence/F3.1.md)
 - [F3.2 cloud lab evidence](../engineering/evidence/F3.2.md)
+- [F7.1 local verification evidence](../engineering/evidence/F7.1.md)
+- [F7.1 exit handoff](../handoff/F7.1.md)
 - [Outbox delivery decision](../decisions/outbox-delivery.md)
 - [Live transport decision](../decisions/live-transport.md)
+- [Schema v5 decision](../decisions/schema-v5.md)
 - [Messaging v1 contract](../contracts/protocol.md)
 - [Standalone messaging report](../reports/standalone-messaging.md)
 - [Roadmap](../engineering/roadmap.md)
 
-Owner comprehension remains pending until the owner can explain the paths and limitations of each verified milestone. F2.1 is locally verified at `3658167` with evidence commit `b36e1a3` and tag `f2.1-verified` at `2c9b08e`. F2.2 is locally verified at `b506005` with raw evidence excerpts at `6cd5db6` (`F2.2.md` `12/4` pool-default prose fix at `6c520e9`); it is **merged to `main` at `0c43aec`**, **tagged `f2.2-verified` at `3f3e24f`**, and **owner accepted on 5 December 2026**; teach-back remains separate. F3.1 is measured at `d5196c5`/`a6cae93`, frozen at `ba58673`, merged and pushed at `c08ac4c` with tag `f3.1-verified` at `283ceac`. The audit remediation is owner-accepted, merged at `87eb86e` and pushed at `feda339`, tagged `f3.1-audited`; `f3.1-verified` remains the pre-audit baseline. A post-acceptance functional validation run is recorded in the evidence. F3.1 is owner-accepted on 6 December 2026; teach-back, academic review, submission and publication are pending. F3.2 is measured at execution `bfd1ea3` (engine `1cc06b0`, telemetry analyzer `f012e79`), archived at `b483dea` (`10/10` trials, `5/5` paired C/D blocks, `675,000/675,000` measure bodies, with three interrupted prior attempts preserved), verified clean-tree and cross-family audited (`PASS`) at `1ddebb6`, and **owner-accepted on 7 December 2026 (`2026-12-07T13:43:07Z`)** with owner `approval.json` records issued (`cells/cell-{C,D}/acceptance.json` `accepted: true`, `5/5` each under `--require-approved`), locally merged to `main`, and locally tagged `f3.2-verified` (no push); teach-back, F6 coursework assembly, submission, publication, and F4–F8 remain separate.
+Owner comprehension remains pending until the owner can explain the paths and limitations of each verified milestone. F2.1 is locally verified at `3658167` with evidence commit `b36e1a3` and tag `f2.1-verified` at `2c9b08e`. F2.2 is locally verified at `b506005` with raw evidence excerpts at `6cd5db6` (`F2.2.md` `12/4` pool-default prose fix at `6c520e9`); it is **merged to `main` at `0c43aec`**, **tagged `f2.2-verified` at `3f3e24f`**, and **owner accepted on 5 December 2026**; teach-back remains separate. F3.1 is measured at `d5196c5`/`a6cae93`, frozen at `ba58673`, merged and pushed at `c08ac4c` with tag `f3.1-verified` at `283ceac`. The audit remediation is owner-accepted, merged at `87eb86e` and pushed at `feda339`, tagged `f3.1-audited`; `f3.1-verified` remains the pre-audit baseline. A post-acceptance functional validation run is recorded in the evidence. F3.1 is owner-accepted on 6 December 2026; teach-back, academic review, submission and publication are pending. F3.2 is measured at execution `bfd1ea3` (engine `1cc06b0`, telemetry analyzer `f012e79`), archived at `b483dea` (`10/10` trials, `5/5` paired C/D blocks, `675,000/675,000` measure bodies, with three interrupted prior attempts preserved), verified clean-tree and cross-family audited (`PASS`) at `1ddebb6`, and **owner-accepted on 7 December 2026 (`2026-12-07T13:43:07Z`)** with owner `approval.json` records issued (`cells/cell-{C,D}/acceptance.json` `accepted: true`, `5/5` each under `--require-approved`), locally merged to `main`, and locally tagged `f3.2-verified` (no push); teach-back, F6 coursework assembly, submission, publication, and F4–F8 remain separate. F7.1 is **VERIFIED locally** at `56e13dc` (`56e13dc4d060d008f47ea0196c1451fc7643d1d0`) on `f7.1/engine-readiness` (`make check` + `make verify` `94/94` in `381.611s`, 4 smoke checks, 107/107 SDK tests, 242+10 Go tests under `-race`, 178/178 analysis and telemetry tests) and **owner-accepted on 15 December 2026**, with raw excerpts [check-56e13dc.txt](../engineering/evidence/check-56e13dc.txt) and [integration-56e13dc.txt](../engineering/evidence/integration-56e13dc.txt) and bounded claims in [F7.1.md](../engineering/evidence/F7.1.md); no merge or tag SHA beyond `56e13dc`/`133b409` is claimed here, and teach-back and any remote push remain separate and pending.

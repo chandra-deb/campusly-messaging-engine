@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 import unittest
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -366,7 +367,7 @@ def auth_handler(hints=(), close_code=None, close_reason="", auths=None,
     return handler
 
 
-def make_message(seq, message_id=None, text=None):
+def make_message(seq, message_id=None, text=None, created_at=None):
     return {
         "id": message_id or f"msg-{seq}",
         "conversation_id": CONVERSATION,
@@ -374,15 +375,27 @@ def make_message(seq, message_id=None, text=None):
         "seq": seq,
         "client_key": f"key-{seq}",
         "text": text or f"message {seq}",
-        "created_at": "2026-12-04T12:00:00.123456Z",
+        "created_at": created_at or "2026-12-04T12:00:00.123456Z",
     }
 
 
-def make_hint(seq, event_id=None, conversation_id=CONVERSATION):
+def make_tombstone(seq, created_at=None):
+    return {
+        "id": f"msg-{seq}",
+        "seq": seq,
+        "sender": "agent:echo",
+        "created_at": created_at or "2026-12-04T12:00:00.123456Z",
+        "redacted_at": "2026-12-04T12:00:05.000000Z",
+    }
+
+
+def make_hint(seq, event_id=None, conversation_id=CONVERSATION,
+              event_type="message.created.v1"):
+    variant = "9000" if event_type == "message.redacted.v1" else "8000"
     return {
         "schema_version": 1,
-        "event_id": event_id or f"00000000-0000-4000-8000-{seq:012x}",
-        "event_type": "message.created.v1",
+        "event_id": event_id or f"00000000-0000-4000-{variant}-{seq:012x}",
+        "event_type": event_type,
         "app": "demo",
         "conversation_id": conversation_id,
         "seq": seq,
@@ -390,8 +403,14 @@ def make_hint(seq, event_id=None, conversation_id=CONVERSATION):
     }
 
 
-def hint_frame(seq, event_id=None, conversation_id=CONVERSATION):
-    return json.dumps({"type": "hint", "hint": make_hint(seq, event_id, conversation_id)})
+def hint_frame(seq, event_id=None, conversation_id=CONVERSATION,
+               event_type="message.created.v1"):
+    hint = make_hint(seq, event_id, conversation_id, event_type)
+    return json.dumps({"type": "hint", "hint": hint})
+
+
+def recall_hint(seq, event_id=None):
+    return make_hint(seq, event_id, event_type="message.redacted.v1")
 
 
 def hold_until_closed(peer):
@@ -715,6 +734,181 @@ class SerializationTest(ClientTest):
         self.assertIsNone(req.data)
 
 
+class SendTest(ClientTest):
+    def test_optional_fields_are_sent_only_when_not_none(self):
+        client = self.make_client()
+        client.http.respond(200, b'{"seq": 1}')
+        self.assertEqual(client.send("a/b c", "k1", "hi"), {"seq": 1})
+        req = self.last(client)
+        self.assertEqual(req.get_method(), "POST")
+        self.assertEqual(req.full_url,
+                         "http://example.test/v1/conversations/a%2Fb%20c/messages")
+        self.assertEqual(self.body_of(client), {"client_key": "k1", "text": "hi"})
+
+        client.http.respond(200, b'{"seq": 2}')
+        client.send("room-1", "k2", "hi", reply_to_seq=None, mentions=None, metadata=None)
+        self.assertEqual(self.body_of(client), {"client_key": "k2", "text": "hi"})
+
+        mentions = [{"kind": "human", "sub": "a"}]
+        metadata = {"thread": {"n": 1}}
+        client.http.respond(200, b'{"seq": 3}')
+        client.send("room-1", "k3", "hi", reply_to_seq=2, mentions=mentions,
+                    metadata=metadata)
+        self.assertEqual(self.body_of(client), {
+            "client_key": "k3", "text": "hi", "reply_to_seq": 2,
+            "mentions": mentions, "metadata": metadata,
+        })
+
+    def test_empty_and_invalid_values_travel_unchanged(self):
+        client = self.make_client()
+        client.http.respond(200, b'{"seq": 1}')
+        client.send("room-1", "", "", reply_to_seq=0, mentions=[], metadata={})
+        self.assertEqual(self.body_of(client), {
+            "client_key": "", "text": "", "reply_to_seq": 0,
+            "mentions": [], "metadata": {},
+        })
+
+
+class HistoryPageTest(ClientTest):
+    BASE = "http://example.test/v1/conversations/room-1/messages"
+    PAGE = {"messages": [{"seq": 7}], "last_seq": 9}
+
+    def page(self, **kwargs):
+        client = self.make_client()
+        client.http.respond(200, json.dumps(self.PAGE).encode("utf-8"))
+        self.assertEqual(client.history_page("room-1", **kwargs), self.PAGE)
+        self.assertEqual(self.last(client).get_method(), "GET")
+        self.assertIsNone(self.last(client).data)
+        return self.last(client).full_url
+
+    def test_tail_page_sends_only_limit(self):
+        self.assertEqual(self.page(), self.BASE + "?limit=50")
+        self.assertEqual(self.page(limit=5), self.BASE + "?limit=5")
+
+    def test_before_and_after_including_zero(self):
+        self.assertEqual(self.page(before=8, limit=2), self.BASE + "?limit=2&before=8")
+        self.assertEqual(self.page(after=0), self.BASE + "?limit=50&after=0")
+        # Mutually exclusive on the server, which owns the rejection.
+        self.assertEqual(self.page(after=1, before=8),
+                         self.BASE + "?limit=50&after=1&before=8")
+
+    def test_history_keeps_returning_the_forward_message_list(self):
+        client = self.make_client()
+        client.http.respond(200, json.dumps(self.PAGE).encode("utf-8"))
+        self.assertEqual(client.history("room-1"), self.PAGE["messages"])
+        self.assertEqual(self.last(client).full_url, self.BASE + "?limit=50&after=0")
+        client.http.respond(200, b'{"messages": [], "last_seq": 4}')
+        self.assertEqual(client.history("room-1", 4, 3), [])
+        self.assertEqual(self.last(client).full_url, self.BASE + "?limit=3&after=4")
+
+
+class ListConversationsTest(ClientTest):
+    def test_default_cursor_and_kind(self):
+        client = self.make_client()
+        payload = {"conversations": [], "next_cursor": "n"}
+        client.http.respond(200, json.dumps(payload).encode("utf-8"))
+        self.assertEqual(client.list_conversations(), payload)
+        self.assertEqual(self.last(client).get_method(), "GET")
+        self.assertEqual(self.last(client).full_url,
+                         "http://example.test/v1/conversations?limit=50")
+        self.assertIsNone(self.last(client).data)
+
+        client.http.respond(200, b'{"conversations": []}')
+        client.list_conversations(limit=2, cursor="a+b/c=", kind="direct")
+        self.assertEqual(
+            self.last(client).full_url,
+            "http://example.test/v1/conversations?limit=2&cursor=a%2Bb%2Fc%3D&kind=direct")
+
+
+class DeleteGroupTest(ClientTest):
+    def test_empty_body_204(self):
+        client = self.make_client()
+        client.http.respond(204, None)
+        self.assertIsNone(client.delete_group("a/b c"))
+        req = self.last(client)
+        self.assertEqual(req.get_method(), "POST")
+        self.assertEqual(req.full_url,
+                         "http://example.test/v1/conversations/a%2Fb%20c/delete")
+        self.assertIsNone(req.data)
+
+    def test_uncertain_delete_is_never_retried(self):
+        client = self.make_client()
+        client.http.network("connection reset")
+        with self.assertRaises(URLError):
+            client.delete_group("room-1")
+        self.assertEqual(len(client.http.calls), 1)
+
+
+class MembersTest(ClientTest):
+    def test_list_members_pages(self):
+        client = self.make_client()
+        payload = {"members": [], "next_cursor": "n"}
+        client.http.respond(200, json.dumps(payload).encode("utf-8"))
+        self.assertEqual(client.list_members("room-1"), payload)
+        self.assertEqual(self.last(client).get_method(), "GET")
+        self.assertEqual(self.last(client).full_url,
+                         "http://example.test/v1/conversations/room-1/members?limit=50")
+        client.http.respond(200, b'{"members": []}')
+        client.list_members("a/b c", limit=2, cursor="x+y=")
+        self.assertEqual(
+            self.last(client).full_url,
+            "http://example.test/v1/conversations/a%2Fb%20c/members?limit=2&cursor=x%2By%3D")
+
+    def test_add_member_role_is_optional(self):
+        client = self.make_client()
+        client.http.respond(204, None)
+        self.assertIsNone(client.add_member("room-1", kind="human", sub=".."))
+        req = self.last(client)
+        self.assertEqual(req.get_method(), "POST")
+        self.assertEqual(req.full_url,
+                         "http://example.test/v1/conversations/room-1/members/add")
+        self.assertEqual(self.body_of(client), {"kind": "human", "sub": ".."})
+        client.http.respond(204, None)
+        client.add_member("room-1", kind="agent", sub="a", role="manager")
+        self.assertEqual(self.body_of(client),
+                         {"kind": "agent", "sub": "a", "role": "manager"})
+
+
+class MarkReadTest(ClientTest):
+    def test_posts_seq_and_returns_read_state(self):
+        client = self.make_client()
+        state = {"read_seq": 0, "last_seq": 3, "unread_count": 3}
+        client.http.respond(200, json.dumps(state).encode("utf-8"))
+        self.assertEqual(client.mark_read("room-1", 0), state)
+        req = self.last(client)
+        self.assertEqual(req.get_method(), "POST")
+        self.assertEqual(req.full_url, "http://example.test/v1/conversations/room-1/read")
+        self.assertEqual(self.body_of(client), {"seq": 0})
+
+
+class RedactMessageTest(ClientTest):
+    def test_empty_body_returns_tombstone(self):
+        client = self.make_client()
+        tombstone = make_tombstone(7)
+        client.http.respond(200, json.dumps(tombstone).encode("utf-8"))
+        self.assertEqual(client.redact_message("a/b c", 7), tombstone)
+        req = self.last(client)
+        self.assertEqual(req.get_method(), "POST")
+        self.assertEqual(
+            req.full_url,
+            "http://example.test/v1/conversations/a%2Fb%20c/messages/7/redact")
+        self.assertIsNone(req.data)
+
+    def test_seq_is_quoted_and_failures_are_not_retried(self):
+        client = self.make_client()
+        client.http.error(409, b'{"error":"recall_window_expired"}')
+        with self.assertRaises(MessagingError) as raised:
+            client.redact_message("room-1", "1/../2")
+        self.assertEqual(raised.exception.code, "recall_window_expired")
+        self.assertEqual(
+            self.last(client).full_url,
+            "http://example.test/v1/conversations/room-1/messages/1%2F..%2F2/redact")
+        client.http.network("connection reset")
+        with self.assertRaises(URLError):
+            client.redact_message("room-1", 1)
+        self.assertEqual(len(client.http.calls), 2)
+
+
 class ErrorTest(ClientTest):
     def test_http_error_decodes_into_messaging_error(self):
         for status, code in ((409, "last_manager"), (409, "key_conflict"),
@@ -1005,6 +1199,31 @@ class LiveSubscriptionTest(unittest.TestCase):
             with self.assertRaises(WebSocketError):
                 LiveSubscription.open(server.url, "credential", CONVERSATION,
                                       timeout=2.0)
+
+
+    def test_redacted_hint_accepted_and_unknown_event_types_rejected(self):
+        frame = hint_frame(1, event_type="message.redacted.v1")
+        with MockWebSocketServer(auth_handler(hints=[frame])) as server:
+            subscription = LiveSubscription.open(
+                server.url, "credential", CONVERSATION, timeout=2.0)
+            try:
+                self.assertEqual(subscription.recv_hint(timeout=2), recall_hint(1))
+            finally:
+                subscription.close()
+
+        for event_type in ("message.deleted.v1", "message.redacted.v2",
+                           ["message.created.v1"], None):
+            with self.subTest(event_type=event_type):
+                hint = dict(make_hint(1), event_type=event_type)
+                bad = json.dumps({"type": "hint", "hint": hint})
+                with MockWebSocketServer(auth_handler(hints=[bad])) as server:
+                    subscription = LiveSubscription.open(
+                        server.url, "credential", CONVERSATION, timeout=2.0)
+                    try:
+                        with self.assertRaisesRegex(WebSocketError, "event_type"):
+                            subscription.recv_hint(timeout=2)
+                    finally:
+                        subscription.close()
 
 
 class RoomSyncerTest(unittest.TestCase):
@@ -1622,6 +1841,598 @@ class RoomSyncerTest(unittest.TestCase):
                 sub.close()
 
 
+class RoomHistory:
+    """Mutable canonical room: history() reflects sends and recalls as they happen."""
+
+    def __init__(self, *messages):
+        self.messages = {}
+        self.calls = []  # (after, limit)
+        self.error = None
+        self.after_snapshot = None
+        self.token = lambda: "token"
+        self.add(*messages)
+
+    def add(self, *messages):
+        for message in messages:
+            self.messages[message["seq"]] = message
+
+    def redact(self, seq):
+        self.messages[seq] = make_tombstone(seq, self.messages[seq]["created_at"])
+
+    def history(self, conversation_id, after=0, limit=50):
+        self.calls.append((after, limit))
+        if self.error is not None:
+            raise self.error
+        page = [self.messages[seq] for seq in sorted(self.messages) if seq > after][:limit]
+        if self.after_snapshot is not None:
+            self.after_snapshot()
+        return page
+
+
+def dropping_handler(drop, code=WS_CLOSE_SLOW_CONSUMER):
+    """Lose the first socket once drop is set (code None cuts TCP); hold later ones."""
+    def handler(peer, index):
+        peer.recv_text()
+        peer.send_text('{"type":"ready"}')
+        if index == 0:
+            drop.wait(5.0)
+            if code is None:
+                peer.abort()
+            else:
+                peer.close(code, "retry")
+                hold_until_closed(peer)
+            return
+        hold_until_closed(peer)
+    return handler
+
+
+def wait_until(predicate, timeout=3.0):
+    deadline = time.monotonic() + timeout
+    while not predicate():
+        if time.monotonic() >= deadline:
+            raise AssertionError("condition was not reached")
+        time.sleep(0.001)
+
+
+def at(clock):
+    return f"2026-12-04T{clock}Z"
+
+
+class SyncerCase(unittest.TestCase):
+    def open_syncer(self, history, handler=None, **kwargs):
+        server = MockWebSocketServer(handler or auth_handler())
+        server.__enter__()
+        self.addCleanup(server.shutdown)
+        options = {"backoff_base": 0.001, "backoff_max": 0.004, "empty_retry_delay": 0.001}
+        options.update(kwargs)
+        self.delivered, self.redacted = [], []
+        options.setdefault("on_message", self.delivered.append)
+        options.setdefault("on_redaction", self.redacted.append)
+        syncer = RoomSyncer(history, server.url + "/v1/ws", CONVERSATION, **options)
+        self.addCleanup(syncer.close)
+        return server, syncer
+
+
+class RoomSyncerRedactionTest(SyncerCase):
+    def test_recall_hint_replaces_in_place_without_cursor_rewind(self):
+        send = threading.Event()
+        handler = auth_handler(
+            after_ready=lambda peer, index: send.wait(5.0),
+            hints=[hint_frame(2, event_type="message.redacted.v1")])
+        history = RoomHistory(make_message(1), make_message(2), make_message(3))
+        _, syncer = self.open_syncer(history, handler)
+        syncer.start()
+        history.redact(2)
+        send.set()
+        syncer.wait_for_redaction(2)
+        tombstone = history.messages[2]
+        self.assertEqual(syncer.messages, [make_message(1), tombstone, make_message(3)])
+        self.assertEqual(self.redacted, [tombstone])
+        self.assertEqual(len(self.delivered), 3)
+        self.assertEqual(syncer.cursor, 3)
+        self.assertEqual(syncer.pending_redactions, set())
+        self.assertEqual(history.calls, [(0, 50), (1, 1)])
+
+    def test_recall_ahead_of_cursor_arrives_already_redacted(self):
+        history = RoomHistory(make_message(1))
+        _, syncer = self.open_syncer(history)
+        syncer.start()
+        history.add(make_tombstone(2))
+        syncer._on_hint(recall_hint(2))
+        syncer.wait_for_redaction(2)
+        self.assertEqual(self.delivered, [make_message(1), make_tombstone(2)])
+        self.assertEqual(self.redacted, [])
+        self.assertEqual(syncer.cursor, 2)
+        self.assertEqual(syncer.pending_redactions, set())
+        self.assertEqual(history.calls, [(0, 50), (1, 50)])
+
+    def test_recall_racing_an_in_flight_history_read_is_refetched(self):
+        send = threading.Event()
+        handler = auth_handler(
+            after_ready=lambda peer, index: send.wait(5.0),
+            hints=[hint_frame(1, event_type="message.redacted.v1")])
+        history = RoomHistory(make_message(1))
+        _, syncer = self.open_syncer(history, handler)
+
+        def recall_after_the_snapshot():
+            history.after_snapshot = None
+            history.redact(1)
+            send.set()
+            wait_until(lambda: 1 in syncer.pending_redactions)
+
+        history.after_snapshot = recall_after_the_snapshot
+        syncer.start()
+        self.assertEqual(self.delivered, [make_message(1)])
+        self.assertEqual(self.redacted, [make_tombstone(1)])
+        self.assertEqual(syncer.messages, [make_tombstone(1)])
+        self.assertEqual(syncer.cursor, 1)
+        self.assertEqual(history.calls, [(0, 50), (0, 1)])
+
+    def test_duplicate_recall_hints_notify_once(self):
+        history = RoomHistory(make_message(1), make_tombstone(2))
+        _, syncer = self.open_syncer(history)
+        syncer.start()
+        history.redact(1)
+        first = recall_hint(1)
+        self.assertTrue(syncer._on_hint(first))
+        self.assertFalse(syncer._on_hint(first))
+        syncer.sync_pending()
+        for seq in (1, 2):  # already redacted locally, under fresh event ids
+            syncer._on_hint(recall_hint(seq, f"00000000-0000-4000-a000-{seq:012x}"))
+            syncer.sync_pending()
+        self.assertEqual(self.redacted, [make_tombstone(1)])
+        self.assertEqual(syncer.pending_redactions, set())
+        self.assertEqual(history.calls, [(0, 50), (0, 1)])
+
+    def test_satisfied_wait_still_applies_a_queued_recall(self):
+        history = RoomHistory(make_message(1))
+        _, syncer = self.open_syncer(history)
+        syncer.start()
+        history.redact(1)
+        syncer._on_hint(recall_hint(1))
+        syncer.wait_for_seq(1)
+        self.assertEqual(syncer.messages, [make_tombstone(1)])
+        self.assertEqual(self.redacted, [make_tombstone(1)])
+
+    def test_recalls_apply_in_seq_order(self):
+        history = RoomHistory(make_message(1), make_message(2), make_message(3))
+        _, syncer = self.open_syncer(history)
+        syncer.start()
+        for seq in (3, 1, 2):
+            history.redact(seq)
+            syncer._on_hint(recall_hint(seq))
+        syncer.catch_up()
+        self.assertEqual([m["seq"] for m in self.redacted], [1, 2, 3])
+        self.assertEqual(syncer.cursor, 3)
+
+    def test_failed_recall_callback_stays_pending_and_retries(self):
+        history = RoomHistory(make_message(1))
+        calls = []
+
+        def flaky(tombstone):
+            calls.append(tombstone)
+            if len(calls) == 1:
+                raise RuntimeError("transient render error")
+
+        _, syncer = self.open_syncer(history, on_redaction=flaky)
+        syncer.start()
+        history.redact(1)
+        syncer._on_hint(recall_hint(1))
+        with self.assertRaisesRegex(RuntimeError, "transient"):
+            syncer.sync_pending()
+        self.assertEqual(syncer.messages, [make_message(1)])
+        self.assertEqual(syncer.pending_redactions, {1})
+        syncer.catch_up()
+        self.assertEqual(syncer.messages, [make_tombstone(1)])
+        self.assertEqual(syncer.pending_redactions, set())
+        self.assertEqual(len(calls), 2)
+
+    def test_recall_missing_from_history_raises_sync_gap(self):
+        history = RoomHistory(make_message(1))
+        _, syncer = self.open_syncer(history, max_empty_retries=2)
+        syncer.start()
+        syncer._on_hint(recall_hint(1))
+        with self.assertRaises(SyncGapError):
+            syncer.sync_pending()
+        self.assertEqual(history.calls, [(0, 50)] + [(0, 1)] * 3)
+        self.assertEqual(syncer.pending_redactions, {1})
+        self.assertEqual(self.redacted, [])
+
+    def test_calls_from_on_redaction_cannot_reenter_sync(self):
+        history = RoomHistory(make_message(1))
+        errors = []
+
+        def reenter(tombstone):
+            syncer.wait_for_seq(1)  # already satisfied: returns
+            for call in (syncer.catch_up, syncer.sync_pending,
+                         lambda: syncer.record_sent_message(make_message(2))):
+                try:
+                    call()
+                except RuntimeError as error:
+                    errors.append(error)
+
+        _, syncer = self.open_syncer(history, on_redaction=reenter)
+        syncer.start()
+        history.redact(1)
+        syncer._on_hint(recall_hint(1))
+        syncer.sync_pending()
+        self.assertEqual(len(errors), 3)
+        self.assertEqual(syncer.messages, [make_tombstone(1)])
+
+    def test_recall_below_the_starting_cursor_notifies_once(self):
+        history = RoomHistory(make_tombstone(3))
+        _, syncer = self.open_syncer(history, cursor=5)
+        syncer.start()
+        syncer._on_hint(recall_hint(3))
+        syncer.wait_for_redaction(3)
+        syncer._on_hint(recall_hint(3, "00000000-0000-4000-a000-000000000003"))
+        syncer.sync_pending()
+        self.assertEqual(self.redacted, [make_tombstone(3)])
+        self.assertEqual(syncer.messages, [])
+        self.assertEqual(syncer.cursor, 5)
+        self.assertEqual(history.calls, [(5, 50), (2, 1)])
+
+    def test_wait_for_redaction_times_out_or_raises_the_terminal_close(self):
+        history = RoomHistory(make_message(1))
+        drop = threading.Event()
+        _, syncer = self.open_syncer(
+            history, dropping_handler(drop, WS_CLOSE_NOT_AUTHORIZED))
+        syncer.start()
+        with self.assertRaisesRegex(TimeoutError, "redaction of seq 1"):
+            syncer.wait_for_redaction(1, timeout=0.05)
+        drop.set()
+        with self.assertRaises(WebSocketClosed) as raised:
+            syncer.wait_for_redaction(1)
+        self.assertEqual(raised.exception.code, WS_CLOSE_NOT_AUTHORIZED)
+
+    def test_injected_hint_validation(self):
+        syncer = RoomSyncer(RoomHistory(), "ws://unused", CONVERSATION, cursor=4)
+        legacy = make_hint(5)
+        del legacy["event_type"]
+        self.assertTrue(syncer._on_hint(legacy))
+        self.assertEqual((syncer.max_hint_seq, syncer.pending_redactions), (5, set()))
+        self.assertTrue(syncer._on_hint(recall_hint(2)))
+        self.assertEqual((syncer.max_hint_seq, syncer.pending_redactions), (5, {2}))
+        for event_type in ("message.deleted.v1", ["message.redacted.v1"]):
+            with self.assertRaises(WebSocketError):
+                syncer._on_hint(dict(make_hint(9), event_type=event_type))
+        self.assertEqual(syncer.max_hint_seq, 5)
+
+    def test_history_page_accepts_the_v5_envelope(self):
+        history = RoomHistory()
+        syncer = RoomSyncer(history, "ws://unused", CONVERSATION)
+        history.history = lambda *a, **k: {"messages": [make_message(1)], "last_seq": 1}
+        self.assertEqual(syncer._history_page(after=0, limit=1), [make_message(1)])
+        history.history = lambda *a, **k: {"last_seq": 1}
+        with self.assertRaises(SyncGapError):
+            syncer._history_page()
+
+    def test_real_client_applies_a_recall_over_http(self):
+        send = threading.Event()
+        handler = auth_handler(
+            after_ready=lambda peer, index: send.wait(5.0),
+            hints=[hint_frame(2, event_type="message.redacted.v1")])
+        with HistoryHTTPServer() as http:
+            http.messages.extend([make_message(1), make_message(2)])
+            _, syncer = self.open_syncer(Client(http.base, lambda: "token"), handler)
+            syncer.start()
+            with http.lock:
+                http.messages[1] = make_tombstone(2)
+            send.set()
+            syncer.wait_for_redaction(2)
+            self.assertEqual(syncer.messages, [make_message(1), make_tombstone(2)])
+            self.assertEqual([(after, limit) for _, after, limit in http.requests],
+                             [(0, 50), (1, 1)])
+
+
+class RoomSyncerHealingTest(SyncerCase):
+    ROOM = (("12:00:00.000000", 1), ("12:01:00.000000", 2), ("12:01:20.000000", 3))
+
+    def room(self, rows=ROOM):
+        return RoomHistory(*[make_message(seq, created_at=at(clock))
+                             for clock, seq in rows])
+
+    def test_every_reconnect_heals_unheard_recalls(self):
+        for code in (WS_CLOSE_AUTH_FAILED, WS_CLOSE_SERVICE_RESTART,
+                     WS_CLOSE_SLOW_CONSUMER, WS_CLOSE_CONNECTION_LIMIT,
+                     WS_CLOSE_UNAVAILABLE, None):
+            with self.subTest(code=code):
+                drop = threading.Event()
+                history = self.room()
+                tokens = iter(["token-a", "token-b"])
+                server, syncer = self.open_syncer(
+                    history, dropping_handler(drop, code),
+                    token_provider=lambda: next(tokens),
+                    # A badly skewed client clock must not move the window.
+                    now=lambda: datetime(2099, 1, 1, tzinfo=timezone.utc))
+                syncer.start()
+                original = history.messages[1]
+                history.redact(1)  # older than the window: never refetched
+                history.redact(2)
+                drop.set()
+                syncer.wait_for_redaction(2)
+                tombstone = history.messages[2]
+                self.assertEqual(self.redacted, [tombstone])
+                self.assertEqual(syncer.messages[:2], [original, tombstone])
+                self.assertEqual(len(self.delivered), 3)
+                self.assertEqual(syncer.cursor, 3)
+                self.assertEqual(history.calls, [(0, 50), (1, 50), (3, 50)])
+                self.assertEqual(server.connection_count, 2)
+                syncer.close()
+
+    def test_window_boundary_is_inclusive_and_configurable(self):
+        rows = (("12:00:24.999999", 1), ("12:00:25.000000", 2), ("12:01:00.000000", 3))
+        for window, healed in ((35.0, [2, 3]), (35.000001, [1, 2, 3]), (5.0, [3])):
+            with self.subTest(window=window):
+                drop = threading.Event()
+                history = self.room(rows)
+                _, syncer = self.open_syncer(
+                    history, dropping_handler(drop),
+                    redaction_heal_window_seconds=window)
+                syncer.start()
+                for seq in (1, 2, 3):
+                    history.redact(seq)
+                drop.set()
+                syncer.wait_for_redaction(3)
+                self.assertEqual([m["seq"] for m in self.redacted], healed)
+                syncer.close()
+
+    def test_window_is_anchored_when_the_stream_is_lost(self):
+        drop = threading.Event()
+        history = self.room((("12:00:00.000000", 1),))
+        _, syncer = self.open_syncer(history, dropping_handler(drop))
+        syncer.start()
+        drop.set()
+        wait_until(lambda: syncer._terminal is not None)
+        late = make_message(2, created_at=at("12:10:00.000000"))
+        history.add(late)
+        self.assertTrue(syncer.record_sent_message(late))
+        history.redact(1)
+        syncer.wait_for_redaction(1)
+        self.assertEqual(syncer.messages, [history.messages[1], late])
+        self.assertEqual(history.calls, [(0, 50), (0, 50), (2, 50)])
+
+    def test_healing_pages_and_stops_at_the_cursor(self):
+        drop = threading.Event()
+        history = RoomHistory(*[make_message(seq) for seq in range(1, 6)])
+        _, syncer = self.open_syncer(history, dropping_handler(drop), page_limit=2)
+        syncer.start()
+        history.redact(1)
+        history.redact(4)
+        history.add(make_tombstone(6))
+        drop.set()
+        syncer.wait_for_seq(6)
+        self.assertEqual([m["seq"] for m in self.redacted], [1, 4])
+        self.assertEqual(self.delivered[-1], make_tombstone(6))
+        self.assertEqual(history.calls[3:], [(0, 2), (2, 2), (4, 2), (5, 2)])
+
+    def test_failed_heal_is_retried_by_the_next_wait(self):
+        drop = threading.Event()
+        history = self.room()
+        calls = []
+
+        def flaky(tombstone):
+            calls.append(tombstone["seq"])
+            if len(calls) == 1:
+                raise RuntimeError("transient render error")
+
+        server, syncer = self.open_syncer(
+            history, dropping_handler(drop), on_redaction=flaky)
+        syncer.start()
+        history.redact(3)
+        drop.set()
+        with self.assertRaisesRegex(RuntimeError, "transient"):
+            syncer.wait_for_redaction(3)
+        syncer.wait_for_redaction(3)
+        self.assertEqual(calls, [3, 3])
+        self.assertEqual(syncer.messages[2], history.messages[3])
+        self.assertEqual(server.connection_count, 2)
+
+    def test_reconnect_without_recent_live_messages_skips_healing(self):
+        drop = threading.Event()
+        history = RoomHistory(make_tombstone(1))
+        _, syncer = self.open_syncer(history, dropping_handler(drop))
+        syncer.start()
+        drop.set()
+        wait_until(lambda: syncer._terminal is not None)
+        history.add(make_message(2))
+        syncer.wait_for_seq(2)
+        self.assertEqual(history.calls, [(0, 50), (1, 50)])
+
+    def test_buffered_ack_never_resurrects_a_message_recalled_while_offline(self):
+        for held in (0, 1):  # a stream lost before or after the first message
+            with self.subTest(held=held):
+                drop = threading.Event()
+                earlier = [make_message(seq) for seq in range(1, held + 1)]
+                history = RoomHistory(*earlier)
+                _, syncer = self.open_syncer(
+                    history, dropping_handler(drop), page_limit=1)
+                syncer.start()
+                middle, sent = make_message(held + 1), make_message(held + 2)
+                self.assertFalse(syncer.record_sent_message(sent))
+                drop.set()
+                wait_until(lambda: syncer._terminal is not None)
+                tombstone = make_tombstone(held + 2)
+                history.add(middle, tombstone)
+                syncer.wait_for_seq(held + 2)
+                self.assertEqual(self.delivered, earlier + [middle, tombstone])
+                self.assertEqual(syncer.pending_sender_acks, {})
+                syncer.close()
+
+    def test_canonical_history_supersedes_a_buffered_ack(self):
+        history = RoomHistory(make_message(1))
+        _, syncer = self.open_syncer(history)
+        syncer.start()
+        self.assertFalse(syncer.record_sent_message(make_message(3)))
+        history.add(make_message(2), make_tombstone(3))
+        syncer._on_hint(make_hint(2))
+        syncer.sync_pending()
+        self.assertEqual(self.delivered,
+                         [make_message(1), make_message(2), make_tombstone(3)])
+
+
+class RoomSyncerUnavailableRoomTest(SyncerCase):
+    def gone(self):
+        return MessagingError(404, "unavailable")
+
+    def assert_closed(self, syncer):
+        self.assertIsNone(syncer._ws)
+        self.assertIsNone(syncer._reader_thread)
+
+    def test_reconnect_stops_and_stays_stopped(self):
+        drop = threading.Event()
+        history = RoomHistory()
+        server, syncer = self.open_syncer(
+            history, dropping_handler(drop, WS_CLOSE_UNAVAILABLE))
+        syncer.start()
+        history.error = self.gone()
+        drop.set()
+        started = time.monotonic()
+        with self.assertRaises(MessagingError) as raised:
+            syncer.wait_for_seq(1, timeout=5.0)
+        self.assertLess(time.monotonic() - started, 2.0)
+        self.assertEqual((raised.exception.status, raised.exception.code),
+                         (404, "unavailable"))
+        self.assert_closed(syncer)
+        calls = len(history.calls)
+        for wait in (syncer.wait_for_seq, syncer.wait_for_redaction):
+            with self.assertRaises(MessagingError):
+                wait(1, timeout=5.0)
+        self.assertEqual(len(history.calls), calls)
+        self.assertEqual(server.connection_count, 2)
+
+    def test_live_socket_is_closed_on_fetch_and_recall_paths(self):
+        for hint in (make_hint(2), recall_hint(1)):
+            with self.subTest(event_type=hint["event_type"]):
+                history = RoomHistory(make_message(1))
+                server, syncer = self.open_syncer(history)
+                syncer.start()
+                history.error = self.gone()
+                syncer._on_hint(hint)
+                with self.assertRaises(MessagingError):
+                    syncer.wait_for_redaction(1)
+                self.assert_closed(syncer)
+                self.assertEqual(server.connection_count, 1)
+                syncer.close()
+
+    def test_initial_catch_up_closes_the_syncer(self):
+        history = RoomHistory()
+        history.error = self.gone()
+        _, syncer = self.open_syncer(history)
+        with self.assertRaises(MessagingError):
+            syncer.start()
+        self.assert_closed(syncer)
+
+    def test_other_history_errors_are_not_terminal(self):
+        history = RoomHistory()
+        server, syncer = self.open_syncer(history)
+        syncer.start()
+        history.error = MessagingError(503, "storage_unavailable")
+        syncer._on_hint(make_hint(1))
+        with self.assertRaises(MessagingError):
+            syncer.wait_for_seq(1)
+        history.error = None
+        history.add(make_message(1))
+        syncer.wait_for_seq(1)
+        self.assertEqual(syncer.cursor, 1)
+        self.assertEqual(server.connection_count, 1)
+
+    def test_terminal_close_on_reconnect_stays_stopped(self):
+        drop = threading.Event()
+        history = RoomHistory()
+
+        def handler(peer, index):
+            peer.recv_text()
+            if index == 0:
+                peer.send_text('{"type":"ready"}')
+                drop.wait(timeout=5.0)
+                peer.close(WS_CLOSE_UNAVAILABLE, "unavailable")
+                hold_until_closed(peer)
+                return
+            peer.close(WS_CLOSE_NOT_AUTHORIZED, "not authorized")
+            hold_until_closed(peer)
+
+        server, syncer = self.open_syncer(history, handler)
+        syncer.start()
+        drop.set()
+        with self.assertRaises(WebSocketClosed) as raised:
+            syncer.wait_for_seq(1, timeout=5.0)
+        self.assertEqual(raised.exception.code, WS_CLOSE_NOT_AUTHORIZED)
+        self.assertEqual(server.connection_count, 2)
+        for wait in (syncer.wait_for_seq, syncer.wait_for_redaction):
+            with self.assertRaises(WebSocketClosed) as again:
+                wait(1, timeout=5.0)
+            self.assertEqual(again.exception.code, WS_CLOSE_NOT_AUTHORIZED)
+        self.assertEqual(server.connection_count, 2)
+
+    def test_empty_room_drop_anchors_offline_sender_ack_for_healing(self):
+        drop = threading.Event()
+        history = RoomHistory()
+        server, syncer = self.open_syncer(
+            history, dropping_handler(drop, WS_CLOSE_UNAVAILABLE))
+        syncer.start()
+        drop.set()
+        wait_until(lambda: syncer._terminal is not None)
+        first = make_message(1, created_at=at("12:00:00.000000"))
+        second = make_message(2, created_at=at("12:10:00.000000"))
+        self.assertTrue(syncer.record_sent_message(first))
+        self.assertTrue(syncer.record_sent_message(second))
+        tombstone = make_tombstone(1, created_at=at("12:00:00.000000"))
+        history.add(tombstone, second)
+        syncer.wait_for_redaction(1, timeout=5.0)
+        self.assertEqual(syncer.messages, [tombstone, second])
+        self.assertEqual(self.redacted, [tombstone])
+        self.assertEqual(server.connection_count, 2)
+
+    def test_unsatisfied_reentrant_wait_in_callback_fails_fast(self):
+        history = RoomHistory(make_message(1))
+        errors = []
+        _, syncer = self.open_syncer(history)
+
+        def on_msg(_msg):
+            try:
+                syncer.wait_for_seq(2, timeout=5.0)
+            except RuntimeError as exc:
+                errors.append(exc)
+
+        syncer.on_message = on_msg
+        started = time.monotonic()
+        syncer.start()
+        self.assertLess(time.monotonic() - started, 2.0)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("reentrant", str(errors[0]))
+
+    def test_transient_forward_catchup_failure_after_reconnect_retries(self):
+        drop = threading.Event()
+        history = RoomHistory(make_message(1, created_at=at("12:00:00.000000")))
+        server, syncer = self.open_syncer(
+            history, dropping_handler(drop, WS_CLOSE_UNAVAILABLE))
+        syncer.start()
+        drop.set()
+        wait_until(lambda: syncer._terminal is not None)
+        second = make_message(2, created_at=at("12:00:10.000000"))
+        history.add(second)
+        real_history = history.history
+        fail_once = {"done": False}
+
+        def flaky_history(room, after=0, limit=50):
+            if after == 1 and not fail_once["done"]:
+                fail_once["done"] = True
+                raise MessagingError(503, "storage_unavailable")
+            return real_history(room, after=after, limit=limit)
+
+        history.history = flaky_history
+        with self.assertRaises(MessagingError) as raised:
+            syncer.wait_for_seq(2, timeout=5.0)
+        self.assertEqual(raised.exception.status, 503)
+        self.assertEqual(server.connection_count, 2)
+        # No new WS hint arrives, yet wait_for_seq must still retry forward catch-up.
+        syncer.wait_for_seq(2, timeout=5.0)
+        self.assertEqual(syncer.cursor, 2)
+        self.assertEqual(self.delivered[-1], second)
+        self.assertEqual(server.connection_count, 2)
+
+
 class HistoryHTTPServer:
     """Threaded HTTP history server backed by a mutable message list."""
 
@@ -1641,7 +2452,9 @@ class HistoryHTTPServer:
                     messages = [message for message in outer.messages
                                 if message["seq"] > after][:limit]
                     outer.requests.append((parsed.path, after, limit))
-                body = json.dumps({"messages": messages}).encode("utf-8")
+                    last_seq = max((m["seq"] for m in outer.messages), default=0)
+                body = json.dumps({"messages": messages,
+                                   "last_seq": last_seq}).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))

@@ -39,7 +39,13 @@ type fakeStore struct {
 	removeMemberFn            func(ctx context.Context, app, id string, target identity.Principal) error
 	setMemberRoleFn           func(ctx context.Context, app, id string, target identity.Principal, role string) error
 	sendFn                    func(ctx context.Context, app, id, who string, input storage.Send) (storage.Message, error)
-	historyFn                 func(ctx context.Context, app, id, who string, after int64, limit int) ([]storage.Message, error)
+	historyPageFn             func(ctx context.Context, app, id, who string, opts storage.HistoryOptions) (storage.HistoryResult, error)
+	listConversationsFn       func(ctx context.Context, app, who, kind, cursor string, limit int) (storage.InboxPage, error)
+	deleteGroupFn             func(ctx context.Context, app, id string, actor identity.Principal) error
+	listMembersFn             func(ctx context.Context, app, id string, actor identity.Principal, cursor string, limit int) (storage.MemberPage, error)
+	addMemberFn               func(ctx context.Context, app, id string, target storage.SeedMember) error
+	markReadFn                func(ctx context.Context, app, id, who string, seq int64) (storage.ReadState, error)
+	redactMessageFn           func(ctx context.Context, app, id, who string, seq int64) (storage.Message, error)
 	discoverFn                func(ctx context.Context, app, admission, cursor string, limit int) (storage.DiscoveryPage, error)
 	createInvitationFn        func(ctx context.Context, app, conversationID string, actor identity.Principal, input storage.CreateInviteInput) (storage.Invitation, error)
 	listRoomInvitationsFn     func(ctx context.Context, app, conversationID string, actor identity.Principal, cursor string, limit int) (storage.InvitationPage, error)
@@ -91,11 +97,56 @@ func (f *fakeStore) Send(ctx context.Context, app, id, who string, input storage
 	return storage.Message{ID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", Sequence: 1, Sender: who, Text: input.Text}, nil
 }
 
-func (f *fakeStore) History(ctx context.Context, app, id, who string, after int64, limit int) ([]storage.Message, error) {
-	if f.historyFn != nil {
-		return f.historyFn(ctx, app, id, who, after, limit)
+func (f *fakeStore) HistoryPage(ctx context.Context, app, id, who string, opts storage.HistoryOptions) (storage.HistoryResult, error) {
+	if f.historyPageFn != nil {
+		return f.historyPageFn(ctx, app, id, who, opts)
 	}
-	return []storage.Message{}, nil
+	return storage.HistoryResult{Messages: []storage.Message{}}, nil
+}
+
+func (f *fakeStore) ListConversations(ctx context.Context, app, who, kind, cursor string, limit int) (storage.InboxPage, error) {
+	if f.listConversationsFn != nil {
+		return f.listConversationsFn(ctx, app, who, kind, cursor, limit)
+	}
+	return storage.InboxPage{Conversations: []storage.InboxConversation{}}, nil
+}
+
+func (f *fakeStore) DeleteGroup(ctx context.Context, app, id string, actor identity.Principal) error {
+	if f.deleteGroupFn != nil {
+		return f.deleteGroupFn(ctx, app, id, actor)
+	}
+	return nil
+}
+
+func (f *fakeStore) ListMembers(ctx context.Context, app, id string, actor identity.Principal, cursor string, limit int) (storage.MemberPage, error) {
+	if f.listMembersFn != nil {
+		return f.listMembersFn(ctx, app, id, actor, cursor, limit)
+	}
+	return storage.MemberPage{Members: []storage.Member{}}, nil
+}
+
+func (f *fakeStore) AddMember(ctx context.Context, app, id string, target storage.SeedMember) error {
+	if f.addMemberFn != nil {
+		return f.addMemberFn(ctx, app, id, target)
+	}
+	return nil
+}
+
+func (f *fakeStore) MarkRead(ctx context.Context, app, id, who string, seq int64) (storage.ReadState, error) {
+	if f.markReadFn != nil {
+		return f.markReadFn(ctx, app, id, who, seq)
+	}
+	return storage.ReadState{ReadSeq: seq, LastSeq: seq}, nil
+}
+
+func (f *fakeStore) RedactMessage(ctx context.Context, app, id, who string, seq int64) (storage.Message, error) {
+	if f.redactMessageFn != nil {
+		return f.redactMessageFn(ctx, app, id, who, seq)
+	}
+	return storage.Message{
+		ID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", Sequence: seq, Sender: who,
+		CreatedAt: "2026-12-04T00:00:00.000000Z", RedactedAt: "2026-12-04T00:00:01.000000Z",
+	}, nil
 }
 
 func (f *fakeStore) Discover(ctx context.Context, app, admission, cursor string, limit int) (storage.DiscoveryPage, error) {
@@ -396,34 +447,55 @@ func TestBodyValidation(t *testing.T) {
 
 func TestHistoryQueryValidation(t *testing.T) {
 	auth := newTestAuth(t)
-	var gotAfter int64
-	var gotLimit int
+	var gotApp, gotRoom, gotWho string
+	var gotOpts storage.HistoryOptions
+	var calls int
+	result := storage.HistoryResult{
+		Messages: []storage.Message{{
+			ID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", Sequence: 3, Sender: "human:alice",
+			CreatedAt: "2026-12-04T00:00:00.000000Z", Text: "hello",
+		}},
+		LastSeq: 9,
+	}
 	api := &API{
 		Store: &fakeStore{
-			historyFn: func(_ context.Context, _, _, _ string, after int64, limit int) ([]storage.Message, error) {
-				gotAfter = after
-				gotLimit = limit
-				return []storage.Message{}, nil
+			historyPageFn: func(_ context.Context, app, id, who string, opts storage.HistoryOptions) (storage.HistoryResult, error) {
+				calls++
+				gotApp, gotRoom, gotWho, gotOpts = app, id, who, opts
+				return result, nil
 			},
 		},
 		Auth: auth.verifier,
 	}
 	h := api.Handler()
 	tok := auth.token(t, "human", "alice", "history")
+	ptr := func(v int64) *int64 { return &v }
+	int64PtrEqual := func(a, b *int64) bool {
+		if a == nil || b == nil {
+			return a == nil && b == nil
+		}
+		return *a == *b
+	}
 
 	validCases := []struct {
-		name      string
-		query     string
-		wantAfter int64
-		wantLimit int
+		name                  string
+		query                 string
+		wantAfter, wantBefore *int64
+		wantLimit             int
 	}{
-		{"defaults", "", 0, 50},
-		{"explicit_valid", "?after=12&limit=25", 12, 25},
-		{"bounds", "?after=0&limit=100", 0, 100},
-		{"min_limit", "?limit=1", 0, 1},
+		{"defaults", "", nil, nil, 50},
+		{"explicit_after", "?after=12&limit=25", ptr(12), nil, 25},
+		{"after_zero_bounds", "?after=0&limit=100", ptr(0), nil, 100},
+		{"min_limit", "?limit=1", nil, nil, 1},
+		{"before", "?before=10&limit=25", nil, ptr(10), 25},
+		{"before_min", "?before=1", nil, ptr(1), 50},
+		{"max_after", "?after=9223372036854775807", ptr(9223372036854775807), nil, 50},
+		{"max_before", "?before=9223372036854775807", nil, ptr(9223372036854775807), 50},
 	}
 	for _, tc := range validCases {
 		t.Run("valid_"+tc.name, func(t *testing.T) {
+			calls = 0
+			gotOpts = storage.HistoryOptions{}
 			req := httptest.NewRequest(http.MethodGet, "/v1/conversations/"+testRoomID+"/messages"+tc.query, nil)
 			req.Header.Set("Authorization", "Bearer "+tok)
 			rec := httptest.NewRecorder()
@@ -431,11 +503,40 @@ func TestHistoryQueryValidation(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
 			}
-			if gotAfter != tc.wantAfter || gotLimit != tc.wantLimit {
-				t.Fatalf("Store.History got (after=%d, limit=%d), want (%d, %d)", gotAfter, gotLimit, tc.wantAfter, tc.wantLimit)
+			if calls != 1 || gotApp != "test-app" || gotRoom != testRoomID || gotWho != "human:alice" {
+				t.Fatalf("Store.HistoryPage got app=%q room=%q who=%q calls=%d", gotApp, gotRoom, gotWho, calls)
+			}
+			if !int64PtrEqual(gotOpts.After, tc.wantAfter) || !int64PtrEqual(gotOpts.Before, tc.wantBefore) || gotOpts.Limit != tc.wantLimit {
+				t.Fatalf("Store.HistoryPage opts = %+v, want after=%v before=%v limit=%d",
+					gotOpts, tc.wantAfter, tc.wantBefore, tc.wantLimit)
+			}
+			var payload map[string]json.RawMessage
+			if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+				t.Fatalf("decode response %q: %v", rec.Body.String(), err)
+			}
+			if len(payload) != 2 {
+				t.Fatalf("response keys = %v, want messages and last_seq only", payload)
+			}
+			var messages []storage.Message
+			if err := json.Unmarshal(payload["messages"], &messages); err != nil || len(messages) != 1 {
+				t.Fatalf("messages = %s (err=%v), want one message", payload["messages"], err)
+			}
+			if string(payload["last_seq"]) != "9" {
+				t.Fatalf("last_seq = %s, want 9", payload["last_seq"])
 			}
 		})
 	}
+
+	t.Run("valid_nil_messages_normalized", func(t *testing.T) {
+		result = storage.HistoryResult{Messages: nil, LastSeq: 0}
+		rec := serve(t, h, http.MethodGet, "/v1/conversations/"+testRoomID+"/messages", tok, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if got := strings.TrimSpace(rec.Body.String()); got != `{"messages":[],"last_seq":0}` {
+			t.Fatalf("body = %s, want {\"messages\":[],\"last_seq\":0}", got)
+		}
+	})
 
 	invalidCases := []struct {
 		name  string
@@ -443,16 +544,37 @@ func TestHistoryQueryValidation(t *testing.T) {
 	}{
 		{"negative_after", "?after=-1"},
 		{"non_numeric_after", "?after=abc"},
+		{"plus_after", "?after=%2B1"},
+		{"leading_zero_after", "?after=01"},
+		{"empty_after", "?after="},
+		{"overflow_after", "?after=9223372036854775808"},
 		{"limit_zero", "?limit=0"},
 		{"limit_101", "?limit=101"},
+		{"limit_leading_zero", "?limit=05"},
+		{"limit_plus_sign", "?limit=%2B5"},
+		{"limit_empty", "?limit="},
+		{"limit_non_numeric", "?limit=abc"},
+		{"limit_overflow", "?limit=9223372036854775808"},
+		{"before_zero", "?before=0"},
+		{"before_negative", "?before=-1"},
+		{"before_plus_sign", "?before=%2B1"},
+		{"before_leading_zero", "?before=01"},
+		{"before_empty", "?before="},
+		{"before_non_numeric", "?before=abc"},
+		{"before_overflow", "?before=9223372036854775808"},
+		{"combined_after_before", "?after=1&before=5"},
+		{"combined_zero_and_one", "?after=0&before=1"},
+		{"combined_with_limit", "?after=1&before=5&limit=10"},
 		{"unknown_param", "?cursor=5"},
 		{"unknown_with_valid", "?after=0&extra=1"},
 		{"duplicate_after", "?after=0&after=1"},
+		{"duplicate_before", "?before=5&before=6"},
 		{"duplicate_limit", "?limit=10&limit=20"},
 		{"malformed_escape", "?after=%ZZ"},
 	}
 	for _, tc := range invalidCases {
 		t.Run("invalid_"+tc.name, func(t *testing.T) {
+			calls = 0
 			req := httptest.NewRequest(http.MethodGet, "/v1/conversations/"+testRoomID+"/messages"+tc.query, nil)
 			req.Header.Set("Authorization", "Bearer "+tok)
 			rec := httptest.NewRecorder()
@@ -462,6 +584,9 @@ func TestHistoryQueryValidation(t *testing.T) {
 			}
 			if got := decodeError(t, rec); got != "invalid_request" {
 				t.Fatalf("error = %q, want invalid_request", got)
+			}
+			if calls != 0 {
+				t.Fatalf("Store.HistoryPage called %d times for invalid query %q", calls, tc.query)
 			}
 		})
 	}
@@ -664,7 +789,7 @@ func TestJSON404And405Responses(t *testing.T) {
 			wantAllowSub string
 		}{
 			{http.MethodDelete, "/v1/conversations", "POST"},
-			{http.MethodGet, "/v1/conversations", "POST"},
+			{http.MethodPut, "/v1/conversations", "POST"},
 			{http.MethodDelete, "/v1/conversations/" + testRoomID + "/messages", "POST"},
 			{http.MethodGet, "/v1/conversations/" + testRoomID + "/join", "POST"},
 			{http.MethodPost, "/healthz", "GET"},
@@ -821,8 +946,8 @@ func TestAPIRouteMetricsDistinguishSendAndHistory(t *testing.T) {
 			sendFn: func(_ context.Context, _, _, _ string, _ storage.Send) (storage.Message, error) {
 				return storage.Message{}, nil
 			},
-			historyFn: func(_ context.Context, _, _, _ string, _ int64, _ int) ([]storage.Message, error) {
-				return nil, nil
+			historyPageFn: func(_ context.Context, _, _, _ string, _ storage.HistoryOptions) (storage.HistoryResult, error) {
+				return storage.HistoryResult{}, nil
 			},
 		},
 		Auth: auth.verifier,
@@ -1369,6 +1494,8 @@ func TestNilStoreValidatesBeforeStorageError(t *testing.T) {
 	leaveTok := auth.token(t, "human", "alice", "leave")
 	svcTok := auth.token(t, "service", "admin", "provision members:write")
 	sendTok := auth.token(t, "human", "alice", "send history")
+	deleteTok := auth.token(t, "human", "alice", "conversations:delete")
+	membersReadTok := auth.token(t, "human", "alice", "members:read")
 
 	invalidCases := []struct {
 		name, method, path, tok, body string
@@ -1378,7 +1505,15 @@ func TestNilStoreValidatesBeforeStorageError(t *testing.T) {
 		{"role_malformed", http.MethodPost, "/v1/conversations/" + testRoomID + "/members/role", svcTok, `{"kind":"human","sub":"a","role":"owner"}`},
 		{"provision_invalid", http.MethodPost, "/v1/conversations", svcTok, `{"kind":"direct","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"a","role":""},{"kind":"agent","sub":"a"}]}`},
 		{"send_invalid", http.MethodPost, "/v1/conversations/" + testRoomID + "/messages", sendTok, `{"client_key":"k1","text":"   "}`},
+		{"send_invalid_metadata", http.MethodPost, "/v1/conversations/" + testRoomID + "/messages", sendTok, `{"client_key":"k1","text":"hello","metadata":null}`},
 		{"history_invalid_query", http.MethodGet, "/v1/conversations/" + testRoomID + "/messages?limit=0", sendTok, ""},
+		{"list_conversations_invalid_query", http.MethodGet, "/v1/conversations?kind=channel", sendTok, ""},
+		{"list_members_invalid_query", http.MethodGet, "/v1/conversations/" + testRoomID + "/members?limit=0", membersReadTok, ""},
+		{"delete_nonempty", http.MethodPost, "/v1/conversations/" + testRoomID + "/delete", deleteTok, `{}`},
+		{"add_member_malformed", http.MethodPost, "/v1/conversations/" + testRoomID + "/members/add", svcTok, `{"kind":"human","sub":""}`},
+		{"mark_read_missing_seq", http.MethodPost, "/v1/conversations/" + testRoomID + "/read", sendTok, `{}`},
+		{"redact_invalid_seq", http.MethodPost, "/v1/conversations/" + testRoomID + "/messages/0/redact", sendTok, ""},
+		{"redact_nonempty", http.MethodPost, "/v1/conversations/" + testRoomID + "/messages/1/redact", sendTok, `{}`},
 	}
 	for _, tc := range invalidCases {
 		t.Run("invalid/"+tc.name, func(t *testing.T) {
@@ -1407,6 +1542,12 @@ func TestNilStoreValidatesBeforeStorageError(t *testing.T) {
 		{"provision_valid", http.MethodPost, "/v1/conversations", svcTok, `{"kind":"group","visibility":"private","admission":"managed","members":[{"kind":"human","sub":"a"}]}`},
 		{"send_valid", http.MethodPost, "/v1/conversations/" + testRoomID + "/messages", sendTok, `{"client_key":"k1","text":"hello"}`},
 		{"history_valid", http.MethodGet, "/v1/conversations/" + testRoomID + "/messages", sendTok, ""},
+		{"list_conversations_valid", http.MethodGet, "/v1/conversations", sendTok, ""},
+		{"list_members_valid", http.MethodGet, "/v1/conversations/" + testRoomID + "/members", membersReadTok, ""},
+		{"delete_valid", http.MethodPost, "/v1/conversations/" + testRoomID + "/delete", deleteTok, ""},
+		{"add_member_valid", http.MethodPost, "/v1/conversations/" + testRoomID + "/members/add", svcTok, `{"kind":"human","sub":"a"}`},
+		{"mark_read_valid", http.MethodPost, "/v1/conversations/" + testRoomID + "/read", sendTok, `{"seq":0}`},
+		{"redact_valid", http.MethodPost, "/v1/conversations/" + testRoomID + "/messages/1/redact", sendTok, ""},
 	}
 	for _, tc := range validCases {
 		t.Run("valid/"+tc.name, func(t *testing.T) {
@@ -2509,7 +2650,8 @@ func TestNewRoutesWrongMethods(t *testing.T) {
 		method, path string
 		wantAllow    []string
 	}{
-		{http.MethodGet, "/v1/conversations", []string{"POST"}},
+		{http.MethodDelete, "/v1/conversations", []string{"GET", "POST"}},
+		{http.MethodPut, "/v1/conversations", []string{"GET", "POST"}},
 		{http.MethodPost, "/v1/discover/conversations", []string{"GET"}},
 		{http.MethodDelete, "/v1/discover/conversations", []string{"GET"}},
 		{http.MethodPost, "/v1/invitations", []string{"GET"}},
@@ -2636,5 +2778,1165 @@ func TestCanonicalRedirectNoStoreAndMultiContentType(t *testing.T) {
 			h.ServeHTTP(rec, req)
 			expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
 		})
+	}
+}
+
+func TestF71ListConversations(t *testing.T) {
+	auth := newTestAuth(t)
+	var calls int
+	var gotApp, gotWho, gotKind, gotCursor string
+	var gotLimit int
+	page := storage.InboxPage{}
+	api := &API{
+		Store: &fakeStore{
+			listConversationsFn: func(_ context.Context, app, who, kind, cursor string, limit int) (storage.InboxPage, error) {
+				calls++
+				gotApp, gotWho, gotKind, gotCursor, gotLimit = app, who, kind, cursor, limit
+				return page, nil
+			},
+		},
+		Auth: auth.verifier,
+	}
+	h := api.Handler()
+	tok := auth.token(t, "human", "alice", "history")
+
+	t.Run("defaults_and_empty_list", func(t *testing.T) {
+		calls, page = 0, storage.InboxPage{}
+		rec := serve(t, h, http.MethodGet, "/v1/conversations", tok, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if got := strings.TrimSpace(rec.Body.String()); got != `{"conversations":[]}` {
+			t.Fatalf("body = %s, want {\"conversations\":[]}", got)
+		}
+		if calls != 1 || gotApp != "test-app" || gotWho != "human:alice" || gotKind != "" || gotCursor != "" || gotLimit != 50 {
+			t.Fatalf("Store.ListConversations got app=%q who=%q kind=%q cursor=%q limit=%d calls=%d",
+				gotApp, gotWho, gotKind, gotCursor, gotLimit, calls)
+		}
+	})
+
+	inboxConversation := storage.InboxConversation{
+		ID: testRoomID, Kind: "group", Visibility: "private", Admission: "managed",
+		CreatedAt: "2026-12-04T12:00:00.000000Z", LastActivityAt: "2026-12-04T12:00:01.000000Z",
+		Role: "manager", LastSeq: 5, ReadSeq: 3, UnreadCount: 2,
+		LastMessage: &storage.Message{
+			ID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", Sequence: 5, Sender: "human:bob",
+			CreatedAt: "2026-12-04T12:00:01.000000Z", Text: "latest",
+		},
+	}
+	t.Run("filters_cursor_and_page_fields", func(t *testing.T) {
+		calls = 0
+		page = storage.InboxPage{Conversations: []storage.InboxConversation{inboxConversation}, NextCursor: "next-token"}
+		rec := serve(t, h, http.MethodGet, "/v1/conversations?limit=25&cursor=abc&kind=group", tok, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if calls != 1 || gotKind != "group" || gotCursor != "abc" || gotLimit != 25 {
+			t.Fatalf("Store.ListConversations got kind=%q cursor=%q limit=%d calls=%d", gotKind, gotCursor, gotLimit, calls)
+		}
+		var decoded storage.InboxPage
+		if err := json.Unmarshal(rec.Body.Bytes(), &decoded); err != nil {
+			t.Fatalf("decode page: %v", err)
+		}
+		if len(decoded.Conversations) != 1 || decoded.Conversations[0].ID != testRoomID ||
+			decoded.Conversations[0].Role != "manager" || decoded.Conversations[0].UnreadCount != 2 ||
+			decoded.Conversations[0].LastMessage == nil || decoded.Conversations[0].LastMessage.Text != "latest" ||
+			decoded.NextCursor != "next-token" {
+			t.Fatalf("decoded page = %+v", decoded)
+		}
+		payload := decodeObject(t, rec)
+		if _, ok := payload["next_cursor"]; !ok {
+			t.Fatalf("missing next_cursor in %s", rec.Body.String())
+		}
+	})
+
+	t.Run("kind_direct_filter", func(t *testing.T) {
+		calls = 0
+		page = storage.InboxPage{Conversations: []storage.InboxConversation{}}
+		rec := serve(t, h, http.MethodGet, "/v1/conversations?kind=direct", tok, "")
+		if rec.Code != http.StatusOK || calls != 1 || gotKind != "direct" || gotLimit != 50 {
+			t.Fatalf("status=%d calls=%d kind=%q limit=%d body=%s", rec.Code, calls, gotKind, gotLimit, rec.Body.String())
+		}
+	})
+
+	t.Run("any_principal_kind", func(t *testing.T) {
+		for _, kind := range []string{"human", "agent", "service"} {
+			t.Run(kind, func(t *testing.T) {
+				calls = 0
+				page = storage.InboxPage{Conversations: []storage.InboxConversation{}}
+				sub := kind + "-subject"
+				rec := serve(t, h, http.MethodGet, "/v1/conversations", auth.token(t, kind, sub, "history"), "")
+				if rec.Code != http.StatusOK {
+					t.Fatalf("%s: status = %d, want 200 (body=%s)", kind, rec.Code, rec.Body.String())
+				}
+				if calls != 1 || gotWho != kind+":"+sub {
+					t.Fatalf("%s: calls=%d who=%q", kind, calls, gotWho)
+				}
+			})
+		}
+	})
+
+	t.Run("scope_denied", func(t *testing.T) {
+		calls = 0
+		rec := serve(t, h, http.MethodGet, "/v1/conversations", auth.token(t, "human", "alice", "send"), "")
+		expectAPIError(t, rec, http.StatusForbidden, "scope_denied")
+		if calls != 0 {
+			t.Fatalf("Store.ListConversations called %d times despite scope denial", calls)
+		}
+	})
+
+	invalidQueries := []string{
+		"?kind=",
+		"?kind=all",
+		"?kind=channel",
+		"?kind=GROUP",
+		"?kind=group&kind=direct",
+		"?limit=0",
+		"?limit=101",
+		"?limit=05",
+		"?limit=%2B5",
+		"?limit=",
+		"?limit=abc",
+		"?limit=1&limit=2",
+		"?cursor=",
+		"?cursor=x&cursor=y",
+		"?cursor=" + strings.Repeat("c", 257),
+		"?admission=open",
+		"?unknown=1",
+		"?kind=group&extra=1",
+		"?limit=%ZZ",
+	}
+	for _, query := range invalidQueries {
+		t.Run("invalid/"+query, func(t *testing.T) {
+			calls = 0
+			rec := serve(t, h, http.MethodGet, "/v1/conversations"+query, tok, "")
+			expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+			if calls != 0 {
+				t.Fatalf("Store.ListConversations called for invalid query %q", query)
+			}
+		})
+	}
+}
+
+func TestF71DeleteGroup(t *testing.T) {
+	auth := newTestAuth(t)
+	var calls int
+	var gotApp, gotID string
+	var gotActor identity.Principal
+	api := &API{
+		Store: &fakeStore{
+			deleteGroupFn: func(_ context.Context, app, id string, actor identity.Principal) error {
+				calls++
+				gotApp, gotID, gotActor = app, id, actor
+				return nil
+			},
+		},
+		Auth: auth.verifier,
+	}
+	h := api.Handler()
+	path := "/v1/conversations/" + testRoomID + "/delete"
+
+	t.Run("any_kind_with_scope", func(t *testing.T) {
+		for _, kind := range []string{"human", "agent", "service"} {
+			calls = 0
+			sub := kind + "-subject"
+			tok := auth.token(t, kind, sub, "conversations:delete")
+			rec := serve(t, h, http.MethodPost, path, tok, "")
+			if rec.Code != http.StatusNoContent || rec.Body.Len() != 0 {
+				t.Fatalf("%s: status=%d body=%q, want 204 empty", kind, rec.Code, rec.Body.String())
+			}
+			if calls != 1 || gotApp != "test-app" || gotID != testRoomID ||
+				gotActor != (identity.Principal{Kind: kind, Subject: sub}) {
+				t.Fatalf("%s: calls=%d app=%q id=%q actor=%+v", kind, calls, gotApp, gotID, gotActor)
+			}
+		}
+	})
+
+	t.Run("scope_denied", func(t *testing.T) {
+		for _, scope := range []string{"send history", "members:write"} {
+			for _, kind := range []string{"human", "service"} {
+				calls = 0
+				rec := serve(t, h, http.MethodPost, path, auth.token(t, kind, "caller", scope), "")
+				expectAPIError(t, rec, http.StatusForbidden, "scope_denied")
+				if calls != 0 {
+					t.Fatalf("kind=%s scope=%q: store called despite scope denial", kind, scope)
+				}
+			}
+		}
+	})
+
+	t.Run("invalid_uuid", func(t *testing.T) {
+		calls = 0
+		rec := serve(t, h, http.MethodPost, "/v1/conversations/not-a-uuid/delete", auth.token(t, "human", "alice", "conversations:delete"), "")
+		expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+		if calls != 0 {
+			t.Fatalf("store called for invalid UUID")
+		}
+	})
+
+	t.Run("nonempty_body_rejected", func(t *testing.T) {
+		tok := auth.token(t, "human", "alice", "conversations:delete")
+		for _, body := range []string{`{}`, `{"extra":true}`, `" "`, ` `, "\n\t"} {
+			calls = 0
+			rec := serve(t, h, http.MethodPost, path, tok, body)
+			expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+			if calls != 0 {
+				t.Fatalf("store called for body %q", body)
+			}
+		}
+		calls = 0
+		req := httptest.NewRequest(http.MethodPost, path, nil)
+		req.Body = io.NopCloser(strings.NewReader(`{}`))
+		req.ContentLength = -1
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+		if calls != 0 {
+			t.Fatalf("store called for chunked nonempty body")
+		}
+	})
+}
+
+func TestF71ListMembers(t *testing.T) {
+	auth := newTestAuth(t)
+	var calls int
+	var gotApp, gotID, gotCursor string
+	var gotActor identity.Principal
+	var gotLimit int
+	var page storage.MemberPage
+	api := &API{
+		Store: &fakeStore{
+			listMembersFn: func(_ context.Context, app, id string, actor identity.Principal, cursor string, limit int) (storage.MemberPage, error) {
+				calls++
+				gotApp, gotID, gotActor, gotCursor, gotLimit = app, id, actor, cursor, limit
+				return page, nil
+			},
+		},
+		Auth: auth.verifier,
+	}
+	h := api.Handler()
+	tok := auth.token(t, "human", "alice", "members:read")
+	path := "/v1/conversations/" + testRoomID + "/members"
+
+	t.Run("defaults_and_empty_page", func(t *testing.T) {
+		calls, page = 0, storage.MemberPage{}
+		rec := serve(t, h, http.MethodGet, path, tok, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if got := strings.TrimSpace(rec.Body.String()); got != `{"members":[]}` {
+			t.Fatalf("body = %s, want {\"members\":[]}", got)
+		}
+		if calls != 1 || gotApp != "test-app" || gotID != testRoomID ||
+			gotActor != (identity.Principal{Kind: "human", Subject: "alice"}) || gotCursor != "" || gotLimit != 50 {
+			t.Fatalf("Store.ListMembers got app=%q id=%q actor=%+v cursor=%q limit=%d calls=%d",
+				gotApp, gotID, gotActor, gotCursor, gotLimit, calls)
+		}
+	})
+
+	t.Run("filters_cursor_and_page_fields", func(t *testing.T) {
+		calls = 0
+		page = storage.MemberPage{
+			Members: []storage.Member{{
+				Principal: "human:alice", Role: "manager", JoinedAt: "2026-12-04T12:00:00.000000Z",
+			}},
+			NextCursor: "next-member",
+		}
+		rec := serve(t, h, http.MethodGet, path+"?limit=17&cursor=cur", tok, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if calls != 1 || gotCursor != "cur" || gotLimit != 17 {
+			t.Fatalf("Store.ListMembers got cursor=%q limit=%d calls=%d", gotCursor, gotLimit, calls)
+		}
+		payload := decodeObject(t, rec)
+		if payload["next_cursor"] != "next-member" {
+			t.Fatalf("next_cursor = %v, want next-member", payload["next_cursor"])
+		}
+		members, ok := payload["members"].([]any)
+		if !ok || len(members) != 1 {
+			t.Fatalf("members = %v, want one element", payload["members"])
+		}
+		member, ok := members[0].(map[string]any)
+		if !ok || member["principal"] != "human:alice" || member["role"] != "manager" {
+			t.Fatalf("member = %v", members[0])
+		}
+		for _, private := range []string{"read_seq", "last_seq", "unread_count"} {
+			if _, exists := member[private]; exists {
+				t.Fatalf("member exposed private field %q: %v", private, member)
+			}
+		}
+	})
+
+	t.Run("any_principal_kind", func(t *testing.T) {
+		for _, kind := range []string{"human", "agent", "service"} {
+			t.Run(kind, func(t *testing.T) {
+				calls = 0
+				page = storage.MemberPage{Members: []storage.Member{}}
+				sub := kind + "-subject"
+				rec := serve(t, h, http.MethodGet, path, auth.token(t, kind, sub, "members:read"), "")
+				if rec.Code != http.StatusOK {
+					t.Fatalf("%s: status = %d, want 200 (body=%s)", kind, rec.Code, rec.Body.String())
+				}
+				if calls != 1 || gotActor != (identity.Principal{Kind: kind, Subject: sub}) {
+					t.Fatalf("%s: calls=%d actor=%+v", kind, calls, gotActor)
+				}
+			})
+		}
+	})
+
+	t.Run("scope_denied", func(t *testing.T) {
+		calls = 0
+		rec := serve(t, h, http.MethodGet, path, auth.token(t, "human", "alice", "history"), "")
+		expectAPIError(t, rec, http.StatusForbidden, "scope_denied")
+		if calls != 0 {
+			t.Fatalf("Store.ListMembers called despite scope denial")
+		}
+	})
+
+	t.Run("invalid_uuid", func(t *testing.T) {
+		calls = 0
+		rec := serve(t, h, http.MethodGet, "/v1/conversations/not-a-uuid/members", tok, "")
+		expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+		if calls != 0 {
+			t.Fatalf("store called for invalid UUID")
+		}
+	})
+
+	invalidQueries := []string{
+		"?limit=0",
+		"?limit=101",
+		"?limit=05",
+		"?limit=%2B5",
+		"?limit=",
+		"?limit=abc",
+		"?limit=1&limit=2",
+		"?cursor=",
+		"?cursor=x&cursor=y",
+		"?cursor=" + strings.Repeat("c", 257),
+		"?admission=open",
+		"?kind=group",
+		"?unknown=1",
+		"?limit=1&extra=1",
+		"?limit=%ZZ",
+	}
+	for _, query := range invalidQueries {
+		t.Run("invalid/"+query, func(t *testing.T) {
+			calls = 0
+			rec := serve(t, h, http.MethodGet, path+query, tok, "")
+			expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+			if calls != 0 {
+				t.Fatalf("Store.ListMembers called for invalid query %q", query)
+			}
+		})
+	}
+}
+
+func TestF71AddMember(t *testing.T) {
+	auth := newTestAuth(t)
+	var calls int
+	var gotApp, gotID string
+	var gotTarget storage.SeedMember
+	api := &API{
+		Store: &fakeStore{
+			addMemberFn: func(_ context.Context, app, id string, target storage.SeedMember) error {
+				calls++
+				gotApp, gotID, gotTarget = app, id, target
+				return nil
+			},
+		},
+		Auth: auth.verifier,
+	}
+	h := api.Handler()
+	svcTok := auth.token(t, "service", "svc-admin", "members:write")
+	path := "/v1/conversations/" + testRoomID + "/members/add"
+
+	valid := []struct {
+		name string
+		body string
+		want storage.SeedMember
+	}{
+		{"omitted_role", `{"kind":"human","sub":"bob"}`, storage.SeedMember{Kind: "human", Subject: "bob"}},
+		{"explicit_member", `{"kind":"agent","sub":"bot","role":"member"}`, storage.SeedMember{Kind: "agent", Subject: "bot", Role: "member"}},
+		{"explicit_manager", `{"kind":"service","sub":"svc-bob","role":"manager"}`, storage.SeedMember{Kind: "service", Subject: "svc-bob", Role: "manager"}},
+	}
+	for _, tc := range valid {
+		t.Run("valid/"+tc.name, func(t *testing.T) {
+			calls = 0
+			rec := serve(t, h, http.MethodPost, path, svcTok, tc.body)
+			if rec.Code != http.StatusNoContent || rec.Body.Len() != 0 {
+				t.Fatalf("status=%d body=%q, want 204 empty", rec.Code, rec.Body.String())
+			}
+			if calls != 1 || gotApp != "test-app" || gotID != testRoomID || gotTarget != tc.want {
+				t.Fatalf("Store.AddMember got app=%q id=%q target=%+v calls=%d", gotApp, gotID, gotTarget, calls)
+			}
+		})
+	}
+
+	t.Run("service_only_enforced", func(t *testing.T) {
+		for _, kind := range []string{"human", "agent"} {
+			t.Run(kind, func(t *testing.T) {
+				calls = 0
+				tok := auth.token(t, kind, "caller", "members:write")
+				rec := serve(t, h, http.MethodPost, path, tok, `{"kind":"human","sub":"bob"}`)
+				expectAPIError(t, rec, http.StatusForbidden, "scope_denied")
+				if calls != 0 {
+					t.Fatalf("%s: store called despite service-only denial", kind)
+				}
+			})
+		}
+		for _, scope := range []string{"send history", "members:read"} {
+			calls = 0
+			rec := serve(t, h, http.MethodPost, path, auth.token(t, "service", "svc", scope), `{"kind":"human","sub":"bob"}`)
+			expectAPIError(t, rec, http.StatusForbidden, "scope_denied")
+			if calls != 0 {
+				t.Fatalf("scope=%q: store called despite missing scope", scope)
+			}
+		}
+	})
+
+	t.Run("invalid_uuid", func(t *testing.T) {
+		calls = 0
+		rec := serve(t, h, http.MethodPost, "/v1/conversations/not-a-uuid/members/add", svcTok, `{"kind":"human","sub":"bob"}`)
+		expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+		if calls != 0 {
+			t.Fatalf("store called for invalid UUID")
+		}
+	})
+
+	oversized := `{"kind":"human","sub":"` + strings.Repeat("x", 66000) + `"}`
+	invalidBodies := []string{
+		`{}`,
+		`{"kind":"human"}`,
+		`{"sub":"bob"}`,
+		`{"kind":"alien","sub":"bob"}`,
+		`{"kind":"human","sub":""}`,
+		`{"kind":"human","sub":"bob smith"}`,
+		`{"kind":"human","sub":"bob","role":""}`,
+		`{"kind":"human","sub":"bob","role":"owner"}`,
+		`{"kind":"human","sub":"bob","role":null}`,
+		`{"kind":"human","sub":"bob","extra":true}`,
+		`{"kind":"human","sub":"bob","Role":"member"}`,
+		`{"kind":"human","sub":"bob","sub":"alice"}`,
+		`{"kind":null,"sub":"bob"}`,
+		`{"kind":"human","sub":null}`,
+		`{"kind":"human","sub":"bob"} {"x":1}`,
+		``,
+		oversized,
+	}
+	for _, body := range invalidBodies {
+		t.Run("invalid_body/"+strconv.Itoa(len(body)), func(t *testing.T) {
+			calls = 0
+			rec := serve(t, h, http.MethodPost, path, svcTok, body)
+			expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+			if calls != 0 {
+				t.Fatalf("store called for invalid body %q", body)
+			}
+		})
+	}
+}
+
+func TestF71MarkRead(t *testing.T) {
+	auth := newTestAuth(t)
+	var calls int
+	var gotApp, gotID, gotWho string
+	var gotSeq int64
+	state := storage.ReadState{ReadSeq: 5, LastSeq: 9, UnreadCount: 4}
+	api := &API{
+		Store: &fakeStore{
+			markReadFn: func(_ context.Context, app, id, who string, seq int64) (storage.ReadState, error) {
+				calls++
+				gotApp, gotID, gotWho, gotSeq = app, id, who, seq
+				return state, nil
+			},
+		},
+		Auth: auth.verifier,
+	}
+	h := api.Handler()
+	tok := auth.token(t, "human", "alice", "history")
+	path := "/v1/conversations/" + testRoomID + "/read"
+
+	valid := []struct {
+		name    string
+		body    string
+		wantSeq int64
+	}{
+		{"seq_zero", `{"seq":0}`, 0},
+		{"seq_positive", `{"seq":42}`, 42},
+		{"seq_max", `{"seq":9223372036854775807}`, 9223372036854775807},
+	}
+	for _, tc := range valid {
+		t.Run("valid/"+tc.name, func(t *testing.T) {
+			calls = 0
+			rec := serve(t, h, http.MethodPost, path, tok, tc.body)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+			}
+			if calls != 1 || gotApp != "test-app" || gotID != testRoomID || gotWho != "human:alice" || gotSeq != tc.wantSeq {
+				t.Fatalf("Store.MarkRead got app=%q id=%q who=%q seq=%d calls=%d", gotApp, gotID, gotWho, gotSeq, calls)
+			}
+			if got := strings.TrimSpace(rec.Body.String()); got != `{"read_seq":5,"last_seq":9,"unread_count":4}` {
+				t.Fatalf("body = %s", got)
+			}
+		})
+	}
+
+	t.Run("any_principal_kind", func(t *testing.T) {
+		for _, kind := range []string{"human", "agent", "service"} {
+			t.Run(kind, func(t *testing.T) {
+				calls = 0
+				sub := kind + "-subject"
+				rec := serve(t, h, http.MethodPost, path, auth.token(t, kind, sub, "history"), `{"seq":0}`)
+				if rec.Code != http.StatusOK {
+					t.Fatalf("%s: status = %d, want 200 (body=%s)", kind, rec.Code, rec.Body.String())
+				}
+				if calls != 1 || gotWho != kind+":"+sub || gotSeq != 0 {
+					t.Fatalf("%s: calls=%d who=%q seq=%d", kind, calls, gotWho, gotSeq)
+				}
+			})
+		}
+	})
+
+	t.Run("scope_denied", func(t *testing.T) {
+		calls = 0
+		rec := serve(t, h, http.MethodPost, path, auth.token(t, "human", "alice", "send"), `{"seq":0}`)
+		expectAPIError(t, rec, http.StatusForbidden, "scope_denied")
+		if calls != 0 {
+			t.Fatalf("Store.MarkRead called despite scope denial")
+		}
+	})
+
+	t.Run("invalid_uuid", func(t *testing.T) {
+		calls = 0
+		rec := serve(t, h, http.MethodPost, "/v1/conversations/not-a-uuid/read", tok, `{"seq":0}`)
+		expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+		if calls != 0 {
+			t.Fatalf("store called for invalid UUID")
+		}
+	})
+
+	invalidBodies := []string{
+		`{}`,
+		`{"seq":null}`,
+		`{"seq":-1}`,
+		`{"seq":1.0}`,
+		`{"seq":1e2}`,
+		`{"seq":"1"}`,
+		`{"seq":true}`,
+		`{"seq":1,"seq":2}`,
+		`{"SEQ":1}`,
+		`{"seq":1,"extra":true}`,
+		`{"seq":9223372036854775808}`,
+		`{"seq":01}`,
+		`[]`,
+		`null`,
+		``,
+		`{"seq":1} {"extra":true}`,
+	}
+	for _, body := range invalidBodies {
+		t.Run("invalid_body/"+body, func(t *testing.T) {
+			calls = 0
+			rec := serve(t, h, http.MethodPost, path, tok, body)
+			expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+			if calls != 0 {
+				t.Fatalf("Store.MarkRead called for invalid body %q", body)
+			}
+		})
+	}
+}
+
+func TestF71RedactMessage(t *testing.T) {
+	auth := newTestAuth(t)
+	var calls int
+	var gotApp, gotID, gotWho string
+	var gotSeq int64
+	api := &API{
+		Store: &fakeStore{
+			redactMessageFn: func(_ context.Context, app, id, who string, seq int64) (storage.Message, error) {
+				calls++
+				gotApp, gotID, gotWho, gotSeq = app, id, who, seq
+				return storage.Message{
+					ID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", Sequence: seq, Sender: who,
+					CreatedAt: "2026-12-04T12:00:00.000000Z", RedactedAt: "2026-12-04T12:00:01.000000Z",
+				}, nil
+			},
+		},
+		Auth: auth.verifier,
+	}
+	h := api.Handler()
+	sendTok := auth.token(t, "human", "alice", "send")
+
+	validSeqs := []string{"1", "42", "9223372036854775807"}
+	for _, rawSeq := range validSeqs {
+		t.Run("valid/seq_"+rawSeq, func(t *testing.T) {
+			calls = 0
+			rec := serve(t, h, http.MethodPost, "/v1/conversations/"+testRoomID+"/messages/"+rawSeq+"/redact", sendTok, "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+			}
+			wantSeq, _ := strconv.ParseInt(rawSeq, 10, 64)
+			if calls != 1 || gotApp != "test-app" || gotID != testRoomID || gotWho != "human:alice" || gotSeq != wantSeq {
+				t.Fatalf("Store.RedactMessage got app=%q id=%q who=%q seq=%d calls=%d", gotApp, gotID, gotWho, gotSeq, calls)
+			}
+			payload := decodeObject(t, rec)
+			if payload["id"] != "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" || payload["redacted_at"] != "2026-12-04T12:00:01.000000Z" {
+				t.Fatalf("tombstone payload = %v", payload)
+			}
+			for _, forbidden := range []string{"text", "reply_to_seq", "mentions", "metadata"} {
+				if _, exists := payload[forbidden]; exists {
+					t.Fatalf("tombstone exposed %q: %v", forbidden, payload)
+				}
+			}
+		})
+	}
+
+	t.Run("any_principal_kind", func(t *testing.T) {
+		for _, kind := range []string{"human", "agent", "service"} {
+			t.Run(kind, func(t *testing.T) {
+				calls = 0
+				sub := kind + "-subject"
+				rec := serve(t, h, http.MethodPost, "/v1/conversations/"+testRoomID+"/messages/1/redact",
+					auth.token(t, kind, sub, "send"), "")
+				if rec.Code != http.StatusOK {
+					t.Fatalf("%s: status = %d, want 200 (body=%s)", kind, rec.Code, rec.Body.String())
+				}
+				if calls != 1 || gotWho != kind+":"+sub || gotSeq != 1 {
+					t.Fatalf("%s: calls=%d who=%q seq=%d", kind, calls, gotWho, gotSeq)
+				}
+			})
+		}
+	})
+
+	t.Run("scope_denied", func(t *testing.T) {
+		calls = 0
+		rec := serve(t, h, http.MethodPost, "/v1/conversations/"+testRoomID+"/messages/1/redact",
+			auth.token(t, "human", "alice", "history"), "")
+		expectAPIError(t, rec, http.StatusForbidden, "scope_denied")
+		if calls != 0 {
+			t.Fatalf("Store.RedactMessage called despite scope denial")
+		}
+	})
+
+	t.Run("invalid_uuid", func(t *testing.T) {
+		calls = 0
+		rec := serve(t, h, http.MethodPost, "/v1/conversations/not-a-uuid/messages/1/redact", sendTok, "")
+		expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+		if calls != 0 {
+			t.Fatalf("store called for invalid UUID")
+		}
+	})
+
+	invalidSeqs := []string{"0", "01", "0001", "+1", "-1", "abc", "1.0", "9223372036854775808", "999999999999999999999"}
+	for _, rawSeq := range invalidSeqs {
+		t.Run("invalid_seq/"+rawSeq, func(t *testing.T) {
+			calls = 0
+			rec := serve(t, h, http.MethodPost, "/v1/conversations/"+testRoomID+"/messages/"+rawSeq+"/redact", sendTok, "")
+			expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+			if calls != 0 {
+				t.Fatalf("Store.RedactMessage called for invalid seq %q", rawSeq)
+			}
+		})
+	}
+
+	t.Run("nonempty_body_rejected", func(t *testing.T) {
+		path := "/v1/conversations/" + testRoomID + "/messages/1/redact"
+		for _, body := range []string{`{}`, `{"extra":true}`, `" "`, ` `, "\n\t"} {
+			calls = 0
+			rec := serve(t, h, http.MethodPost, path, sendTok, body)
+			expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+			if calls != 0 {
+				t.Fatalf("store called for body %q", body)
+			}
+		}
+		calls = 0
+		req := httptest.NewRequest(http.MethodPost, path, nil)
+		req.Body = io.NopCloser(strings.NewReader(`{}`))
+		req.ContentLength = -1
+		req.Header.Set("Authorization", "Bearer "+sendTok)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+		if calls != 0 {
+			t.Fatalf("store called for chunked nonempty body")
+		}
+	})
+}
+
+func f71NestedMetadata(depth int) string {
+	return `{"a":` + strings.Repeat(`{"a":`, depth-1) + "1" + strings.Repeat("}", depth)
+}
+
+func f71MetadataWithKeys(n int) string {
+	members := make([]string, n)
+	for i := range members {
+		members[i] = `"k` + strconv.Itoa(i) + `":` + strconv.Itoa(i)
+	}
+	return "{" + strings.Join(members, ",") + "}"
+}
+
+func f71MetadataArray(n int) string {
+	return "[" + strings.TrimSuffix(strings.Repeat("1,", n), ",") + "]"
+}
+
+func f71SendWithMetadata(metadata string) string {
+	return `{"client_key":"k1","text":"hello","metadata":` + metadata + `}`
+}
+
+func TestF71SendRichFieldsAndMetadataValidation(t *testing.T) {
+	auth := newTestAuth(t)
+	var calls int
+	var gotApp, gotID, gotWho string
+	var got storage.Send
+	api := &API{
+		Store: &fakeStore{
+			sendFn: func(_ context.Context, app, id, who string, input storage.Send) (storage.Message, error) {
+				calls++
+				gotApp, gotID, gotWho, got = app, id, who, input
+				return storage.Message{
+					ID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", Sequence: 4, Sender: who,
+					CreatedAt: "2026-12-04T12:00:00.000000Z", Text: input.Text,
+					ReplyToSeq: input.ReplyToSeq, Metadata: input.Metadata,
+				}, nil
+			},
+		},
+		Auth: auth.verifier,
+	}
+	h := api.Handler()
+	tok := auth.token(t, "human", "alice", "send")
+	path := "/v1/conversations/" + testRoomID + "/messages"
+
+	t.Run("valid_full_fields_and_verbatim_metadata", func(t *testing.T) {
+		calls = 0
+		rawMetadata := `{"b": 2, "a": [1, {"z": null, "Z": true}], "s":"<&"}`
+		body := `{"client_key":"k1","text":"hello","reply_to_seq":3,"mentions":[{"kind":"human","sub":"bob"},{"kind":"agent","sub":"bot"}],"metadata":` + rawMetadata + `}`
+		rec := serve(t, h, http.MethodPost, path, tok, body)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		if calls != 1 || gotApp != "test-app" || gotID != testRoomID || gotWho != "human:alice" {
+			t.Fatalf("Store.Send got app=%q id=%q who=%q calls=%d", gotApp, gotID, gotWho, calls)
+		}
+		if got.ReplyToSeq == nil || *got.ReplyToSeq != 3 {
+			t.Fatalf("reply_to_seq = %v, want 3", got.ReplyToSeq)
+		}
+		if len(got.Mentions) != 2 || got.Mentions[0] != (identity.Principal{Kind: "human", Subject: "bob"}) ||
+			got.Mentions[1] != (identity.Principal{Kind: "agent", Subject: "bot"}) {
+			t.Fatalf("mentions = %+v", got.Mentions)
+		}
+		if string(got.Metadata) != rawMetadata {
+			t.Fatalf("metadata = %q, want verbatim %q", got.Metadata, rawMetadata)
+		}
+	})
+
+	validCases := []struct {
+		name string
+		body string
+	}{
+		{"minimal_optional_omitted", `{"client_key":"k2","text":"hi"}`},
+		{"empty_mentions", `{"client_key":"k3","text":"hi","mentions":[]}`},
+		{"metadata_empty_object", `{"client_key":"k4","text":"hi","metadata":{}}`},
+		{"metadata_max_depth", `{"client_key":"k5","text":"hi","metadata":` + f71NestedMetadata(6) + `}`},
+		{"reply_only", `{"client_key":"k6","text":"hi","reply_to_seq":1}`},
+		{"mentions_only", `{"client_key":"k7","text":"hi","mentions":[{"kind":"human","sub":"alice"}]}`},
+	}
+	for _, tc := range validCases {
+		t.Run("valid/"+tc.name, func(t *testing.T) {
+			calls = 0
+			got = storage.Send{}
+			rec := serve(t, h, http.MethodPost, path, tok, tc.body)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+			}
+			if calls != 1 {
+				t.Fatalf("Store.Send calls = %d, want 1", calls)
+			}
+		})
+	}
+
+	oversized := `{"client_key":"k1","text":"` + strings.Repeat("x", 66000) + `"}`
+	invalidCases := []struct {
+		name string
+		body string
+	}{
+		{"unknown_field", `{"client_key":"k1","text":"hello","sender":"agent:spoof"}`},
+		{"wrong_case_metadata", `{"client_key":"k1","text":"hello","Metadata":{}}`},
+		{"wrong_case_reply", `{"client_key":"k1","text":"hello","Reply_To_Seq":1}`},
+		{"wrong_case_mentions", `{"client_key":"k1","text":"hello","MENTIONS":[]}`},
+		{"wrong_case_required", `{"Client_Key":"k1","Text":"hello"}`},
+		{"duplicate_metadata_field", `{"client_key":"k1","text":"hello","metadata":{},"metadata":{}}`},
+		{"duplicate_mentions_field", `{"client_key":"k1","text":"hello","mentions":[],"mentions":[]}`},
+		{"null_reply_to_seq", `{"client_key":"k1","text":"hello","reply_to_seq":null}`},
+		{"null_mentions", `{"client_key":"k1","text":"hello","mentions":null}`},
+		{"null_metadata", `{"client_key":"k1","text":"hello","metadata":null}`},
+		{"null_text", `{"client_key":"k1","text":null}`},
+		{"null_client_key", `{"client_key":null,"text":"hello"}`},
+		{"reply_zero", `{"client_key":"k1","text":"hello","reply_to_seq":0}`},
+		{"reply_negative", `{"client_key":"k1","text":"hello","reply_to_seq":-1}`},
+		{"reply_float", `{"client_key":"k1","text":"hello","reply_to_seq":1.0}`},
+		{"reply_string", `{"client_key":"k1","text":"hello","reply_to_seq":"1"}`},
+		{"mention_null_item", `{"client_key":"k1","text":"hello","mentions":[null]}`},
+		{"mention_duplicate", `{"client_key":"k1","text":"hello","mentions":[{"kind":"human","sub":"bob"},{"kind":"human","sub":"bob"}]}`},
+		{"mention_invalid_kind", `{"client_key":"k1","text":"hello","mentions":[{"kind":"alien","sub":"bob"}]}`},
+		{"mention_invalid_sub", `{"client_key":"k1","text":"hello","mentions":[{"kind":"human","sub":"bob smith"}]}`},
+		{"mention_extra_field", `{"client_key":"k1","text":"hello","mentions":[{"kind":"human","sub":"bob","extra":1}]}`},
+		{"metadata_null", f71SendWithMetadata("null")},
+		{"metadata_array", f71SendWithMetadata("[]")},
+		{"metadata_string", f71SendWithMetadata(`"a"`)},
+		{"metadata_number", f71SendWithMetadata("1")},
+		{"metadata_boolean", f71SendWithMetadata("true")},
+		{"metadata_malformed", f71SendWithMetadata(`{"a":}`)},
+		{"metadata_trailing_comma", f71SendWithMetadata(`{"a":1,}`)},
+		{"metadata_missing_comma", f71SendWithMetadata(`{"a":[1 2]}`)},
+		{"metadata_second_value", f71SendWithMetadata(`{} {}`)},
+		{"metadata_duplicate_key", f71SendWithMetadata(`{"a":1,"a":2}`)},
+		{"metadata_escaped_duplicate_key", f71SendWithMetadata(`{"a":1,"\u0061":2}`)},
+		{"metadata_nested_duplicate_key", f71SendWithMetadata(`{"a":[{"b":1,"b":1}]}`)},
+		{"metadata_fraction", f71SendWithMetadata(`{"a":1.0}`)},
+		{"metadata_exponent", f71SendWithMetadata(`{"a":1e3}`)},
+		{"metadata_capital_exponent", f71SendWithMetadata(`{"a":1E3}`)},
+		{"metadata_leading_zero", f71SendWithMetadata(`{"a":01}`)},
+		{"metadata_unsafe_integer", f71SendWithMetadata(`{"a":9007199254740992}`)},
+		{"metadata_unsafe_negative_integer", f71SendWithMetadata(`{"a":-9007199254740992}`)},
+		{"metadata_int64_overflow", f71SendWithMetadata(`{"a":9223372036854775808}`)},
+		{"metadata_escaped_nul_value", f71SendWithMetadata(`{"a":"x\u0000"}`)},
+		{"metadata_escaped_nul_key", f71SendWithMetadata(`{"\u0000":1}`)},
+		{"metadata_raw_nul", f71SendWithMetadata("{\"a\":\"\x00\"}")},
+		{"metadata_lone_high_surrogate", f71SendWithMetadata(`{"a":"\ud800"}`)},
+		{"metadata_lone_low_surrogate", f71SendWithMetadata(`{"a":"\udfff"}`)},
+		{"metadata_reversed_surrogate_pair", f71SendWithMetadata(`{"a":"\ude00\ud83d"}`)},
+		{"metadata_lone_surrogate_key", f71SendWithMetadata(`{"\uD800":1}`)},
+		{"metadata_high_surrogate_then_text", f71SendWithMetadata(`{"a":"\ud800abcdef"}`)},
+		{"metadata_invalid_utf8", "{\"client_key\":\"k1\",\"text\":\"hello\",\"metadata\":{\"a\":\"" + string([]byte{0xff}) + "\"}}"},
+		{"metadata_depth_7_object", f71SendWithMetadata(f71NestedMetadata(7))},
+		{"metadata_depth_7_array", f71SendWithMetadata(`{"a":` + strings.Repeat("[", 6) + `1` + strings.Repeat("]", 6) + `}`)},
+		{"metadata_too_many_keys", f71SendWithMetadata(f71MetadataWithKeys(65))},
+		{"metadata_empty_key", f71SendWithMetadata(`{"":1}`)},
+		{"metadata_long_key", f71SendWithMetadata(`{"` + strings.Repeat("k", 65) + `":1}`)},
+		{"metadata_long_multibyte_key", f71SendWithMetadata(`{"` + strings.Repeat("é", 33) + `":1}`)},
+		{"metadata_long_array", f71SendWithMetadata(`{"a":` + f71MetadataArray(65) + `}`)},
+		{"metadata_too_many_nodes", f71SendWithMetadata(`{"a":` + f71MetadataArray(64) + `,"b":` + f71MetadataArray(62) + `}`)},
+		{"metadata_too_many_canonical_bytes", f71SendWithMetadata(`{"k":"` + strings.Repeat("a", 4089) + `"}`)},
+		{"trailing_json_token", `{"client_key":"k1","text":"hello"} {"extra":true}`},
+		{"oversized_body", oversized},
+	}
+	for _, tc := range invalidCases {
+		t.Run("invalid/"+tc.name, func(t *testing.T) {
+			calls = 0
+			rec := serve(t, h, http.MethodPost, path, tok, tc.body)
+			expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+			if calls != 0 {
+				t.Fatalf("Store.Send called for rejected body %q", tc.body)
+			}
+		})
+	}
+
+	metricsRec := httptest.NewRecorder()
+	h.ServeHTTP(metricsRec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(metricsRec.Body.String(), "messaging_storage_errors_total 0\n") {
+		t.Fatalf("invalid metadata incremented storage errors:\n%s", metricsRec.Body.String())
+	}
+}
+
+func TestF71SendValidatesMetadataBeforeStorageError(t *testing.T) {
+	auth := newTestAuth(t)
+	// storage.Store{} has a nil DB: any invalid send must be rejected by the
+	// handler's req.Validate() before Store.Send is ever invoked.
+	api := &API{Store: storage.Store{}, Auth: auth.verifier}
+	h := api.Handler()
+	tok := auth.token(t, "human", "alice", "send")
+	path := "/v1/conversations/" + testRoomID + "/messages"
+
+	invalidBodies := []string{
+		`{"client_key":"k1","text":"hello","metadata":null}`,
+		`{"client_key":"k1","text":"hello","metadata":{"a":1,"a":2}}`,
+		`{"client_key":"k1","text":"hello","metadata":{"a":"\ud800"}}`,
+		`{"client_key":"k1","text":"hello","metadata":{"a":1.0}}`,
+		f71SendWithMetadata(f71NestedMetadata(7)),
+		f71SendWithMetadata(`{"k":"` + strings.Repeat("a", 4089) + `"}`),
+		`{"client_key":"k1","text":"hello","mentions":[{"kind":"human","sub":"bob"},{"kind":"human","sub":"bob"}]}`,
+		`{"client_key":"k1","text":"hello","reply_to_seq":0}`,
+		`{"client_key":"k1","text":"   "}`,
+	}
+	for _, body := range invalidBodies {
+		rec := serve(t, h, http.MethodPost, path, tok, body)
+		expectAPIError(t, rec, http.StatusBadRequest, "invalid_request")
+	}
+	metricsRec := httptest.NewRecorder()
+	h.ServeHTTP(metricsRec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(metricsRec.Body.String(), "messaging_storage_errors_total 0\n") {
+		t.Fatalf("handler validation failure incremented storage errors:\n%s", metricsRec.Body.String())
+	}
+}
+
+func TestF71ErrorMappingsAndCounters(t *testing.T) {
+	auth := newTestAuth(t)
+	logs := captureLogs(t)
+
+	secretText := "f71-secret-message-body"
+	sendTok := auth.token(t, "human", "alice", "send")
+	svcTok := auth.token(t, "service", "svc-admin", "members:write")
+	redactTok := auth.token(t, "human", "alice", "send")
+
+	var sendErr, addErr, redactErr error
+	api := &API{
+		Store: &fakeStore{
+			sendFn: func(_ context.Context, _, _, _ string, _ storage.Send) (storage.Message, error) {
+				return storage.Message{}, sendErr
+			},
+			addMemberFn: func(_ context.Context, _, _ string, _ storage.SeedMember) error {
+				return addErr
+			},
+			redactMessageFn: func(_ context.Context, _, _, _ string, _ int64) (storage.Message, error) {
+				return storage.Message{}, redactErr
+			},
+		},
+		Auth: auth.verifier,
+	}
+	h := api.Handler()
+
+	cases := []struct {
+		name     string
+		method   string
+		path     string
+		tok      string
+		body     string
+		err      error
+		wantCode string
+		wantOp   string
+		wantHTTP int
+		setErr   func(error)
+	}{
+		{
+			name: "reply_target_not_found", method: http.MethodPost,
+			path: "/v1/conversations/" + testRoomID + "/messages", tok: sendTok,
+			body: `{"client_key":"k1","text":"` + secretText + `"}`, err: storage.ErrReplyTargetNotFound,
+			wantCode: "reply_target_not_found", wantOp: "send", wantHTTP: http.StatusConflict,
+			setErr: func(err error) { sendErr = err },
+		},
+		{
+			name: "mention_not_member", method: http.MethodPost,
+			path: "/v1/conversations/" + testRoomID + "/messages", tok: sendTok,
+			body: `{"client_key":"k1","text":"` + secretText + `","mentions":[{"kind":"human","sub":"bob"}]}`, err: storage.ErrMentionNotMember,
+			wantCode: "mention_not_member", wantOp: "send", wantHTTP: http.StatusConflict,
+			setErr: func(err error) { sendErr = err },
+		},
+		{
+			name: "already_member", method: http.MethodPost,
+			path: "/v1/conversations/" + testRoomID + "/members/add", tok: svcTok,
+			body: `{"kind":"human","sub":"bob","role":"manager"}`, err: storage.ErrAlreadyMember,
+			wantCode: "already_member", wantOp: "add_member", wantHTTP: http.StatusConflict,
+			setErr: func(err error) { addErr = err },
+		},
+		{
+			name: "recall_window_expired", method: http.MethodPost,
+			path: "/v1/conversations/" + testRoomID + "/messages/1/redact", tok: redactTok,
+			body: "", err: storage.ErrRecallWindowExpired,
+			wantCode: "recall_window_expired", wantOp: "redact_message", wantHTTP: http.StatusConflict,
+			setErr: func(err error) { redactErr = err },
+		},
+		{
+			name: "redact_hidden", method: http.MethodPost,
+			path: "/v1/conversations/" + testRoomID + "/messages/9/redact", tok: redactTok,
+			body: "", err: storage.ErrHidden,
+			wantCode: "unavailable", wantOp: "redact_message", wantHTTP: http.StatusNotFound,
+			setErr: func(err error) { redactErr = err },
+		},
+	}
+
+	var combined strings.Builder
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.setErr(tc.err)
+			logs.Reset()
+			rec := serve(t, h, tc.method, tc.path, tc.tok, tc.body)
+			rawLog := logs.String()
+			combined.WriteString(rawLog)
+			expectAPIError(t, rec, tc.wantHTTP, tc.wantCode)
+			entry := parseLogEntry(t, rawLog)
+			if entry["level"] != "INFO" || entry["operation"] != tc.wantOp ||
+				entry["status"] != float64(tc.wantHTTP) || entry["outcome"] != tc.wantCode {
+				t.Fatalf("unexpected log entry: %+v", entry)
+			}
+			if _, ok := entry["duration_ms"]; !ok {
+				t.Fatalf("missing duration_ms in log entry: %+v", entry)
+			}
+		})
+	}
+
+	metricsRec := httptest.NewRecorder()
+	h.ServeHTTP(metricsRec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := metricsRec.Body.String()
+	for _, want := range []string{
+		"messaging_client_errors_total 5\n",
+		"messaging_storage_errors_total 0\n",
+		"messaging_auth_failures_total 0\n",
+		`messaging_api_requests_total{route="send",status="4xx"} 2`,
+		`messaging_api_requests_total{route="add_member",status="4xx"} 1`,
+		`messaging_api_requests_total{route="redact_message",status="4xx"} 2`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("/metrics missing %q:\n%s", want, body)
+		}
+	}
+	for _, sensitive := range []string{sendTok, svcTok, redactTok, secretText, "svc-admin", "human:bob"} {
+		if strings.Contains(combined.String(), sensitive) {
+			t.Fatalf("logs leaked sensitive value %q:\n%s", sensitive, combined.String())
+		}
+	}
+}
+
+func TestF71NewRoutesWrongMethods(t *testing.T) {
+	auth := newTestAuth(t)
+	api := &API{Store: &fakeStore{}, Auth: auth.verifier}
+	h := api.Handler()
+
+	cases := []struct {
+		method, path, wantAllow string
+	}{
+		{http.MethodGet, "/v1/conversations/" + testRoomID + "/delete", http.MethodPost},
+		{http.MethodDelete, "/v1/conversations/" + testRoomID + "/delete", http.MethodPost},
+		{http.MethodPost, "/v1/conversations/" + testRoomID + "/members", http.MethodGet},
+		{http.MethodGet, "/v1/conversations/" + testRoomID + "/members/add", http.MethodPost},
+		{http.MethodGet, "/v1/conversations/" + testRoomID + "/read", http.MethodPost},
+		{http.MethodGet, "/v1/conversations/" + testRoomID + "/messages/1/redact", http.MethodPost},
+	}
+	for _, tc := range cases {
+		t.Run(tc.method+"_"+tc.path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+			if rec.Code != http.StatusMethodNotAllowed {
+				t.Fatalf("status = %d, want 405 (body=%s)", rec.Code, rec.Body.String())
+			}
+			if got := decodeError(t, rec); got != "method_not_allowed" {
+				t.Fatalf("error = %q, want method_not_allowed", got)
+			}
+			if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+				t.Fatalf("Cache-Control = %q, want no-store", got)
+			}
+			if allow := rec.Header().Get("Allow"); !strings.Contains(allow, tc.wantAllow) {
+				t.Fatalf("Allow = %q, want containing %q", allow, tc.wantAllow)
+			}
+		})
+	}
+}
+
+func TestF71RouteMetricsGridAndDurationLabels(t *testing.T) {
+	auth := newTestAuth(t)
+	api := &API{
+		Store:          &fakeStore{},
+		Auth:           auth.verifier,
+		AllowedOrigins: []string{testAllowedOrigin},
+	}
+	h := api.Handler()
+
+	if durationRouteNames != [durationRouteCount]string{"send", "history", "other"} {
+		t.Fatalf("durationRouteNames = %v, want [send history other]", durationRouteNames)
+	}
+	for op, want := range map[operationID]string{
+		opListConversations: "list_conversations",
+		opDeleteGroup:       "delete_group",
+		opListMembers:       "list_members",
+		opAddMember:         "add_member",
+		opMarkRead:          "mark_read",
+		opRedactMessage:     "redact_message",
+	} {
+		if operationNames[op] != want {
+			t.Fatalf("operationNames[%d] = %q, want %q", op, operationNames[op], want)
+		}
+		if operationDurationRoutes[op] != durationOther {
+			t.Fatalf("operationDurationRoutes[%q] = %d, want durationOther", want, operationDurationRoutes[op])
+		}
+	}
+
+	historyTok := auth.token(t, "human", "alice", "history")
+	deleteTok := auth.token(t, "human", "alice", "conversations:delete")
+	membersReadTok := auth.token(t, "human", "alice", "members:read")
+	membersWriteTok := auth.token(t, "service", "svc-admin", "members:write")
+	sendTok := auth.token(t, "human", "alice", "send")
+
+	requests := []struct {
+		method, path, tok, body string
+		wantStatus              int
+	}{
+		{http.MethodGet, "/v1/conversations", historyTok, "", http.StatusOK},
+		{http.MethodPost, "/v1/conversations/" + testRoomID + "/delete", deleteTok, "", http.StatusNoContent},
+		{http.MethodGet, "/v1/conversations/" + testRoomID + "/members", membersReadTok, "", http.StatusOK},
+		{http.MethodPost, "/v1/conversations/" + testRoomID + "/members/add", membersWriteTok, `{"kind":"human","sub":"bob"}`, http.StatusNoContent},
+		{http.MethodPost, "/v1/conversations/" + testRoomID + "/read", historyTok, `{"seq":0}`, http.StatusOK},
+		{http.MethodPost, "/v1/conversations/" + testRoomID + "/messages/1/redact", sendTok, "", http.StatusOK},
+	}
+	for _, req := range requests {
+		rec := serve(t, h, req.method, req.path, req.tok, req.body)
+		if rec.Code != req.wantStatus {
+			t.Fatalf("%s %s: status = %d, want %d (body=%s)", req.method, req.path, rec.Code, req.wantStatus, rec.Body.String())
+		}
+	}
+
+	preflight := httptest.NewRequest(http.MethodOptions, "/v1/conversations", nil)
+	preflight.Header.Set("Origin", testAllowedOrigin)
+	preflight.Header.Set("Access-Control-Request-Method", http.MethodPost)
+	preflightRec := httptest.NewRecorder()
+	h.ServeHTTP(preflightRec, preflight)
+	if preflightRec.Code != http.StatusNoContent {
+		t.Fatalf("preflight status = %d, want 204 (body=%s)", preflightRec.Code, preflightRec.Body.String())
+	}
+
+	rejected := httptest.NewRequest(http.MethodGet, "/v1/conversations", nil)
+	rejected.Header.Set("Origin", testForbiddenOrigin)
+	rejectedRec := httptest.NewRecorder()
+	h.ServeHTTP(rejectedRec, rejected)
+	expectAPIError(t, rejectedRec, http.StatusForbidden, "forbidden")
+
+	metricsRec := httptest.NewRecorder()
+	h.ServeHTTP(metricsRec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if metricsRec.Code != http.StatusOK {
+		t.Fatalf("/metrics status = %d, want 200", metricsRec.Code)
+	}
+	body := metricsRec.Body.String()
+
+	allRoutes := []string{
+		"provision", "join", "leave", "remove_member", "set_member_role", "send", "history", "discover",
+		"create_invitation", "list_room_invitations", "revoke_invitation", "list_invitations",
+		"accept_invitation", "decline_invitation", "list_conversations", "delete_group", "list_members",
+		"add_member", "mark_read", "redact_message", "not_found", "method_not_allowed",
+		"cors_preflight", "cors_rejected",
+	}
+	for _, route := range allRoutes {
+		for _, class := range []string{"2xx", "4xx", "5xx"} {
+			want := `messaging_api_requests_total{route="` + route + `",status="` + class + `"} `
+			if !strings.Contains(body, want) {
+				t.Fatalf("/metrics missing route grid %q:\n%s", want, body)
+			}
+		}
+	}
+	if got := strings.Count(body, "messaging_api_requests_total{"); got != len(allRoutes)*3 {
+		t.Fatalf("route grid has %d cells, want %d", got, len(allRoutes)*3)
+	}
+	for _, want := range []string{
+		"messaging_requests_total 8\n",
+		"messaging_auth_failures_total 1\n",
+		`messaging_api_requests_total{route="list_conversations",status="2xx"} 1`,
+		`messaging_api_requests_total{route="delete_group",status="2xx"} 1`,
+		`messaging_api_requests_total{route="list_members",status="2xx"} 1`,
+		`messaging_api_requests_total{route="add_member",status="2xx"} 1`,
+		`messaging_api_requests_total{route="mark_read",status="2xx"} 1`,
+		`messaging_api_requests_total{route="redact_message",status="2xx"} 1`,
+		`messaging_api_requests_total{route="cors_preflight",status="2xx"} 1`,
+		`messaging_api_requests_total{route="cors_rejected",status="4xx"} 1`,
+		`messaging_api_request_duration_seconds_count{route="send"} 0`,
+		`messaging_api_request_duration_seconds_count{route="history"} 0`,
+		`messaging_api_request_duration_seconds_count{route="other"} 8`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("/metrics missing %q:\n%s", want, body)
+		}
+	}
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(line, "messaging_api_request_duration_seconds_") && strings.Contains(line, "route=") {
+			if !strings.Contains(line, `route="send"`) && !strings.Contains(line, `route="history"`) && !strings.Contains(line, `route="other"`) {
+				t.Fatalf("unexpected duration route label: %s", line)
+			}
+		}
 	}
 }

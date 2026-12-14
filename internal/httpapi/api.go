@@ -32,7 +32,13 @@ type Store interface {
 	RemoveMember(ctx context.Context, app, id string, target identity.Principal) error
 	SetMemberRole(ctx context.Context, app, id string, target identity.Principal, role string) error
 	Send(ctx context.Context, app, id, who string, input storage.Send) (storage.Message, error)
-	History(ctx context.Context, app, id, who string, after int64, limit int) ([]storage.Message, error)
+	HistoryPage(ctx context.Context, app, id, who string, opts storage.HistoryOptions) (storage.HistoryResult, error)
+	ListConversations(ctx context.Context, app, who, kind, cursor string, limit int) (storage.InboxPage, error)
+	DeleteGroup(ctx context.Context, app, id string, actor identity.Principal) error
+	ListMembers(ctx context.Context, app, id string, actor identity.Principal, cursor string, limit int) (storage.MemberPage, error)
+	AddMember(ctx context.Context, app, id string, target storage.SeedMember) error
+	MarkRead(ctx context.Context, app, id, who string, seq int64) (storage.ReadState, error)
+	RedactMessage(ctx context.Context, app, id, who string, seq int64) (storage.Message, error)
 	Discover(ctx context.Context, app, admission, cursor string, limit int) (storage.DiscoveryPage, error)
 	CreateInvitation(ctx context.Context, app, conversationID string, actor identity.Principal, input storage.CreateInviteInput) (storage.Invitation, error)
 	ListRoomInvitations(ctx context.Context, app, conversationID string, actor identity.Principal, cursor string, limit int) (storage.InvitationPage, error)
@@ -48,6 +54,8 @@ type API struct {
 	Store      Store
 	ReadyCheck func(context.Context) error
 	Auth       *identity.Verifier
+	// AllowedOrigins is the exact-origin HTTP CORS allowlist.
+	AllowedOrigins []string
 	// DBStats, when set before serving, exposes database pool gauges on /metrics.
 	DBStats      func() sql.DBStats
 	requests     atomic.Uint64
@@ -79,8 +87,16 @@ const (
 	opListInvitations
 	opAcceptInvitation
 	opDeclineInvitation
+	opListConversations
+	opDeleteGroup
+	opListMembers
+	opAddMember
+	opMarkRead
+	opRedactMessage
 	opNotFound
 	opMethodNotAllowed
+	opCORSPreflight
+	opCORSRejected
 	operationCount
 )
 
@@ -99,8 +115,16 @@ var operationNames = [operationCount]string{
 	opListInvitations:     "list_invitations",
 	opAcceptInvitation:    "accept_invitation",
 	opDeclineInvitation:   "decline_invitation",
+	opListConversations:   "list_conversations",
+	opDeleteGroup:         "delete_group",
+	opListMembers:         "list_members",
+	opAddMember:           "add_member",
+	opMarkRead:            "mark_read",
+	opRedactMessage:       "redact_message",
 	opNotFound:            "not_found",
 	opMethodNotAllowed:    "method_not_allowed",
+	opCORSPreflight:       "cors_preflight",
+	opCORSRejected:        "cors_rejected",
 }
 
 type durationRoute int
@@ -129,8 +153,16 @@ var operationDurationRoutes = [operationCount]durationRoute{
 	opListInvitations:     durationOther,
 	opAcceptInvitation:    durationOther,
 	opDeclineInvitation:   durationOther,
+	opListConversations:   durationOther,
+	opDeleteGroup:         durationOther,
+	opListMembers:         durationOther,
+	opAddMember:           durationOther,
+	opMarkRead:            durationOther,
+	opRedactMessage:       durationOther,
 	opNotFound:            durationOther,
 	opMethodNotAllowed:    durationOther,
+	opCORSPreflight:       durationOther,
+	opCORSRejected:        durationOther,
 }
 
 type statusClass int
@@ -158,9 +190,12 @@ func statusClassOf(code int) statusClass {
 }
 
 var (
-	uuid          = regexp.MustCompile("^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$")
-	strictInteger = regexp.MustCompile("^-?(0|[1-9][0-9]*)$")
-	errStoreNil   = errors.New("nil store")
+	uuid                     = regexp.MustCompile("^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$")
+	strictInteger            = regexp.MustCompile("^-?(0|[1-9][0-9]*)$")
+	strictNonNegativeInteger = regexp.MustCompile("^(0|[1-9][0-9]*)$")
+	strictPositiveInteger    = regexp.MustCompile("^[1-9][0-9]*$")
+	rawMessageType           = reflect.TypeOf(json.RawMessage(nil))
+	errStoreNil              = errors.New("nil store")
 )
 
 func errorCategory(err error) string {
@@ -295,12 +330,18 @@ func (a *API) Handler() http.Handler {
 		}
 	})
 	mux.HandleFunc("POST /v1/conversations", a.authorize(opProvision, "provision", true, a.create))
+	mux.HandleFunc("GET /v1/conversations", a.authorize(opListConversations, "history", false, a.listConversations))
 	mux.HandleFunc("POST /v1/conversations/{id}/join", a.authorize(opJoin, "join", false, a.join))
 	mux.HandleFunc("POST /v1/conversations/{id}/leave", a.authorize(opLeave, "leave", false, a.leave))
+	mux.HandleFunc("POST /v1/conversations/{id}/delete", a.authorize(opDeleteGroup, "conversations:delete", false, a.deleteGroup))
+	mux.HandleFunc("GET /v1/conversations/{id}/members", a.authorize(opListMembers, "members:read", false, a.listMembers))
+	mux.HandleFunc("POST /v1/conversations/{id}/members/add", a.authorize(opAddMember, "members:write", true, a.addMember))
 	mux.HandleFunc("POST /v1/conversations/{id}/members/remove", a.authorize(opRemoveMember, "members:write", true, a.removeMember))
 	mux.HandleFunc("POST /v1/conversations/{id}/members/role", a.authorize(opSetMemberRole, "members:write", true, a.setMemberRole))
+	mux.HandleFunc("POST /v1/conversations/{id}/read", a.authorize(opMarkRead, "history", false, a.markRead))
 	mux.HandleFunc("POST /v1/conversations/{id}/messages", a.authorize(opSend, "send", false, a.send))
 	mux.HandleFunc("GET /v1/conversations/{id}/messages", a.authorize(opHistory, "history", false, a.history))
+	mux.HandleFunc("POST /v1/conversations/{id}/messages/{seq}/redact", a.authorize(opRedactMessage, "send", false, a.redactMessage))
 	mux.HandleFunc("GET /v1/discover/conversations", a.authorize(opDiscover, "discover", false, a.discover))
 	mux.HandleFunc("POST /v1/conversations/{id}/invitations", a.authorize(opCreateInvitation, "invites:write", false, a.createInvitation))
 	mux.HandleFunc("GET /v1/conversations/{id}/invitations", a.authorize(opListRoomInvitations, "invites:read", false, a.listRoomInvitations))
@@ -309,7 +350,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/invitations/{invite_id}/accept", a.authorize(opAcceptInvitation, "join", false, a.acceptInvitation))
 	mux.HandleFunc("POST /v1/invitations/{invite_id}/decline", a.authorize(opDeclineInvitation, "join", false, a.declineInvitation))
 
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return a.wrapCORS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.RequestURI == "*" {
 			mux.ServeHTTP(w, r)
@@ -358,7 +399,7 @@ func (a *API) Handler() http.Handler {
 		default:
 			mux.ServeHTTP(w, r)
 		}
-	})
+	}))
 }
 
 func (a *API) authorize(opName operationID, scope string, serviceOnly bool, op operation) http.HandlerFunc {
@@ -492,6 +533,33 @@ func (a *API) authorize(opName operationID, scope string, serviceOnly bool, op o
 				"outcome", "invite_accepted",
 				"duration_ms", time.Since(start).Milliseconds(),
 			)
+		case errors.Is(err, storage.ErrRecallWindowExpired):
+			a.clientErrors.Add(1)
+			problem(rec, http.StatusConflict, "recall_window_expired")
+			slog.Info("request completed",
+				"operation", name,
+				"status", http.StatusConflict,
+				"outcome", "recall_window_expired",
+				"duration_ms", time.Since(start).Milliseconds(),
+			)
+		case errors.Is(err, storage.ErrReplyTargetNotFound):
+			a.clientErrors.Add(1)
+			problem(rec, http.StatusConflict, "reply_target_not_found")
+			slog.Info("request completed",
+				"operation", name,
+				"status", http.StatusConflict,
+				"outcome", "reply_target_not_found",
+				"duration_ms", time.Since(start).Milliseconds(),
+			)
+		case errors.Is(err, storage.ErrMentionNotMember):
+			a.clientErrors.Add(1)
+			problem(rec, http.StatusConflict, "mention_not_member")
+			slog.Info("request completed",
+				"operation", name,
+				"status", http.StatusConflict,
+				"outcome", "mention_not_member",
+				"duration_ms", time.Since(start).Milliseconds(),
+			)
 		case errors.Is(err, storage.ErrHidden):
 			a.clientErrors.Add(1)
 			problem(rec, http.StatusNotFound, "unavailable")
@@ -583,6 +651,9 @@ func validateStrictJSON(raw []byte, target reflect.Type) error {
 }
 
 func validateStrictValue(dec *json.Decoder, t reflect.Type) error {
+	if t == rawMessageType {
+		return validateStrictRawObject(dec)
+	}
 	switch t.Kind() {
 	case reflect.Struct:
 		tok, err := dec.Token()
@@ -667,6 +738,34 @@ func validateStrictValue(dec *json.Decoder, t reflect.Type) error {
 	default:
 		return storage.ErrInvalid
 	}
+}
+
+// validateStrictRawObject consumes one balanced JSON object from dec for a
+// json.RawMessage field. The top-level token must be '{' so null, arrays and
+// scalars are rejected; nested content is validated later by storage.
+func validateStrictRawObject(dec *json.Decoder) error {
+	tok, err := dec.Token()
+	if err != nil || tok != json.Delim('{') {
+		return storage.ErrInvalid
+	}
+	stack := []json.Delim{'{'}
+	for len(stack) > 0 {
+		tok, err = dec.Token()
+		if err != nil {
+			return storage.ErrInvalid
+		}
+		switch tok {
+		case json.Delim('{'), json.Delim('['):
+			stack = append(stack, tok.(json.Delim))
+		case json.Delim('}'), json.Delim(']'):
+			open := stack[len(stack)-1]
+			if (open == '{' && tok != json.Delim('}')) || (open == '[' && tok != json.Delim(']')) {
+				return storage.ErrInvalid
+			}
+			stack = stack[:len(stack)-1]
+		}
+	}
+	return nil
 }
 
 // requireEmptyBody rejects any non-empty request body (including "{}", whitespace,
@@ -790,44 +889,259 @@ func (a *API) send(w http.ResponseWriter, r *http.Request, c *identity.Claims) (
 	return http.StatusOK, nil
 }
 
-func (a *API) history(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
-	q, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil {
-		return 0, storage.ErrInvalid
+func parseStrictLimit(raw string) (int, bool) {
+	if !strictPositiveInteger.MatchString(raw) {
+		return 0, false
 	}
-	var after int64
-	limit := 50
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n < 1 || n > 100 {
+		return 0, false
+	}
+	return int(n), true
+}
+
+func parseStrictNonNegativeInt64(raw string) (int64, bool) {
+	if !strictNonNegativeInteger.MatchString(raw) {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return n, true
+}
+
+func parseStrictPositiveInt64(raw string) (int64, bool) {
+	if !strictPositiveInteger.MatchString(raw) {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return n, true
+}
+
+func parseHistoryQuery(rawQuery string) (storage.HistoryOptions, error) {
+	opts := storage.HistoryOptions{Limit: 50}
+	q, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return storage.HistoryOptions{}, storage.ErrInvalid
+	}
 	for key, vals := range q {
 		if len(vals) != 1 {
-			return 0, storage.ErrInvalid
+			return storage.HistoryOptions{}, storage.ErrInvalid
 		}
 		switch key {
-		case "after":
-			after, err = strconv.ParseInt(vals[0], 10, 64)
-			if err != nil || after < 0 {
-				return 0, storage.ErrInvalid
-			}
 		case "limit":
-			limit, err = strconv.Atoi(vals[0])
-			if err != nil || limit < 1 || limit > 100 {
-				return 0, storage.ErrInvalid
+			limit, ok := parseStrictLimit(vals[0])
+			if !ok {
+				return storage.HistoryOptions{}, storage.ErrInvalid
 			}
+			opts.Limit = limit
+		case "after":
+			after, ok := parseStrictNonNegativeInt64(vals[0])
+			if !ok {
+				return storage.HistoryOptions{}, storage.ErrInvalid
+			}
+			opts.After = &after
+		case "before":
+			before, ok := parseStrictPositiveInt64(vals[0])
+			if !ok {
+				return storage.HistoryOptions{}, storage.ErrInvalid
+			}
+			opts.Before = &before
 		default:
-			return 0, storage.ErrInvalid
+			return storage.HistoryOptions{}, storage.ErrInvalid
 		}
+	}
+	if opts.After != nil && opts.Before != nil {
+		return storage.HistoryOptions{}, storage.ErrInvalid
+	}
+	return opts, nil
+}
+
+func (a *API) history(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	opts, err := parseHistoryQuery(r.URL.RawQuery)
+	if err != nil {
+		return 0, err
 	}
 	if a.Store == nil {
 		return 0, errStoreNil
 	}
-	msgs, err := a.Store.History(r.Context(), c.App, r.PathValue("id"), c.Principal().ID(), after, limit)
+	result, err := a.Store.HistoryPage(r.Context(), c.App, r.PathValue("id"), c.Principal().ID(), opts)
 	if err != nil {
 		return 0, err
 	}
-	if msgs == nil {
-		msgs = []storage.Message{}
+	if result.Messages == nil {
+		result.Messages = []storage.Message{}
 	}
-	write(w, http.StatusOK, map[string]any{"messages": msgs})
+	write(w, http.StatusOK, result)
 	return http.StatusOK, nil
+}
+
+func (a *API) listConversations(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	q, err := parsePageQuery(r.URL.RawQuery, false, true)
+	if err != nil {
+		return 0, err
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
+	page, err := a.Store.ListConversations(r.Context(), c.App, c.Principal().ID(), q.kind, q.cursor, q.limit)
+	if err != nil {
+		return 0, err
+	}
+	if page.Conversations == nil {
+		page.Conversations = []storage.InboxConversation{}
+	}
+	write(w, http.StatusOK, page)
+	return http.StatusOK, nil
+}
+
+func (a *API) deleteGroup(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	if err := requireEmptyBody(w, r); err != nil {
+		return 0, err
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
+	if err := a.Store.DeleteGroup(r.Context(), c.App, r.PathValue("id"), c.Principal()); err != nil {
+		return 0, err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return http.StatusNoContent, nil
+}
+
+func (a *API) listMembers(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	_, cursor, limit, err := parseListQuery(r.URL.RawQuery, false)
+	if err != nil {
+		return 0, err
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
+	page, err := a.Store.ListMembers(r.Context(), c.App, r.PathValue("id"), c.Principal(), cursor, limit)
+	if err != nil {
+		return 0, err
+	}
+	if page.Members == nil {
+		page.Members = []storage.Member{}
+	}
+	write(w, http.StatusOK, page)
+	return http.StatusOK, nil
+}
+
+func (a *API) addMember(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	var req storage.SeedMember
+	if err := read(w, r, &req); err != nil {
+		return 0, err
+	}
+	if !req.Principal().Valid() {
+		return 0, storage.ErrInvalid
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
+	if err := a.Store.AddMember(r.Context(), c.App, r.PathValue("id"), req); err != nil {
+		return 0, err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return http.StatusNoContent, nil
+}
+
+func (a *API) markRead(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	var req struct {
+		Seq *int64 `json:"seq"`
+	}
+	if err := read(w, r, &req); err != nil {
+		return 0, err
+	}
+	if req.Seq == nil || *req.Seq < 0 {
+		return 0, storage.ErrInvalid
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
+	state, err := a.Store.MarkRead(r.Context(), c.App, r.PathValue("id"), c.Principal().ID(), *req.Seq)
+	if err != nil {
+		return 0, err
+	}
+	write(w, http.StatusOK, state)
+	return http.StatusOK, nil
+}
+
+func (a *API) redactMessage(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
+	seq, ok := parseStrictPositiveInt64(r.PathValue("seq"))
+	if !ok {
+		return 0, storage.ErrInvalid
+	}
+	if err := requireEmptyBody(w, r); err != nil {
+		return 0, err
+	}
+	if a.Store == nil {
+		return 0, errStoreNil
+	}
+	m, err := a.Store.RedactMessage(r.Context(), c.App, r.PathValue("id"), c.Principal().ID(), seq)
+	if err != nil {
+		return 0, err
+	}
+	write(w, http.StatusOK, m)
+	return http.StatusOK, nil
+}
+
+// pageQuery is the parsed form of the shared list pagination query. Each list
+// endpoint opts into the extra filters it accepts.
+type pageQuery struct {
+	admission string
+	kind      string
+	cursor    string
+	limit     int
+}
+
+func parsePageQuery(rawQuery string, allowAdmission, allowKind bool) (pageQuery, error) {
+	q, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return pageQuery{}, storage.ErrInvalid
+	}
+	out := pageQuery{limit: 50}
+	for key, vals := range q {
+		if len(vals) != 1 {
+			return pageQuery{}, storage.ErrInvalid
+		}
+		switch key {
+		case "limit":
+			limit, ok := parseStrictLimit(vals[0])
+			if !ok {
+				return pageQuery{}, storage.ErrInvalid
+			}
+			out.limit = limit
+		case "cursor":
+			out.cursor = vals[0]
+			if len(out.cursor) < 1 || len(out.cursor) > 256 {
+				return pageQuery{}, storage.ErrInvalid
+			}
+		case "kind":
+			if !allowKind {
+				return pageQuery{}, storage.ErrInvalid
+			}
+			out.kind = vals[0]
+			if out.kind != "direct" && out.kind != "group" {
+				return pageQuery{}, storage.ErrInvalid
+			}
+		case "admission":
+			if !allowAdmission {
+				return pageQuery{}, storage.ErrInvalid
+			}
+			out.admission = vals[0]
+			if out.admission != "open" && out.admission != "managed" {
+				return pageQuery{}, storage.ErrInvalid
+			}
+		default:
+			return pageQuery{}, storage.ErrInvalid
+		}
+	}
+	return out, nil
 }
 
 // parseListQuery enforces the shared list pagination contract: limit defaults
@@ -835,39 +1149,11 @@ func (a *API) history(w http.ResponseWriter, r *http.Request, c *identity.Claims
 // and duplicate or unknown parameters are rejected. Discovery additionally
 // accepts an optional exact admission of "open" or "managed".
 func parseListQuery(rawQuery string, allowAdmission bool) (admission, cursor string, limit int, err error) {
-	q, err := url.ParseQuery(rawQuery)
+	q, err := parsePageQuery(rawQuery, allowAdmission, false)
 	if err != nil {
-		return "", "", 0, storage.ErrInvalid
+		return "", "", 0, err
 	}
-	limit = 50
-	for key, vals := range q {
-		if len(vals) != 1 {
-			return "", "", 0, storage.ErrInvalid
-		}
-		switch key {
-		case "limit":
-			limit, err = strconv.Atoi(vals[0])
-			if err != nil || limit < 1 || limit > 100 {
-				return "", "", 0, storage.ErrInvalid
-			}
-		case "cursor":
-			cursor = vals[0]
-			if len(cursor) < 1 || len(cursor) > 256 {
-				return "", "", 0, storage.ErrInvalid
-			}
-		case "admission":
-			if !allowAdmission {
-				return "", "", 0, storage.ErrInvalid
-			}
-			admission = vals[0]
-			if admission != "open" && admission != "managed" {
-				return "", "", 0, storage.ErrInvalid
-			}
-		default:
-			return "", "", 0, storage.ErrInvalid
-		}
-	}
-	return admission, cursor, limit, nil
+	return q.admission, q.cursor, q.limit, nil
 }
 
 func (a *API) discover(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {

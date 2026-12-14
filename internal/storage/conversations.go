@@ -23,6 +23,10 @@ var (
 	ErrAlreadyMember  = errors.New("already a member")
 	ErrInvitePending  = errors.New("invitation already pending")
 	ErrInviteAccepted = errors.New("invitation already accepted")
+
+	ErrRecallWindowExpired = errors.New("recall window expired")
+	ErrReplyTargetNotFound = errors.New("reply target not found")
+	ErrMentionNotMember    = errors.New("mention target is not a member")
 )
 
 type Store struct{ DB *sql.DB }
@@ -188,6 +192,9 @@ func (s Store) Create(ctx context.Context, app, creator string, c Conversation) 
 			return id, tx.Commit()
 		}
 	} else if c.ClientKey != nil {
+		if err := retiredProvisionKey(ctx, tx, app, creator, *c.ClientKey, provisionHash); err != nil {
+			return "", err
+		}
 		err = tx.QueryRowContext(ctx, `INSERT INTO conversations(app,kind,visibility,admission,provision_creator,client_key,provision_hash)
  VALUES ($1,'group',$2,$3,$4,$5,$6)
  ON CONFLICT (app,provision_creator,client_key) WHERE client_key IS NOT NULL
@@ -197,6 +204,12 @@ func (s Store) Create(ctx context.Context, app, creator string, c Conversation) 
 			var existingHash string
 			err = tx.QueryRowContext(ctx, "SELECT id, provision_hash FROM conversations WHERE app=$1 AND provision_creator=$2 AND client_key=$3",
 				app, creator, *c.ClientKey).Scan(&id, &existingHash)
+			if errors.Is(err, sql.ErrNoRows) {
+				// The conflicting group was deleted in between, which retired the key.
+				if retired := retiredProvisionKey(ctx, tx, app, creator, *c.ClientKey, provisionHash); retired != nil {
+					return "", retired
+				}
+			}
 			if err != nil {
 				return "", err
 			}
@@ -204,6 +217,13 @@ func (s Store) Create(ctx context.Context, app, creator string, c Conversation) 
 				return "", ErrConflict
 			}
 			return id, tx.Commit()
+		}
+		// The insert waits out a concurrent deletion of the group holding this
+		// key, so look again before admitting anyone to a replacement.
+		if err == nil {
+			if err := retiredProvisionKey(ctx, tx, app, creator, *c.ClientKey, provisionHash); err != nil {
+				return "", err
+			}
 		}
 	} else {
 		err = tx.QueryRowContext(ctx, `INSERT INTO conversations(app,kind,visibility,admission)
@@ -228,8 +248,9 @@ func (s Store) Join(ctx context.Context, app, id, who string) error {
 	defer tx.Rollback()
 
 	var kind, admission string
-	err = tx.QueryRowContext(ctx, "SELECT kind, admission FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE",
-		app, id).Scan(&kind, &admission)
+	var lastSeq int64
+	err = tx.QueryRowContext(ctx, "SELECT kind, admission, last_seq FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE",
+		app, id).Scan(&kind, &admission, &lastSeq)
 	if err != nil {
 		return hidden(err)
 	}
@@ -237,17 +258,92 @@ func (s Store) Join(ctx context.Context, app, id, who string) error {
 		return ErrHidden
 	}
 
-	if _, err = tx.ExecContext(ctx, "INSERT INTO members(app,conversation,principal) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
-		app, id, who); err != nil {
+	// A new member starts fully read; a repeated join keeps the existing row.
+	if _, err = tx.ExecContext(ctx, "INSERT INTO members(app,conversation,principal,read_seq,joined_at) VALUES ($1,$2,$3,$4,statement_timestamp()) ON CONFLICT DO NOTHING",
+		app, id, who, lastSeq); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE invitations
- SET status = CASE WHEN expires_at <= statement_timestamp() THEN 'expired' ELSE 'superseded' END,
-     resolved_at = statement_timestamp()
- WHERE app=$1 AND conversation=$2 AND invitee=$3 AND status='pending'`, app, id, who); err != nil {
+	if err = closePendingInvitations(ctx, tx, app, id, who); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// DeleteGroup removes a group and everything in it. Its manager or an
+// authorized service may do so. A provisioned group's key is retired so that a
+// late retry of the original create cannot bring the group back.
+func (s Store) DeleteGroup(ctx context.Context, app, id string, actor identity.Principal) error {
+	if !uuidPattern.MatchString(id) || !actor.Valid() {
+		return ErrInvalid
+	}
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	kind, err := lockConversationKind(ctx, tx, app, id)
+	if err != nil {
+		return err
+	}
+	if kind != "group" {
+		return ErrHidden
+	}
+	if actor.Kind != "service" {
+		role, err := memberRole(ctx, tx, app, id, actor.ID())
+		if err != nil {
+			return hidden(err)
+		}
+		if role != "manager" {
+			return ErrHidden
+		}
+	}
+
+	// The conversation lock already excludes every writer that follows the
+	// conversations -> members -> invitations/messages -> outbox order. Rows are
+	// deleted children first to satisfy the foreign keys.
+	for _, statement := range []string{
+		"DELETE FROM outbox WHERE app=$1 AND conversation=$2",
+		"DELETE FROM messages WHERE app=$1 AND conversation=$2",
+		"DELETE FROM invitations WHERE app=$1 AND conversation=$2",
+		"DELETE FROM members WHERE app=$1 AND conversation=$2",
+	} {
+		if _, err := tx.ExecContext(ctx, statement, app, id); err != nil {
+			return err
+		}
+	}
+	var creator, key, hash sql.NullString
+	err = tx.QueryRowContext(ctx, "DELETE FROM conversations WHERE app=$1 AND id=$2 RETURNING provision_creator, client_key, provision_hash",
+		app, id).Scan(&creator, &key, &hash)
+	if err != nil {
+		return hidden(err)
+	}
+	if key.Valid {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO retired_provision_keys(app,provision_creator,client_key,provision_hash)
+ VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, app, creator.String, key.String, hash.String); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// retiredProvisionKey reports how a keyed create must fail because the group
+// provisioned under its key was deleted, or nil when the key is not retired.
+// An identical replay is hidden; different content is a conflict.
+func retiredProvisionKey(ctx context.Context, tx *sql.Tx, app, creator, key, provisionHash string) error {
+	var retiredHash string
+	err := tx.QueryRowContext(ctx, "SELECT provision_hash FROM retired_provision_keys WHERE app=$1 AND provision_creator=$2 AND client_key=$3",
+		app, creator, key).Scan(&retiredHash)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return err
+	case retiredHash == provisionHash:
+		return ErrHidden
+	default:
+		return ErrConflict
+	}
 }
 
 func (s Store) Leave(ctx context.Context, app, id, who string) error {
@@ -356,6 +452,15 @@ func lockConversationKind(ctx context.Context, tx *sql.Tx, app, id string) (stri
 	var kind string
 	err := tx.QueryRowContext(ctx, "SELECT kind FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE", app, id).Scan(&kind)
 	return kind, hidden(err)
+}
+
+// lockConversation is lockConversationKind that also returns last_seq, the read
+// position of a member admitted while the lock is held.
+func lockConversation(ctx context.Context, tx *sql.Tx, app, id string) (string, int64, error) {
+	var kind string
+	var lastSeq int64
+	err := tx.QueryRowContext(ctx, "SELECT kind, last_seq FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE", app, id).Scan(&kind, &lastSeq)
+	return kind, lastSeq, hidden(err)
 }
 
 func memberRole(ctx context.Context, tx *sql.Tx, app, id, principal string) (string, error) {

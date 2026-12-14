@@ -123,7 +123,14 @@ if __name__ == "__main__":
     sent = agent.send(room, "smoke-1", "Synthetic hello")
     assert sent["sender"] == "agent:echo" and sent["seq"] == 1
     assert reader.history(room) == [sent]
+    assert reader.history_page(room) == {"messages": [sent], "last_seq": 1}
     print("PASS agent send and human history")
+    # The reader is reused across runs; this run's room has the newest activity.
+    inbox = reader.list_conversations(limit=100)["conversations"]
+    entry = next(item for item in inbox if item["id"] == room)
+    assert entry["last_message"] == sent and entry["unread_count"] == 1
+    assert reader.mark_read(room, 1) == {"read_seq": 1, "last_seq": 1, "unread_count": 0}
+    print("PASS inbox and read state")
     ready(WORKER_BASE, label="outbox worker")
     wait_for_outbox()
     print("PASS outbox worker publish")

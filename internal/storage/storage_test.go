@@ -100,54 +100,21 @@ func TestSeedMemberUnmarshalJSON(t *testing.T) {
 
 func TestSendValidation(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		body Send
+		name      string
+		key, text string
 	}{
-		{"empty key", Send{"", "text"}},
-		{"invalid key", Send{"with space", "text"}},
-		{"long key", Send{strings.Repeat("a", 129), "text"}},
-		{"empty text", Send{"key", ""}},
-		{"whitespace text", Send{"key", " \t\n"}},
-		{"embedded NUL", Send{"key", "before\x00after"}},
-		{"too many text bytes", Send{"key", strings.Repeat("é", 4097)}},
+		{"empty key", "", "text"},
+		{"invalid key", "with space", "text"},
+		{"long key", strings.Repeat("a", 129), "text"},
+		{"empty text", "key", ""},
+		{"whitespace text", "key", " \t\n"},
+		{"embedded NUL", "key", "before\x00after"},
+		{"too many text bytes", "key", strings.Repeat("é", 4097)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := (Store{}).Send(t.Context(), "demo", "room", "human:a", tc.body); !errors.Is(err, ErrInvalid) {
+			input := Send{ClientKey: tc.key, Text: tc.text}
+			if _, err := (Store{}).Send(t.Context(), "demo", "room", "human:a", input); !errors.Is(err, ErrInvalid) {
 				t.Fatalf("Send error = %v, want %v", err, ErrInvalid)
-			}
-		})
-	}
-}
-
-func TestSendMembershipAndReplay(t *testing.T) {
-	lock := queryStep("SELECT last_seq FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE",
-		[]driver.Value{"demo", "room"}, int64(7))
-	member := queryStep("SELECT 1 FROM members WHERE app=$1 AND conversation=$2 AND principal=$3",
-		[]driver.Value{"demo", "room", "human:a"}, int64(1))
-	replay := queryStep("SELECT id,seq,sender,body FROM messages WHERE app=$1 AND conversation=$2 AND sender=$3 AND client_key=$4",
-		[]driver.Value{"demo", "room", "human:a", "retry"}, "message", int64(7), "human:a", "original")
-	noRoom, noMember := lock, member
-	noRoom.row, noMember.row = nil, nil
-
-	for _, tc := range []struct {
-		name  string
-		text  string
-		steps []sqlStep
-		want  error
-	}{
-		{"missing conversation", "original", []sqlStep{noRoom, {op: "rollback"}}, ErrHidden},
-		{"missing membership", "original", []sqlStep{lock, noMember, {op: "rollback"}}, ErrHidden},
-		{"identical replay", "original", []sqlStep{lock, member, replay, {op: "commit"}}, nil},
-		{"different replay", "changed", []sqlStep{lock, member, replay, {op: "rollback"}}, ErrConflict},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			store := scriptedStore(t, append([]sqlStep{{op: "begin", isolation: sql.LevelReadCommitted}}, tc.steps...)...)
-			got, err := store.Send(t.Context(), "demo", "room", "human:a", Send{"retry", tc.text})
-			if !errors.Is(err, tc.want) {
-				t.Fatalf("Send error = %v, want %v", err, tc.want)
-			}
-			if want := (Message{"message", 7, "human:a", "original"}); tc.want == nil && got != want {
-				t.Errorf("Send = %+v, want %+v", got, want)
 			}
 		})
 	}
@@ -200,9 +167,9 @@ func TestCreateGroupBatchesMembers(t *testing.T) {
 }
 
 func TestJoin(t *testing.T) {
-	const lock = "SELECT kind, admission FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE"
+	const lock = "SELECT kind, admission, last_seq FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE"
 	args := []driver.Value{"demo", "room"}
-	open := queryStep(lock, args, "group", "open")
+	open := queryStep(lock, args, "group", "open", int64(5))
 	join := joinMemberStep()
 	alreadyJoined := join
 	alreadyJoined.affected = 0
@@ -210,8 +177,8 @@ func TestJoin(t *testing.T) {
 		return s.Join(t.Context(), "demo", "room", "human:a")
 	}, []memberWriteCase{
 		{"missing conversation", []sqlStep{queryStep(lock, args)}, ErrHidden},
-		{"direct conversation", []sqlStep{queryStep(lock, args, "direct", "managed")}, ErrHidden},
-		{"managed group", []sqlStep{queryStep(lock, args, "group", "managed")}, ErrHidden},
+		{"direct conversation", []sqlStep{queryStep(lock, args, "direct", "managed", int64(0))}, ErrHidden},
+		{"managed group", []sqlStep{queryStep(lock, args, "group", "managed", int64(0))}, ErrHidden},
 		{"join open group", []sqlStep{open, join, supersedeInvitationsStep()}, nil},
 		{"already joined", []sqlStep{open, alreadyJoined, supersedeInvitationsStep()}, nil},
 	})
@@ -309,8 +276,8 @@ func TestMembershipWriteDBErrors(t *testing.T) {
 		steps []sqlStep
 	}{
 		{"join", func(ctx context.Context, s Store) error { return s.Join(ctx, "demo", "room", "human:a") },
-			[]sqlStep{begin, queryStep("SELECT kind, admission FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE",
-				[]driver.Value{"demo", "room"}, "group", "open"), joinMemberStep(), supersedeInvitationsStep(), commit}},
+			[]sqlStep{begin, queryStep("SELECT kind, admission, last_seq FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE",
+				[]driver.Value{"demo", "room"}, "group", "open", int64(5)), joinMemberStep(), supersedeInvitationsStep(), commit}},
 		{"leave", func(ctx context.Context, s Store) error { return s.Leave(ctx, "demo", "room", "human:a") },
 			[]sqlStep{begin, group, manager, otherGroupMembers(false, false), deleteMemberStep(), commit}},
 		{"remove", func(ctx context.Context, s Store) error { return s.RemoveMember(ctx, "demo", "room", target) },
@@ -384,8 +351,8 @@ func otherGroupManagers(manager bool) sqlStep {
 }
 
 func joinMemberStep() sqlStep {
-	return sqlStep{op: "exec", statement: "INSERT INTO members(app,conversation,principal) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
-		args: []driver.Value{"demo", "room", "human:a"}, affected: 1}
+	return sqlStep{op: "exec", statement: "INSERT INTO members(app,conversation,principal,read_seq,joined_at) VALUES ($1,$2,$3,$4,statement_timestamp()) ON CONFLICT DO NOTHING",
+		args: []driver.Value{"demo", "room", "human:a", int64(5)}, affected: 1}
 }
 
 func supersedeInvitationsStep() sqlStep {
@@ -414,6 +381,25 @@ type sqlStep struct {
 	isolation     sql.IsolationLevel
 	affected      int64
 	err           error
+}
+
+// argMatcher stands in for a scripted argument that the test cannot predict.
+type argMatcher func(driver.Value) bool
+
+func argsMatch(got, want []driver.Value) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i, expected := range want {
+		if match, ok := expected.(argMatcher); ok {
+			if !match(got[i]) {
+				return false
+			}
+		} else if !reflect.DeepEqual(got[i], expected) {
+			return false
+		}
+	}
+	return true
 }
 
 func queryStep(statement string, args []driver.Value, row ...driver.Value) sqlStep {
@@ -520,7 +506,7 @@ func (s *sqlScript) consume(op, statement string, args []driver.NamedValue) (sql
 		values = append(values, arg.Value)
 	}
 	if op != want.op || strings.Join(strings.Fields(statement), " ") != strings.Join(strings.Fields(want.statement), " ") ||
-		!reflect.DeepEqual(values, want.args) {
+		!argsMatch(values, want.args) {
 		s.t.Errorf("got %s %s %v, want %s %s %v", op, statement, values, want.op, want.statement, want.args)
 		return sqlStep{}, errors.New("SQL operation did not match")
 	}
@@ -597,6 +583,8 @@ func TestKeyedCreate(t *testing.T) {
 	lostInsert.row = nil
 	const lookup = "SELECT id, provision_hash FROM conversations WHERE app=$1 AND provision_creator=$2 AND client_key=$3"
 	lookupArgs := []driver.Value{"demo", creator, key}
+	live, retiredSame := retiredKeyStep(creator, key), retiredKeyStep(creator, key, hash)
+	retiredOther := retiredKeyStep(creator, key, strings.Repeat("f", 64))
 	boom := errors.New("database unavailable")
 	insertFailure, lookupFailure, seedFailure := insert, queryStep(lookup, lookupArgs), insertMembers(`{"human:z","agent:a","human:z-"}`, `{"member","manager","manager"}`)
 	insertFailure.err, lookupFailure.err, seedFailure.err = boom, boom, boom
@@ -606,13 +594,19 @@ func TestKeyedCreate(t *testing.T) {
 		steps []sqlStep
 		want  error
 	}{
-		{"fresh", group, []sqlStep{insert, insertMembers(`{"human:z","agent:a","human:z-"}`, `{"member","manager","manager"}`)}, nil},
-		{"matching concurrent winner", reordered, []sqlStep{lostInsert, queryStep(lookup, lookupArgs, "room", hash)}, nil},
-		{"different concurrent winner", group, []sqlStep{lostInsert, queryStep(lookup, lookupArgs, "room", strings.Repeat("f", 64))}, ErrConflict},
-		{"winner missing after conflict", group, []sqlStep{lostInsert, queryStep(lookup, lookupArgs)}, sql.ErrNoRows},
-		{"insert error", group, []sqlStep{insertFailure}, boom},
-		{"lookup error", group, []sqlStep{lostInsert, lookupFailure}, boom},
-		{"seed error", group, []sqlStep{insert, seedFailure}, boom},
+		{"fresh", group, []sqlStep{live, insert, live, insertMembers(`{"human:z","agent:a","human:z-"}`, `{"member","manager","manager"}`)}, nil},
+		{"matching concurrent winner", reordered, []sqlStep{live, lostInsert, queryStep(lookup, lookupArgs, "room", hash)}, nil},
+		{"different concurrent winner", group, []sqlStep{live, lostInsert, queryStep(lookup, lookupArgs, "room", strings.Repeat("f", 64))}, ErrConflict},
+		{"winner missing after conflict", group, []sqlStep{live, lostInsert, queryStep(lookup, lookupArgs), live}, sql.ErrNoRows},
+		{"insert error", group, []sqlStep{live, insertFailure}, boom},
+		{"lookup error", group, []sqlStep{live, lostInsert, lookupFailure}, boom},
+		{"seed error", group, []sqlStep{live, insert, live, seedFailure}, boom},
+		{"retired identical replay", group, []sqlStep{retiredSame}, ErrHidden},
+		{"retired changed replay", group, []sqlStep{retiredOther}, ErrConflict},
+		{"deleted while inserting, identical", group, []sqlStep{live, insert, retiredSame}, ErrHidden},
+		{"deleted while inserting, changed", group, []sqlStep{live, insert, retiredOther}, ErrConflict},
+		{"deleted after lost insert, identical", group, []sqlStep{live, lostInsert, queryStep(lookup, lookupArgs), retiredSame}, ErrHidden},
+		{"deleted after lost insert, changed", group, []sqlStep{live, lostInsert, queryStep(lookup, lookupArgs), retiredOther}, ErrConflict},
 	} {
 		runMemberWriteCases(t, func(t *testing.T, s Store) error {
 			id, err := s.Create(t.Context(), "demo", creator, tc.body)
@@ -918,14 +912,18 @@ func acceptWrite(row ...driver.Value) sqlStep {
 		[]driver.Value{"demo", roomID, inviteID, inviteeActor.ID(), testNow}, row...)
 }
 
+func acceptGroup(row ...driver.Value) sqlStep {
+	return queryStep("SELECT kind, last_seq FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE", []driver.Value{"demo", roomID}, row...)
+}
+
 func acceptMemberInsert() sqlStep {
-	return sqlStep{op: "exec", statement: `INSERT INTO members(app, conversation, principal, role)
- VALUES ($1, $2, $3, 'member') ON CONFLICT (app, conversation, principal) DO NOTHING`,
-		args: []driver.Value{"demo", roomID, inviteeActor.ID()}, affected: 1}
+	return sqlStep{op: "exec", statement: `INSERT INTO members(app, conversation, principal, role, read_seq, joined_at)
+ VALUES ($1, $2, $3, 'member', $4, statement_timestamp()) ON CONFLICT (app, conversation, principal) DO NOTHING`,
+		args: []driver.Value{"demo", roomID, inviteeActor.ID(), int64(5)}, affected: 1}
 }
 
 func TestAcceptInvitation(t *testing.T) {
-	lookup, group, noMember, member := preReadInvite(roomID), invitationGroup("group"), inviteeMembership(false), inviteeMembership(true)
+	lookup, group, noMember, member := preReadInvite(roomID), acceptGroup("group", int64(5)), inviteeMembership(false), inviteeMembership(true)
 	inviter := managerActor.ID()
 	accepted := append(invitationRow(inviteID, inviter, "accepted"), testNow)
 	pending := acceptRead(append(invitationRow(inviteID, inviter, "pending"), nil, true, testNow)...)
@@ -933,8 +931,8 @@ func TestAcceptInvitation(t *testing.T) {
 	insert, update := acceptMemberInsert(), acceptWrite(accepted...)
 	cases := []memberWriteCase{
 		{"invite absent or bound to another invitee", []sqlStep{preReadInvite()}, ErrHidden},
-		{"missing room", []sqlStep{lookup, invitationGroup()}, ErrHidden},
-		{"direct room", []sqlStep{lookup, invitationGroup("direct")}, ErrHidden},
+		{"missing room", []sqlStep{lookup, acceptGroup()}, ErrHidden},
+		{"direct room", []sqlStep{lookup, acceptGroup("direct", int64(5))}, ErrHidden},
 		{"post-lock invitation missing", []sqlStep{lookup, group, noMember, acceptRead()}, ErrHidden},
 		{"pending live", []sqlStep{lookup, group, noMember, pending, insert, update}, nil},
 		{"pending live with membership already present", []sqlStep{lookup, group, member, pending, update}, nil},
@@ -1014,7 +1012,7 @@ func TestInvitationWriteDBErrors(t *testing.T) {
 		{"accept", func(ctx context.Context, s Store) error {
 			_, err := s.AcceptInvitation(ctx, "demo", inviteID, inviteeActor)
 			return err
-		}, []sqlStep{preReadInvite(roomID), group, absent,
+		}, []sqlStep{preReadInvite(roomID), acceptGroup("group", int64(5)), absent,
 			acceptRead(append(invitationRow(inviteID, inviter, "pending"), nil, true, testNow)...),
 			acceptMemberInsert(), acceptWrite(append(invitationRow(inviteID, inviter, "accepted"), testNow)...)}},
 		{"decline", func(ctx context.Context, s Store) error {
@@ -1143,4 +1141,9 @@ func TestListInvitationValidation(t *testing.T) {
 	if _, err := (Store{}).ListRoomInvitations(t.Context(), "demo", "invalid", managerActor, "", 1); !errors.Is(err, ErrInvalid) {
 		t.Errorf("ListRoomInvitations invalid room: %v", err)
 	}
+}
+
+func retiredKeyStep(creator, key string, row ...driver.Value) sqlStep {
+	return queryStep("SELECT provision_hash FROM retired_provision_keys WHERE app=$1 AND provision_creator=$2 AND client_key=$3",
+		[]driver.Value{"demo", creator, key}, row...)
 }

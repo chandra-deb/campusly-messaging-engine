@@ -206,14 +206,21 @@ func (s Store) RevokeInvitation(ctx context.Context, app, conversationID, invite
 
 // Read only the immutable conversation ID before locking. The bound invitee
 // avoids acquiring a room lock for a caller who cannot act on the invitation.
-func lockInvitedGroup(ctx context.Context, tx *sql.Tx, app, inviteID, invitee string) (string, error) {
+func invitedConversation(ctx context.Context, tx *sql.Tx, app, inviteID, invitee string) (string, error) {
 	var conversationID string
 	err := tx.QueryRowContext(ctx, "SELECT conversation FROM invitations WHERE app=$1 AND id=$2 AND invitee=$3",
 		app, inviteID, invitee).Scan(&conversationID)
-	if err != nil {
-		return "", hidden(err)
-	}
-	return conversationID, lockInvitationGroup(ctx, tx, app, conversationID)
+	return conversationID, hidden(err)
+}
+
+// closePendingInvitations resolves the pending invitation of a principal who was
+// admitted by another route, so that it cannot readmit them after a removal.
+func closePendingInvitations(ctx context.Context, tx *sql.Tx, app, conversationID, principal string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE invitations
+ SET status = CASE WHEN expires_at <= statement_timestamp() THEN 'expired' ELSE 'superseded' END,
+     resolved_at = statement_timestamp()
+ WHERE app=$1 AND conversation=$2 AND invitee=$3 AND status='pending'`, app, conversationID, principal)
+	return err
 }
 
 func (s Store) AcceptInvitation(ctx context.Context, app, inviteID string, actor identity.Principal) (Invitation, error) {
@@ -227,9 +234,16 @@ func (s Store) AcceptInvitation(ctx context.Context, app, inviteID string, actor
 	defer tx.Rollback()
 
 	invitee := actor.ID()
-	conversationID, err := lockInvitedGroup(ctx, tx, app, inviteID, invitee)
+	conversationID, err := invitedConversation(ctx, tx, app, inviteID, invitee)
 	if err != nil {
 		return Invitation{}, err
+	}
+	kind, lastSeq, err := lockConversation(ctx, tx, app, conversationID)
+	if err != nil {
+		return Invitation{}, err
+	}
+	if kind != "group" {
+		return Invitation{}, ErrHidden
 	}
 	isMember, err := invitationMembership(ctx, tx, app, conversationID, invitee)
 	if err != nil {
@@ -252,9 +266,9 @@ func (s Store) AcceptInvitation(ctx context.Context, app, inviteID string, actor
 	}
 
 	if !isMember {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO members(app, conversation, principal, role)
- VALUES ($1, $2, $3, 'member') ON CONFLICT (app, conversation, principal) DO NOTHING`,
-			app, conversationID, invitee); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO members(app, conversation, principal, role, read_seq, joined_at)
+ VALUES ($1, $2, $3, 'member', $4, statement_timestamp()) ON CONFLICT (app, conversation, principal) DO NOTHING`,
+			app, conversationID, invitee, lastSeq); err != nil {
 			return Invitation{}, err
 		}
 	}
@@ -278,8 +292,11 @@ func (s Store) DeclineInvitation(ctx context.Context, app, inviteID string, acto
 	defer tx.Rollback()
 
 	invitee := actor.ID()
-	conversationID, err := lockInvitedGroup(ctx, tx, app, inviteID, invitee)
+	conversationID, err := invitedConversation(ctx, tx, app, inviteID, invitee)
 	if err != nil {
+		return err
+	}
+	if err := lockInvitationGroup(ctx, tx, app, conversationID); err != nil {
 		return err
 	}
 	isMember, err := invitationMembership(ctx, tx, app, conversationID, invitee)

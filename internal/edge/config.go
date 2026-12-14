@@ -4,17 +4,15 @@ package edge
 import (
 	"errors"
 	"fmt"
-	"net/netip"
 	"regexp"
-	"strconv"
-	"strings"
 	"time"
+
+	"campusly.dev/messaging/internal/origin"
 )
 
 var (
-	appName  = regexp.MustCompile("^[A-Za-z0-9._-]{1,128}$")
-	uuid     = regexp.MustCompile("^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$")
-	hostName = regexp.MustCompile("^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*\\.?$")
+	appName = regexp.MustCompile("^[A-Za-z0-9._-]{1,128}$")
+	uuid    = regexp.MustCompile("^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$")
 )
 
 type Config struct {
@@ -89,66 +87,21 @@ func (c Config) Validate() error {
 			return fmt.Errorf("edge %s out of range", bound.name)
 		}
 	}
-	for _, origin := range c.AllowedOrigins {
-		if _, err := canonicalOrigin(origin); err != nil {
+	for _, allowed := range c.AllowedOrigins {
+		if _, err := origin.CanonicalOrigin(allowed); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// ParseAllowedOrigins delegates to the shared origin parser so messaging edge
+// and the HTTP API enforce identical allowlist semantics.
 func ParseAllowedOrigins(raw string) ([]string, error) {
-	if raw == "" {
-		return nil, nil
-	}
-	origins := make([]string, 0)
-	seen := make(map[string]struct{})
-	for entry := range strings.SplitSeq(raw, ",") {
-		origin, err := canonicalOrigin(strings.TrimSpace(entry))
-		if err != nil {
-			return nil, err
-		}
-		if _, ok := seen[origin]; !ok {
-			origins = append(origins, origin)
-			seen[origin] = struct{}{}
-		}
-	}
-	return origins, nil
+	return origin.ParseAllowedOrigins(raw)
 }
 
+// canonicalOrigin remains as a thin wrapper for edge server and test callers.
 func canonicalOrigin(raw string) (string, error) {
-	invalid := errors.New("invalid edge origin")
-	scheme, authority, ok := strings.Cut(raw, "://")
-	scheme = strings.ToLower(scheme)
-	if !ok || (scheme != "http" && scheme != "https") {
-		return "", invalid
-	}
-
-	var port string
-	if strings.HasPrefix(authority, "[") {
-		host, suffix, ok := strings.Cut(authority[1:], "]")
-		ip, err := netip.ParseAddr(host)
-		if !ok || err != nil || !ip.Is6() || ip.Zone() != "" || (suffix != "" && !strings.HasPrefix(suffix, ":")) {
-			return "", invalid
-		}
-		port = suffix
-	} else {
-		host, digits, hasPort := strings.Cut(authority, ":")
-		if !hostName.MatchString(host) {
-			return "", invalid
-		}
-		if hasPort {
-			port = ":" + digits
-		}
-	}
-	if port != "" {
-		digits := port[1:]
-		if len(digits) == 0 || digits[0] == '0' || strings.IndexFunc(digits, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
-			return "", invalid
-		}
-		if _, err := strconv.ParseUint(digits, 10, 16); err != nil {
-			return "", invalid
-		}
-	}
-	return scheme + "://" + strings.ToLower(authority), nil
+	return origin.CanonicalOrigin(raw)
 }
