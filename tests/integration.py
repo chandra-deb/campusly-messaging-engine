@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 from select import select
+import socket
 import subprocess
 import sys
 import threading
@@ -75,8 +76,15 @@ CONVERSATION_LOCK_WAIT = ("wait_event IN ('transactionid','tuple') "
                           "AND query LIKE 'SELECT % FROM conversations % FOR UPDATE'")
 MIGRATION_FILES = (
     "001_foundation.sql", "002_group_manager_lookup.sql", "003_invitations_discovery_provisioning.sql",
-    "004_outbox_worker_lease.sql",
+    "004_outbox_worker_lease.sql", "005_engine_readiness.sql",
 )
+PUBLIC_TABLES = (
+    "conversations", "invitations", "members", "messages", "outbox",
+    "retired_provision_keys", "schema_versions",
+)
+# Tables that hold rows belonging to one conversation.
+ROOM_TABLES = ("conversations", "members", "invitations", "messages", "outbox")
+TIMESTAMP_PATTERN = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$"
 OUTBOX_METRICS = (
     "messaging_outbox_backlog", "messaging_outbox_oldest_unpublished_age_seconds",
     "messaging_outbox_active_leases", "messaging_outbox_claims_total",
@@ -145,6 +153,22 @@ MIGRATION_DIR = ROOT / "migrations"
 
 def sql(query, timeout=10, database="messaging"):
     return subprocess.check_output(psql_cmd(database), input=query, text=True, timeout=timeout).strip()
+
+
+def sql_timestamp(column):
+    """Render a timestamptz exactly as the API does."""
+    return f"""to_char({column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')"""
+
+
+def legacy_send_hash(message_id, body):
+    """send_hash of a pre-v5 message, framed as Go's ComputeSendHash frames it."""
+    frame = b"".join((
+        b"messaging/send/v1\x00", uuid.UUID(message_id).bytes, len(body).to_bytes(4, "big"), body,
+        b"\x00", bytes(8),  # no reply_to_seq
+        bytes(4),           # no mentions
+        b"\x00", bytes(4),  # no metadata
+    ))
+    return hashlib.sha256(frame).hexdigest()
 
 
 def dev_env(name):
@@ -256,15 +280,16 @@ class MessagingTests(unittest.TestCase):
             return response.status, None if response.status == 204 else json.load(response)
 
     @contextmanager
-    def disposable_api(self, database="messaging", app="demo"):
+    def disposable_api(self, database="messaging", app="demo", extra_env=None):
         name = f"{os.environ['COMPOSE_PROJECT_NAME']}-api-{uuid.uuid4().hex[:12]}"
-        env = {**os.environ, "DATABASE_URL": scratch_database_url(database), "APP_ID": app}
+        extra_env = dict(extra_env or {})
+        env = {**os.environ, "DATABASE_URL": scratch_database_url(database), "APP_ID": app, **extra_env}
+        command = COMPOSE + ["run", "-d", "--rm", "--no-deps", "--name", name]
+        for key in ("DATABASE_URL", "APP_ID", *extra_env):
+            command.extend(["-e", key])
+        command.extend(["-p", "127.0.0.1::8090", "api"])
         try:
-            subprocess.run(
-                COMPOSE + ["run", "-d", "--rm", "--no-deps", "--name", name,
-                           "-e", "DATABASE_URL", "-e", "APP_ID", "-p", "127.0.0.1::8090", "api"],
-                env=env, check=True, capture_output=True, text=True, timeout=30,
-            )
+            subprocess.run(command, env=env, check=True, capture_output=True, text=True, timeout=30)
             mapping = subprocess.check_output(
                 ["docker", "port", name, "8090/tcp"], text=True, timeout=10,
             ).strip()
@@ -586,16 +611,7 @@ class Foundation(MessagingTests):
                     res = run.result()
                     self.assertEqual(res.returncode, 0, res.stderr)
 
-            self.assert_schema_v4(scratch_db)
-
-            tables = sql(
-                "SELECT table_name FROM information_schema.tables "
-                "WHERE table_schema = 'public' "
-                "ORDER BY table_name;",
-                database=scratch_db,
-            ).splitlines()
-            self.assertEqual(tables, ["conversations", "invitations", "members", "messages",
-                                      "outbox", "schema_versions"])
+            self.assert_schema_v5(scratch_db)
 
             self.assertEqual(sql("""
                 SELECT column_name, data_type, is_nullable, coalesce(column_default, '')
@@ -777,7 +793,140 @@ class Foundation(MessagingTests):
         finally:
             sql(f"DROP DATABASE IF EXISTS {scratch_db} WITH (FORCE);", database="postgres")
 
-    def assert_upgrade(self, database, source_version, before):
+    def test_v4_to_v5_upgrade(self):
+        scratch_db = f"scratch_{uuid.uuid4().hex[:12]}"
+        main, quiet, late = (str(uuid.uuid4()) for _ in range(3))
+        # Multibyte, HTML-significant and escape-prone bytes: the SQL backfill and
+        # Go must hash the same UTF-8 frame.
+        fresh_text = 'fresh é 日本語 😀 <b>&amp;</b> "quoted" \\ back\u2028line\n\ttab'
+        fresh_sql = f"convert_from(decode('{fresh_text.encode().hex()}','hex'),'UTF8')"
+        quiet_created = "2026-01-02T03:04:05.123456Z"
+        migrations = [(MIGRATION_DIR / name).read_text(encoding="utf-8") for name in MIGRATION_FILES[:4]]
+        versions = ", ".join(f"({i}, '{hashlib.sha256(ddl.encode()).hexdigest()}')"
+                             for i, ddl in enumerate(migrations, start=1))
+        sql(f"CREATE DATABASE {scratch_db} OWNER messaging;", database="postgres")
+        try:
+            # "other" reuses the main room's ID, so a backfill that joins without
+            # the application would mix the two. "late" has a message older than
+            # its room, which exercises the GREATEST branch of last_activity_at.
+            sql(f"""
+                BEGIN;
+                SET LOCAL ROLE messaging;
+                {''.join(migrations)}
+                CREATE TABLE schema_versions (
+                    version integer PRIMARY KEY, checksum text, applied_at timestamptz NOT NULL DEFAULT now()
+                );
+                INSERT INTO schema_versions(version,checksum) VALUES {versions};
+                INSERT INTO conversations(app,id,kind,visibility,admission,last_seq,created_at) VALUES
+                    ('demo','{main}','group','private','managed',3,now() - interval '1 day'),
+                    ('demo','{quiet}','group','private','managed',0,'{quiet_created}'),
+                    ('demo','{late}','group','private','managed',1,now() - interval '10 minutes'),
+                    ('other','{main}','group','private','managed',1,now() - interval '3 days');
+                INSERT INTO members(app,conversation,principal,role) VALUES
+                    ('demo','{main}','human:a','manager'), ('demo','{main}','human:b','member'),
+                    ('demo','{main}','agent:c','member'), ('demo','{quiet}','human:a','manager'),
+                    ('demo','{late}','human:a','manager'), ('other','{main}','human:a','manager');
+                INSERT INTO messages(app,conversation,seq,sender,client_key,body) VALUES
+                    ('demo','{main}',1,'human:a','v4-historical','historical text'),
+                    ('demo','{main}',2,'human:a','v4-fresh',{fresh_sql}),
+                    ('demo','{main}',3,'human:b','v4-orphan','no outbox row'),
+                    ('demo','{late}',1,'human:a','v4-late','older than its room'),
+                    ('other','{main}',1,'human:a','v4-historical','another application');
+                INSERT INTO outbox(app,conversation,seq,event_type,created_at,published_at,next_attempt_at) VALUES
+                    ('demo','{main}',1,'message.created.v1',now() - interval '5 minutes',now(),NULL),
+                    ('demo','{main}',2,'message.created.v1',now(),NULL,now()),
+                    ('demo','{late}',1,'message.created.v1',now() - interval '20 minutes',now(),NULL),
+                    ('other','{main}',1,'message.created.v1',now() - interval '2 days',now(),NULL);
+                COMMIT;
+            """, database=scratch_db)
+            old_registry = sql("SELECT * FROM schema_versions ORDER BY version;", database=scratch_db)
+            self.assert_rejects_schema(scratch_db, 4, ("api", "worker", "edge"))
+
+            # Stamp the fresh message as late as possible: it must still be inside
+            # the 30 second recall window once the v5 API is up.
+            stamped = monotonic()
+            sql(f"""
+                UPDATE outbox SET created_at=statement_timestamp(), next_attempt_at=statement_timestamp()
+                WHERE app='demo' AND conversation='{main}' AND seq=2;
+            """, database=scratch_db)
+            before = self.legacy_rows(scratch_db)
+            self.assertEqual([len(rows) for rows in before.values()], [4, 6, 5, 4])
+            env = {**os.environ, "DATABASE_URL": scratch_database_url(scratch_db)}
+            migrate = COMPOSE + ["run", "--rm", "--no-deps", "-T", "-e", "DATABASE_URL", "migrate"]
+            res = subprocess.run(migrate, env=env, capture_output=True, text=True, timeout=45)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            # Inspect backfilled data before any v5 write touches it, keeping
+            # DDL/catalog checks after the 30s recall window to avoid host-load flakes.
+            self.assert_v5_backfill(scratch_db)
+            self.assertEqual(self.legacy_rows(scratch_db), before)
+
+            with self.disposable_api(database=scratch_db) as base:
+                alice = self.app_client(base, "demo", "human", "a", "send history")
+                bob = self.app_client(base, "demo", "human", "b", "send history")
+                status, tombstone = self.http_response(alice, "POST", alice.path(main) + "/messages/2/redact")
+                self.assertEqual(status, 200, f"{tombstone} {monotonic() - stamped:.1f}s after the v4 write")
+                self.assertEqual(set(tombstone), {"id", "seq", "sender", "created_at", "redacted_at"})
+                self.assertEqual((tombstone["seq"], tombstone["sender"]), (2, "human:a"))
+
+                def replay(actor, key, body, **extra):
+                    payload = json.dumps(dict(client_key=key, text=body, **extra)).encode()
+                    return self.http_response(actor, "POST", actor.path(main) + "/messages", payload)
+
+                conflict = (409, {"error": "key_conflict"})
+                expired = (409, {"error": "recall_window_expired"})
+                self.assertEqual(replay(alice, "v4-fresh", fresh_text), (200, tombstone))
+                self.assertEqual(replay(alice, "v4-fresh", fresh_text + "!"), conflict)
+                self.assertEqual(replay(alice, "v4-fresh", fresh_text, reply_to_seq=1), conflict)
+                self.assertEqual(replay(alice, "v4-fresh", fresh_text, metadata={}), conflict)
+
+                self.assertEqual(
+                    self.http_response(alice, "POST", alice.path(main) + "/messages/1/redact"), expired)
+                status, historical = replay(alice, "v4-historical", "historical text")
+                self.assertEqual((status, set(historical)), (200, {"id", "seq", "sender", "created_at", "text"}))
+                self.assertEqual(replay(alice, "v4-historical", "historical text?"), conflict)
+                self.assertEqual(
+                    self.http_response(bob, "POST", bob.path(main) + "/messages/3/redact"), expired)
+                status, orphan = replay(bob, "v4-orphan", "no outbox row")
+                self.assertEqual((status, orphan["seq"]), (200, 3))
+
+                room_created, historical_sent, fresh_sent = sql(f"""
+                    SELECT {sql_timestamp('created_at')} FROM conversations WHERE app='demo' AND id='{main}';
+                    SELECT {sql_timestamp('created_at')} FROM outbox
+                    WHERE app='demo' AND conversation='{main}' AND event_type='message.created.v1' ORDER BY seq;
+                """, database=scratch_db).splitlines()
+                # Backfilled from the outbox, or the room when there is no row; never from the migration clock.
+                self.assertEqual(historical["created_at"], historical_sent)
+                self.assertEqual(tombstone["created_at"], fresh_sent)
+                self.assertEqual(orphan["created_at"], room_created)
+                self.assertEqual(alice.history_page(main),
+                                 {"messages": [historical, tombstone, orphan], "last_seq": 3})
+
+                entry, = bob.list_conversations()["conversations"]
+                self.assertEqual((entry["id"], entry["read_seq"], entry["unread_count"]), (main, 3, 0))
+                self.assertEqual((entry["last_activity_at"], entry["last_message"]), (fresh_sent, orphan))
+                inbox = alice.list_conversations()["conversations"]
+                self.assertEqual([item["id"] for item in inbox], [main, late, quiet])
+                self.assertEqual([item["unread_count"] for item in inbox], [0, 0, 0])
+                self.assertNotIn("last_message", inbox[2])
+                self.assertEqual(inbox[2]["last_activity_at"], quiet_created)
+                self.assertEqual(inbox[1]["last_activity_at"], inbox[1]["created_at"])
+                self.assertLess(inbox[1]["last_message"]["created_at"], inbox[1]["created_at"])
+
+                after = alice.send(main, "v5-first", "after the upgrade")
+                self.assertEqual(after["seq"], 4)
+
+            self.assertEqual(sql("SELECT * FROM schema_versions WHERE version < 5 ORDER BY version;",
+                                 database=scratch_db), old_registry)
+            self.assert_schema_v5(scratch_db)
+            state = self.database_snapshot(scratch_db)
+            res = subprocess.run(migrate, env=env, capture_output=True, text=True, timeout=45)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(self.database_snapshot(scratch_db), state)
+            self.assert_schema_v5(scratch_db)
+        finally:
+            sql(f"DROP DATABASE IF EXISTS {scratch_db} WITH (FORCE);", database="postgres")
+
+    def assert_rejects_schema(self, database, source_version, services):
         env = {
             **os.environ,
             "DATABASE_URL": scratch_database_url(database),
@@ -786,7 +935,7 @@ class Foundation(MessagingTests):
         }
         run = COMPOSE + ["run", "--rm", "--no-deps", "-T",
                          "-e", "DATABASE_URL", "-e", "APP_ID", "-e", "REDIS_URL"]
-        for service in ("api", "worker"):
+        for service in services:
             rejected = subprocess.run(run + [service], env=env, capture_output=True, text=True, timeout=45)
             self.assertNotEqual(rejected.returncode, 0, f"{service} accepted an incompatible schema")
             self.assertTrue(
@@ -798,17 +947,55 @@ class Foundation(MessagingTests):
                 f"got: {rejected.stderr}",
             )
 
+    @staticmethod
+    def database_snapshot(database):
+        return sql("\n".join(
+            f"SELECT '{table}', to_jsonb(t) FROM {table} AS t ORDER BY to_jsonb(t)::text;"
+            for table in PUBLIC_TABLES
+        ), database=database)
+
+    def assert_v5_backfill(self, database):
+        """Every pre-v5 row carries exactly the values migration 005 promises."""
+        self.assertEqual(sql("""
+            SELECT count(*) FROM members m JOIN conversations c ON c.app=m.app AND c.id=m.conversation
+            WHERE m.read_seq <> c.last_seq OR m.joined_at <> c.created_at;
+        """, database=database), "0")
+        self.assertEqual(sql("""
+            SELECT count(*) FROM conversations c WHERE c.last_activity_at <> GREATEST(c.created_at, COALESCE(
+                (SELECT max(m.created_at) FROM messages m WHERE m.app=c.app AND m.conversation=c.id), c.created_at));
+        """, database=database), "0")
+        self.assertEqual(sql("""
+            SELECT count(*) FROM messages m
+            JOIN conversations c ON c.app=m.app AND c.id=m.conversation
+            LEFT JOIN outbox o ON o.app=m.app AND o.conversation=m.conversation AND o.seq=m.seq
+                AND o.event_type='message.created.v1'
+            WHERE m.created_at <> COALESCE(o.created_at, c.created_at) OR m.redacted_at IS NOT NULL
+                OR m.reply_to_seq IS NOT NULL OR cardinality(m.mentions) <> 0 OR m.metadata IS NOT NULL;
+        """, database=database), "0")
+        hashes = sql("SELECT id, send_hash, encode(convert_to(body,'UTF8'),'hex') FROM messages ORDER BY id;",
+                     database=database).splitlines()
+        self.assertTrue(hashes)
+        for line in hashes:
+            message_id, send_hash, body = line.split("|")
+            self.assertEqual(send_hash, legacy_send_hash(message_id, bytes.fromhex(body)), message_id)
+
+    def assert_upgrade(self, database, source_version, before):
+        self.assert_rejects_schema(database, source_version, ("api", "worker", "edge"))
+        env = {**os.environ, "DATABASE_URL": scratch_database_url(database)}
+        migrate = COMPOSE + ["run", "--rm", "--no-deps", "-T", "-e", "DATABASE_URL", "migrate"]
         first_upgrade = None
         for _ in range(2):
-            res = subprocess.run(run + ["migrate"], env=env, capture_output=True, text=True, timeout=45)
+            res = subprocess.run(migrate, env=env, capture_output=True, text=True, timeout=45)
             self.assertEqual(res.returncode, 0, res.stderr)
-            self.assert_schema_v4(database)
+            self.assert_schema_v5(database)
+            self.assert_v5_backfill(database)
             self.assertEqual(self.legacy_rows(database), before)
             self.assertEqual(sql("""
                 SELECT bool_and(isfinite(created_at) AND num_nonnulls(provision_creator, client_key, provision_hash) = 0)
                 FROM conversations;
             """, database=database), "t")
             self.assertEqual(sql("SELECT count(*) FROM invitations;", database=database), "0")
+            self.assertEqual(sql("SELECT count(*) FROM retired_provision_keys;", database=database), "0")
             self.assertEqual(sql("""
                 SELECT COALESCE(bool_and(
                     next_attempt_at IS NOT NULL AND next_attempt_at <= statement_timestamp()
@@ -832,49 +1019,127 @@ class Foundation(MessagingTests):
                 (row["app"], row["conversation"], row["seq"]): row["published_at"]
                 for row in before["outbox"] if row["published_at"] is not None
             })
-            upgraded = sql("""
-                SELECT version, checksum, applied_at FROM schema_versions ORDER BY version;
-                SELECT id, created_at, provision_creator, client_key, provision_hash FROM conversations ORDER BY app,id;
-                SELECT id, attempt_count, next_attempt_at, leased_until, lease_token FROM outbox ORDER BY app,conversation,seq;
-            """, database=database)
+            upgraded = self.database_snapshot(database)
             if first_upgrade is None:
                 first_upgrade = upgraded
             else:
                 self.assertEqual(upgraded, first_upgrade)
 
-    def assert_schema_v4(self, database):
-        expected = [
-            f"{version}|{hashlib.sha256((MIGRATION_DIR / name).read_bytes()).hexdigest()}|t"
-            for version, name in enumerate(MIGRATION_FILES, start=1)
-        ]
-        rows = sql(
-            "SELECT version, checksum, applied_at IS NOT NULL FROM schema_versions ORDER BY version;",
-            database=database,
-        ).splitlines()
-        self.assertEqual(rows, expected)
-        self.assertEqual(sql("""
+    def assert_schema_v5(self, database):
+        def rows(query):
+            return sql(query, database=database).splitlines()
+
+        self.assertEqual(
+            rows("SELECT version, checksum, applied_at IS NOT NULL FROM schema_versions ORDER BY version;"),
+            [f"{version}|{hashlib.sha256((MIGRATION_DIR / name).read_bytes()).hexdigest()}|t"
+             for version, name in enumerate(MIGRATION_FILES, start=1)],
+        )
+        self.assertEqual(rows("""
+            SELECT table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY table_name;
+        """), list(PUBLIC_TABLES))
+        self.assertEqual(rows("""
             SELECT column_name, data_type, is_nullable, coalesce(column_default, '')
             FROM information_schema.columns
             WHERE table_schema='public' AND table_name='outbox'
               AND column_name IN ('attempt_count','next_attempt_at','leased_until','lease_token')
             ORDER BY column_name;
-        """, database=database).splitlines(), [
+        """), [
             "attempt_count|bigint|NO|0",
             "lease_token|uuid|YES|",
             "leased_until|timestamp with time zone|YES|",
             "next_attempt_at|timestamp with time zone|YES|now()",
         ])
-        checks = dict(line.split("|", 1) for line in sql("""
-            SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint
-            WHERE conrelid='public.outbox'::regclass AND contype='c' AND conname LIKE 'outbox_%'
-            ORDER BY conname;
-        """, database=database).splitlines())
+        self.assertEqual(rows("""
+            SELECT table_name, column_name, udt_name, is_nullable, coalesce(column_default, ''),
+                   coalesce(collation_name, '')
+            FROM information_schema.columns
+            WHERE table_schema='public' AND (table_name = 'retired_provision_keys' OR (table_name, column_name) IN (
+                ('conversations','last_activity_at'), ('members','read_seq'), ('members','joined_at'),
+                ('messages','body'), ('messages','created_at'), ('messages','redacted_at'),
+                ('messages','reply_to_seq'), ('messages','mentions'), ('messages','metadata'),
+                ('messages','send_hash')))
+            ORDER BY table_name, column_name;
+        """), [
+            "conversations|last_activity_at|timestamptz|NO|now()|",
+            "members|joined_at|timestamptz|NO|now()|",
+            "members|read_seq|int8|NO|0|",
+            "messages|body|text|YES||",
+            "messages|created_at|timestamptz|NO|now()|",
+            "messages|mentions|_text|NO|'{}'::text[]|C",
+            "messages|metadata|jsonb|YES||",
+            "messages|redacted_at|timestamptz|YES||",
+            "messages|reply_to_seq|int8|YES||",
+            "messages|send_hash|text|NO||C",
+            "retired_provision_keys|app|text|NO||",
+            "retired_provision_keys|client_key|text|NO||C",
+            "retired_provision_keys|provision_creator|text|NO||C",
+            "retired_provision_keys|provision_hash|text|NO||C",
+            "retired_provision_keys|retired_at|timestamptz|NO|now()|",
+        ])
+
+        constraints = {}
+        for line in rows("""
+            SELECT conrelid::regclass, conname, contype, confdeltype, condeferrable, pg_get_constraintdef(oid)
+            FROM pg_constraint WHERE connamespace='public'::regnamespace AND conrelid <> 0 ORDER BY 1, 2;
+        """):
+            table, name, kind, on_delete, deferrable, definition = line.split("|", 5)
+            constraints.setdefault(table, {})[name] = (kind, on_delete, deferrable, definition)
+        # messages_body_check is gone: exactly these remain.
+        self.assertEqual(set(constraints["messages"]), {
+            "messages_app_conversation_fkey", "messages_app_conversation_sender_client_key_key",
+            "messages_finite_timestamps", "messages_id_key", "messages_mentions_bounds",
+            "messages_metadata_object", "messages_pkey", "messages_redaction_state",
+            "messages_reply_to_bounds", "messages_reply_to_fk", "messages_send_hash_hex",
+            "messages_seq_check",
+        })
+        # NO ACTION ('a'), not RESTRICT: one statement may delete a whole reply chain.
+        self.assertEqual(constraints["messages"]["messages_reply_to_fk"], (
+            "f", "a", "f",
+            "FOREIGN KEY (app, conversation, reply_to_seq) REFERENCES messages(app, conversation, seq)",
+        ))
+        for table, name, fragments in (
+            ("messages", "messages_redaction_state", (
+                "redacted_at IS NULL", "body IS NOT NULL", "octet_length(body) >= 1",
+                "octet_length(body) <= 8192", "body IS NULL",
+                "reply_to_seq IS NULL", "cardinality(mentions) = 0", "metadata IS NULL")),
+            ("messages", "messages_finite_timestamps", (
+                "isfinite(created_at)", "isfinite(redacted_at)", "redacted_at >= created_at")),
+            ("messages", "messages_send_hash_hex", ("send_hash ~ '^[0-9a-f]{64}$'",)),
+            ("messages", "messages_reply_to_bounds", ("reply_to_seq > 0", "reply_to_seq < seq")),
+            ("messages", "messages_mentions_bounds", (
+                "cardinality(mentions) <= 32", "array_position(mentions, NULL::text) IS NULL",
+                "array_ndims(mentions)")),
+            ("messages", "messages_metadata_object", (
+                "jsonb_typeof(metadata) = 'object'", "pg_column_size(metadata) <= 8192")),
+            ("conversations", "conversations_last_activity_finite", (
+                "isfinite(last_activity_at)", "last_activity_at >= created_at")),
+            ("members", "members_read_seq_nonnegative", ("read_seq >= 0",)),
+            ("members", "members_joined_at_finite", ("isfinite(joined_at)",)),
+        ):
+            with self.subTest(constraint=name):
+                kind, _, _, definition = constraints[table][name]
+                self.assertEqual(kind, "c")
+                for fragment in fragments:
+                    self.assertIn(fragment, definition)
+        retired = constraints["retired_provision_keys"]
+        self.assertEqual(retired["retired_provision_keys_pkey"][3],
+                         "PRIMARY KEY (app, provision_creator, client_key)")
+        for name, fragment in (
+            ("retired_provision_keys_provision_creator_check", "^service:[A-Za-z0-9._-]{1,128}$"),
+            ("retired_provision_keys_client_key_check", "^[A-Za-z0-9._-]{1,128}$"),
+            ("retired_provision_keys_provision_hash_check", "^[0-9a-f]{64}$"),
+            ("retired_provision_keys_retired_at_check", "isfinite(retired_at)"),
+        ):
+            self.assertIn(fragment, retired[name][3], name)
+
+        checks = {name: value[3] for name, value in constraints["outbox"].items() if value[0] == "c"}
         self.assertEqual(set(checks), {
             "outbox_attempt_count_nonnegative", "outbox_finite_timestamps", "outbox_lease_pair",
             "outbox_leased_state", "outbox_published_next_attempt", "outbox_valid_identifiers",
         })
         for name, fragments in (
-            ("outbox_valid_identifiers", ("event_type", "seq > 0")),
+            ("outbox_valid_identifiers",
+             ("event_type", "seq > 0", "'message.created.v1'::text, 'message.redacted.v1'::text")),
             ("outbox_finite_timestamps", ("isfinite(created_at)", "isfinite(next_attempt_at)")),
             ("outbox_attempt_count_nonnegative", ("attempt_count >= 0",)),
             ("outbox_published_next_attempt", ("(published_at IS NULL) = (next_attempt_at IS NOT NULL)",)),
@@ -883,6 +1148,9 @@ class Foundation(MessagingTests):
         ):
             for fragment in fragments:
                 self.assertIn(fragment, checks[name], name)
+
+        indexes = dict(line.split("|", 1) for line in rows(
+            "SELECT indexname, indexdef FROM pg_indexes WHERE schemaname='public';"))
         for name, definition in (
             ("outbox_unpublished_claim",
              "CREATE INDEX outbox_unpublished_claim ON public.outbox USING btree "
@@ -896,25 +1164,46 @@ class Foundation(MessagingTests):
             ("members_group_manager_lookup",
              "CREATE INDEX members_group_manager_lookup ON public.members USING btree "
              "(app, conversation, principal) WHERE (role = 'manager'::text)"),
+            ("members_principal_inbox",
+             "CREATE INDEX members_principal_inbox ON public.members USING btree (app, principal, conversation)"),
+            ("invitations_conversation_lookup",
+             "CREATE INDEX invitations_conversation_lookup ON public.invitations USING btree (app, conversation)"),
+            ("messages_reply_to_lookup",
+             "CREATE INDEX messages_reply_to_lookup ON public.messages USING btree "
+             "(app, conversation, reply_to_seq) WHERE (reply_to_seq IS NOT NULL)"),
         ):
             with self.subTest(index=name):
-                self.assertEqual(sql(
-                    f"SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND indexname='{name}';",
-                    database=database,
-                ), definition)
+                self.assertEqual(indexes.get(name), definition)
+
+        # HOT-update invariant: no index may mention the columns every send and
+        # read receipt rewrites, as key, expression or predicate.
+        def indexes_mentioning(table, column):
+            return rows(rf"""
+                SELECT pg_get_indexdef(indexrelid) FROM pg_index
+                WHERE indrelid='public.{table}'::regclass AND pg_get_indexdef(indexrelid) ~ '\m{column}\M';
+            """)
+
+        self.assertEqual(indexes_mentioning("members", "read_seq"), [])
+        self.assertEqual(indexes_mentioning("conversations", "last_activity_at"), [])
+        self.assertTrue(indexes_mentioning("members", "principal"))  # the probe can match
 
     @staticmethod
     def legacy_rows(database):
-        projections = {
-            "conversations": "to_jsonb(t) - ARRAY['created_at','provision_creator','client_key','provision_hash']",
-            "outbox": "to_jsonb(t) - ARRAY['attempt_count','next_attempt_at','leased_until','lease_token']",
+        """Rows as a pre-v5 schema knew them, with later columns projected away."""
+        added = {
+            "conversations": ("created_at", "provision_creator", "client_key", "provision_hash",
+                              "last_activity_at"),
+            "members": ("read_seq", "joined_at"),
+            "messages": ("created_at", "redacted_at", "reply_to_seq", "mentions", "metadata", "send_hash"),
+            "outbox": ("attempt_count", "next_attempt_at", "leased_until", "lease_token"),
         }
+        # Split on newlines only: jsonb leaves U+2028 in message bodies unescaped.
         return {
             table: [
                 json.loads(row) for row in sql(
-                    f"SELECT {projections.get(table, 'to_jsonb(t)')} "
+                    f"SELECT to_jsonb(t) - ARRAY[{','.join(repr(name) for name in added[table])}] "
                     f"FROM {table} AS t ORDER BY {order};", database=database,
-                ).splitlines()
+                ).split("\n") if row
             ]
             for table, order in (
                 ("conversations", "app,id"), ("members", "app,conversation,principal"),
@@ -1182,7 +1471,8 @@ class GroupLifecycle(PostgresMessagingTests):
         count, stored, outbox, finite = sql(f"""
             SELECT last_seq FROM conversations WHERE app='demo' AND id='{room}';
             SELECT COALESCE(json_agg(row_to_json(m) ORDER BY seq), '[]') FROM (
-                SELECT id,seq,sender,client_key,body AS text FROM messages
+                SELECT id,seq,sender,client_key,body AS text,{sql_timestamp('created_at')} AS created_at
+                FROM messages
                 WHERE app='demo' AND conversation='{room}'
             ) m;
             SELECT COALESCE(json_agg(json_build_array(seq,event_type) ORDER BY seq), '[]')
@@ -1346,7 +1636,7 @@ class GroupLifecycle(PostgresMessagingTests):
                     after = self.bob.send(room, "post-remove", "secret-after")
                     self.assertEqual(after["seq"], 2)
                     self.assertFalse(history.done())
-                self.assertEqual(history.result(timeout=5), (200, {"messages": [before]}))
+                self.assertEqual(history.result(timeout=5), (200, {"messages": [before], "last_seq": 1}))
             self.denied(404, self.alice.history, room, code="unavailable")
             self.assertEqual(self.bob.history(room), [before, after])
         finally:
@@ -1723,7 +2013,8 @@ class ProvisioningAndDiscovery(PostgresMessagingTests):
                     expected = ["2030-01-02T03:04:05.%06dZ" % (123456 if tied else 123456 - i)
                                 for i in range(len(rooms))]
                     for room, timestamp in zip(rooms, expected):
-                        sql(f"UPDATE conversations SET created_at='{timestamp}' WHERE app='{app}' AND id='{room}';")
+                        sql(f"UPDATE conversations SET created_at='{timestamp}', last_activity_at='{timestamp}' "
+                            f"WHERE app='{app}' AND id='{room}';")
                     cursor = None
                     for i, (room, timestamp) in enumerate(zip(rooms, expected)):
                         page = reader.discover(limit=1, cursor=cursor)
@@ -2253,8 +2544,8 @@ class OutboxWorker(PostgresMessagingTests):
         sql(f"""
             INSERT INTO conversations(app,id,kind,visibility,admission)
                 VALUES ('{app}','{room}','group','private','managed');
-            INSERT INTO messages(app,conversation,seq,sender,client_key,body)
-                VALUES ('{app}','{room}',1,'human:a','seed-key','seeded body');
+            INSERT INTO messages(app,conversation,seq,sender,client_key,body,send_hash)
+                VALUES ('{app}','{room}',1,'human:a','seed-key','seeded body',repeat('0',64));
             INSERT INTO outbox(app,conversation,seq,event_type,created_at,next_attempt_at)
                 VALUES ('{app}','{room}',1,'message.created.v1',{created_at},{next_attempt_at});
         """)
@@ -2876,6 +3167,7 @@ class LiveEdgeIntegrationTest(PostgresMessagingTests):
                 DELETE FROM messages WHERE app='{app}';
                 DELETE FROM members WHERE app='{app}';
                 DELETE FROM conversations WHERE app='{app}';
+                DELETE FROM retired_provision_keys WHERE app='{app}';
             """)
 
     @staticmethod
@@ -3978,6 +4270,1154 @@ class LiveEdgeIntegrationTest(PostgresMessagingTests):
                     self.assertIsNone(syncer._terminal)
         finally:
             self.cleanup_app(app)
+
+    def wait_published(self, app, room, seq, event_type="message.created.v1"):
+        """Wait until the worker has handed this event to Redis."""
+        self.wait_until(f"{event_type} publication for seq {seq}", lambda: sql(f"""
+            SELECT published_at IS NOT NULL FROM outbox WHERE app='{app}'
+            AND conversation='{uuid.UUID(room)}' AND seq={seq} AND event_type='{event_type}';
+        """) == "t", timeout=30)
+
+    @contextmanager
+    def recall_stack(self):
+        """API, worker and edge for one new application, with a sender and a reader in a group."""
+        app = self.new_app()
+        try:
+            with self.disposable_api(app=app) as base, self.disposable_worker(
+                app=app, extra_env={"OUTBOX_POLL_INTERVAL": "50ms"},
+            ), self.disposable_edge(app=app) as (_, ws_url, ops_base):
+                provisioner = self.app_client(base, app, "service", "adapter", "provision")
+                sender = self.app_client(base, app, "human", "sender", "send")
+                reader = self.app_client(base, app, "human", "reader", "history")
+                room = provisioner.provision(
+                    "group", [dict(kind="human", sub="sender"), dict(kind="human", sub="reader")])
+                first = sender.send(room, "live-1", "recall-me-" + uuid.uuid4().hex, metadata={"k": "v"})
+                second = sender.send(room, "live-2", "stays")
+                for seq in (1, 2):
+                    self.wait_published(app, room, seq)
+                yield app, ws_url, ops_base, room, sender, reader, first, second
+        finally:
+            self.cleanup_app(app)
+
+    def test_edge_live_recall_replaces_the_delivered_message(self):
+        with self.recall_stack() as (app, ws_url, _, room, sender, reader, first, second):
+            delivered, recalled = [], []
+            syncer = RoomSyncer(reader, ws_url, room, on_message=delivered.append,
+                                on_redaction=recalled.append, timeout=10)
+            with syncer, LiveSubscription.open(ws_url, reader.token(), room) as raw:
+                syncer.wait_for_seq(2, timeout=10)
+                self.assertEqual(syncer.messages, [first, second])
+                tombstone = sender.redact_message(room, 1)
+                # The hint is metadata only and arrives for a seq below the cursor.
+                hint = raw.recv_hint(timeout=15)
+                self.assertEqual((hint["event_type"], hint["seq"], hint["conversation_id"]),
+                                 ("message.redacted.v1", 1, room))
+                syncer.wait_for_redaction(1, timeout=15, reconnect=False)
+                self.assertEqual(syncer.messages, [tombstone, second])
+                self.assertNotIn("text", syncer.messages[0])
+                self.assertEqual((recalled, delivered), ([tombstone], [first, second]))
+                self.assertEqual(syncer.cursor, 2)
+                self.assertEqual(syncer._conn_gen, 1)  # from the live hint, not reconnect healing
+                third = sender.send(room, "live-3", "after the recall")
+                syncer.wait_for_seq(3, timeout=10, reconnect=False)
+                self.assertEqual(syncer.messages, [tombstone, second, third])
+
+    def test_edge_offline_recall_is_healed_on_reconnect(self):
+        with self.recall_stack() as (app, ws_url, ops_base, room, sender, reader, first, second):
+            delivered, recalled = [], []
+            with RoomSyncer(reader, ws_url, room, on_message=delivered.append, on_redaction=recalled.append,
+                            backoff_base=0.05, backoff_max=0.2, timeout=10) as syncer:
+                syncer.wait_for_seq(2, timeout=10)
+                # Drop the transport underneath the syncer, without closing the syncer.
+                syncer._ws.ws._sock.shutdown(socket.SHUT_RDWR)
+                self.wait_until("dropped stream noticed", lambda: syncer._terminal is not None)
+                self.wait_metrics(
+                    ops_base, lambda values: values.get("messaging_ws_connections_active") == 0,
+                    description="edge released the dropped socket",
+                )
+                tombstone = sender.redact_message(room, 1)
+                third = sender.send(room, "live-3", "sent while away")
+                # Both hints are published with nobody subscribed, so neither is replayed.
+                self.wait_published(app, room, 1, "message.redacted.v1")
+                self.wait_published(app, room, 3)
+                self.assertEqual(syncer.messages, [first, second])
+                self.assertEqual(syncer.pending_redactions, set())
+
+                syncer.wait_for_redaction(1, timeout=15, reconnect=True)
+                self.assertEqual(syncer._conn_gen, 2)
+                self.assertEqual(syncer.messages, [tombstone, second, third])
+                self.assertEqual((recalled, delivered), ([tombstone], [first, second, third]))
+                self.assertEqual(syncer.cursor, 3)
+
+    def test_edge_group_deletion_closes_subscribers_without_retry(self):
+        app = self.new_app()
+        try:
+            with self.disposable_api(app=app) as base, self.disposable_worker(
+                app=app, extra_env={"OUTBOX_POLL_INTERVAL": "50ms"},
+            ), self.disposable_edge(
+                app=app, extra_env={"WS_REVALIDATION_INTERVAL": "500ms"},
+            ) as (_, ws_url, ops_base):
+                provisioner = self.app_client(base, app, "service", "adapter", "provision")
+                manager = self.app_client(base, app, "human", "manager", "send history conversations:delete")
+                reader = self.app_client(base, app, "human", "reader", "history")
+                room = provisioner.provision("group", [
+                    dict(kind="human", sub="manager", role="manager"), dict(kind="human", sub="reader"),
+                ])
+                sent = manager.send(room, "doomed-1", "before deletion")
+                self.wait_published(app, room, 1)
+                with RoomSyncer(reader, ws_url, room, backoff_base=0.05, backoff_max=0.2,
+                                timeout=10) as syncer, LiveSubscription.open(ws_url, reader.token(), room) as raw:
+                    syncer.wait_for_seq(1, timeout=10)
+                    self.assertIsNone(manager.delete_group(room))
+                    # Deletion publishes no hint: the revalidation sweep finds no membership.
+                    self.assert_ws_close(raw.ws, 4403, "not authorized", timeout=10)
+                    self.wait_until("syncer saw the close", lambda: syncer._terminal is not None)
+                    started = monotonic()
+                    with self.assertRaises(WebSocketClosed) as closed:
+                        syncer.wait_for_seq(2, timeout=10, reconnect=True)
+                    self.assertEqual(closed.exception.code, 4403)
+                    self.assertLess(monotonic() - started, 5)  # terminal, not retried until timeout
+                    self.assertEqual(syncer._conn_gen, 1)
+                    self.assertEqual(syncer.messages, [sent])
+                self.wait_metrics(
+                    ops_base,
+                    lambda values: (values.get("messaging_ws_revocation_closes_total", 0) == 2
+                                    and values.get("messaging_ws_connections_active") == 0),
+                    description="both subscribers revoked",
+                )
+                self.assert_auth_close(ws_url, reader.token(), room, 4403, "not authorized")
+                self.denied(404, reader.history, room, code="unavailable")
+        finally:
+            self.cleanup_app(app)
+
+
+class V5MessagingTests(PostgresMessagingTests):
+    """Fixtures for inbox, read state, recall and deletion; principals are new in every test."""
+
+    SCOPES = "join leave send history members:read conversations:delete invites:write"
+    CREATED, REDACTED = "message.created.v1", "message.redacted.v1"
+
+    def setUp(self):
+        self.tag = uuid.uuid4().hex[:10]
+        self.provisioner = self.signed_client("service", "adapter", "provision")
+        self.management = self.signed_client(
+            "service", "management", "members:write members:read conversations:delete send history",
+        )
+
+    def actor(self, name, kind="human", scopes=None):
+        subject = f"{name}-{self.tag}"
+        actor = self.signed_client(kind, subject, scopes or self.SCOPES)
+        actor.ref = dict(kind=kind, sub=subject)
+        actor.principal = f"{kind}:{subject}"
+        return actor
+
+    def group(self, *members, manager=None, **options):
+        seeds = [dict(member.ref) for member in members]
+        if manager is not None:
+            seeds.insert(0, dict(manager.ref, role="manager"))
+        return self.provisioner.provision("group", seeds, **options)
+
+    def direct(self, first, second):
+        return self.provisioner.provision("direct", [first.ref, second.ref])
+
+    @staticmethod
+    def room_counts(room):
+        room = uuid.UUID(room)
+        query = " UNION ALL ".join(
+            f"SELECT '{table}', count(*) FROM {table} "
+            f"WHERE {'id' if table == 'conversations' else 'conversation'}='{room}'"
+            for table in ROOM_TABLES
+        )
+        return {table: int(count) for table, count in
+                (line.split("|") for line in sql(query + ";").splitlines())}
+
+    def assert_room_gone(self, room):
+        self.assertEqual(self.room_counts(room), dict.fromkeys(ROOM_TABLES, 0))
+
+    @staticmethod
+    def member_state(room, actor):
+        """(read_seq, joined_at, role) of a member, or None."""
+        row = sql(f"""
+            SELECT read_seq, {sql_timestamp('joined_at')}, role FROM members
+            WHERE app='demo' AND conversation='{uuid.UUID(room)}' AND principal='{actor.principal}';
+        """)
+        if not row:
+            return None
+        read_seq, joined_at, role = row.split("|")
+        return int(read_seq), joined_at, role
+
+    @staticmethod
+    def events(room):
+        return [(int(seq), event) for seq, event in (line.split("|") for line in sql(f"""
+            SELECT seq, event_type FROM outbox
+            WHERE app='demo' AND conversation='{uuid.UUID(room)}' ORDER BY seq, event_type;
+        """).splitlines())]
+
+    @staticmethod
+    def activity(room):
+        return sql(f"""
+            SELECT last_seq, {sql_timestamp('last_activity_at')} FROM conversations
+            WHERE app='demo' AND id='{uuid.UUID(room)}';
+        """)
+
+    def inbox_entry(self, actor, room):
+        entries = actor.list_conversations(limit=100)["conversations"]
+        matches = [entry for entry in entries if entry["id"] == room]
+        self.assertEqual(len(matches), 1, entries)
+        return matches[0]
+
+    def send_raw(self, actor, room, body):
+        return self.http_response(actor, "POST", actor.path(room) + "/messages", body.encode())
+
+    def redact(self, actor, room, seq):
+        return self.response(actor, room, f"messages/{seq}/redact")
+
+
+class EngineReadinessTest(V5MessagingTests):
+    INVALID = (400, {"error": "invalid_request"})
+    UNAVAILABLE = (404, {"error": "unavailable"})
+
+    def test_reply_to_seq(self):
+        manager, bob = self.actor("mgr"), self.actor("bob")
+        room = self.group(bob, manager=manager)
+        root = manager.send(room, "root", "root")
+        self.assertEqual(set(root), {"id", "seq", "sender", "created_at", "text"})
+        self.assertRegex(root["created_at"], TIMESTAMP_PATTERN)
+        reply = bob.send(room, "reply", "re: root", reply_to_seq=1)
+        self.assertEqual((reply["seq"], reply["reply_to_seq"]), (2, 1))
+        self.assertEqual(bob.send(room, "reply", "re: root", reply_to_seq=1), reply)
+        self.denied(409, bob.send, room, "reply", "re: root", code="key_conflict")
+        self.denied(409, bob.send, room, "reply", "re: root", reply_to_seq=2, code="key_conflict")
+        for target in (3, 9223372036854775807):
+            self.denied(409, bob.send, room, "ahead", "x", reply_to_seq=target, code="reply_target_not_found")
+        for raw in ("0", "-1", "1.5", '"1"', "null", "9223372036854775808"):
+            with self.subTest(reply_to_seq=raw):
+                self.assertEqual(self.send_raw(
+                    bob, room, '{"client_key":"bad","text":"x","reply_to_seq":%s}' % raw), self.INVALID)
+
+        # A tombstone is still a valid reply target.
+        tombstone = manager.redact_message(room, 1)
+        late = bob.send(room, "late", "re: recalled", reply_to_seq=1)
+        self.assertEqual((late["seq"], late["reply_to_seq"]), (3, 1))
+        self.assertEqual(manager.history(room), [tombstone, reply, late])
+
+    def test_mentions(self):
+        manager, bob, bot = self.actor("mgr"), self.actor("bob"), self.actor("bot", "agent")
+        outsider = self.actor("out")
+        room = self.group(bob, bot, manager=manager)
+        refs = [bob.ref, manager.ref, bot.ref]  # self-mention included, deliberately unsorted
+        sent = manager.send(room, "m1", "hello", mentions=refs)
+        self.assertEqual(sent["mentions"], sorted([manager.principal, bob.principal, bot.principal]))
+        self.assertEqual(manager.send(room, "m1", "hello", mentions=refs[::-1]), sent)  # order is not content
+        self.denied(409, manager.send, room, "m1", "hello", mentions=refs[:2], code="key_conflict")
+        self.denied(409, manager.send, room, "m1", "hello", code="key_conflict")
+
+        self.denied(400, manager.send, room, "dup", "x", mentions=[bob.ref, bob.ref], code="invalid_request")
+        for stranger in (outsider.ref, dict(kind="agent", sub=bob.ref["sub"])):
+            self.denied(409, manager.send, room, "stranger", "x", mentions=[bob.ref, stranger],
+                        code="mention_not_member")
+        too_many = [dict(kind="human", sub=f"p{i}-{self.tag}") for i in range(33)]
+        self.denied(400, manager.send, room, "many", "x", mentions=too_many, code="invalid_request")
+        for raw in ("null", "{}", '["human:x"]', '[null]', '[{"kind":"human","sub":"x","role":"member"}]',
+                    '[{"kind":"robot","sub":"x"}]'):
+            with self.subTest(mentions=raw):
+                self.assertEqual(self.send_raw(
+                    manager, room, '{"client_key":"bad","text":"x","mentions":%s}' % raw), self.INVALID)
+
+        bare = manager.send(room, "none", "no mentions", mentions=[])
+        self.assertNotIn("mentions", bare)
+        self.assertEqual(manager.send(room, "none", "no mentions"), bare)  # [] and absent are one send
+
+        # A retry is matched before membership is checked again.
+        bob.leave(room)
+        self.assertEqual(manager.send(room, "m1", "hello", mentions=refs), sent)
+        self.denied(409, manager.send, room, "m2", "x", mentions=[bob.ref], code="mention_not_member")
+        self.assertEqual(manager.history(room), [sent, bare])
+
+    def test_metadata(self):
+        manager = self.actor("mgr")
+        room = self.group(manager=manager)
+        metadata = {"b": 1, "n": 9007199254740991,
+                    "aa": [True, False, -9007199254740991, {"html": "<a&b>", "uni": "é 日本 😀"}]}
+        sent = manager.send(room, "meta", "with metadata", metadata=metadata)
+        self.assertEqual(sent["metadata"], metadata)
+        self.assertEqual(list(sent["metadata"]), ["aa", "b", "n"])  # canonical bytewise key order
+        reordered = (
+            '{ "metadata" : { "n" : 9007199254740991 , "aa" : [ true , false , -9007199254740991 , '
+            '{ "uni" : "é 日本 \\ud83d\\ude00" , "html" : "<a&b>" } ] , "b" : 1 } ,\n'
+            '  "text" : "with metadata" , "client_key" : "meta" }'
+        )
+        self.assertEqual(self.send_raw(manager, room, reordered), (200, sent))
+        self.denied(409, manager.send, room, "meta", "with metadata", metadata=dict(metadata, b=2),
+                    code="key_conflict")
+        self.denied(409, manager.send, room, "meta", "with metadata", code="key_conflict")
+        empty = manager.send(room, "empty", "x", metadata={})
+        self.assertEqual(empty["metadata"], {})
+        self.denied(409, manager.send, room, "empty", "x", code="key_conflict")  # {} is not absent
+        self.assertEqual(manager.history(room), [sent, empty])
+
+        def nested(depth):
+            value = 1
+            for _ in range(depth):
+                value = {"k": value}
+            return value
+
+        accepted = {
+            "depth": nested(6),
+            "bytes": {"k": "x" * 4088},  # exactly 4096 canonical bytes
+            "keys": {f"k{i}": 1 for i in range(64)},
+            "key-length": {"k" * 64: 1},
+            "array": {"a": [0] * 64},
+            "nodes": {"a": [0] * 64, "b": [0] * 61},
+        }
+        for i, (label, value) in enumerate(accepted.items()):
+            with self.subTest(accepted=label):
+                self.assertEqual(manager.send(room, f"ok-{i}", "x", metadata=value)["metadata"], value)
+        last = self.activity(room)
+        self.assertEqual(last.split("|")[0], str(2 + len(accepted)))
+
+        rejected = [
+            "null", "[]", '"text"', "1", "true",
+            '{"a":1.5}', '{"a":1.0}', '{"a":1e3}', '{"a":9007199254740992}', '{"a":-9007199254740992}',
+            '{"a":1,"a":2}', '{"a":{"b":1,"b":1}}',
+            '{"a":"\\u0000"}', '{"\\u0000":1}', '{"a":"\\ud800"}', '{"a":"x\\udc00"}', '{"":1}',
+            *(json.dumps(value, separators=(",", ":")) for value in (
+                nested(7), {"k": "x" * 4089}, {f"k{i}": 1 for i in range(65)}, {"k" * 65: 1},
+                {"a": [0] * 65}, {"a": [0] * 64, "b": [0] * 62},
+            )),
+        ]
+        for raw in rejected:
+            with self.subTest(rejected=raw[:60]):
+                self.assertEqual(self.send_raw(
+                    manager, room, '{"client_key":"bad","text":"x","metadata":%s}' % raw), self.INVALID)
+        self.assertEqual(self.activity(room), last)
+
+    def test_self_recall(self):
+        manager, bob, carol, outsider = (self.actor(name) for name in ("mgr", "bob", "carol", "out"))
+        room = self.group(bob, carol, manager=manager)
+        first = bob.send(room, "r1", "first secret", mentions=[carol.ref], metadata={"k": "v"})
+        second_options = dict(reply_to_seq=1, mentions=[manager.ref], metadata={"k": 1})
+        second = bob.send(room, "r2", "second secret", **second_options)
+        third = bob.send(room, "r3", "third")
+        activity = self.activity(room)
+        created_events = [(1, self.CREATED), (2, self.CREATED), (3, self.CREATED)]
+
+        # Recall belongs to the sender alone: no moderation, no existence oracle.
+        for label, actor, seq in (
+            ("manager", manager, 2), ("member", carol, 2), ("service", self.management, 2),
+            ("outsider", outsider, 2), ("missing seq", bob, 99),
+        ):
+            with self.subTest(label):
+                self.assertEqual(self.redact(actor, room, seq), self.UNAVAILABLE)
+        for token in ("0", "02", "-1", "+2", "two", "9223372036854775808"):
+            with self.subTest(seq=token):
+                self.assertEqual(self.redact(bob, room, token), self.INVALID)
+        self.assertEqual(self.http_response(bob, "POST", bob.path(room) + "/messages/2/redact", b"{}"),
+                         self.INVALID)
+        self.assertEqual(self.events(room), created_events)
+
+        status, tombstone = self.redact(bob, room, 2)
+        self.assertEqual(status, 200)
+        self.assertEqual(set(tombstone), {"id", "seq", "sender", "created_at", "redacted_at"})
+        for field in ("id", "seq", "sender", "created_at"):
+            self.assertEqual(tombstone[field], second[field])
+        self.assertRegex(tombstone["redacted_at"], TIMESTAMP_PATTERN)
+        self.assertGreaterEqual(tombstone["redacted_at"], tombstone["created_at"])
+        self.assertEqual(carol.history(room), [first, tombstone, third])
+        self.assertEqual(self.activity(room), activity)  # a recall is not activity
+        self.assertEqual(sql(f"""
+            SELECT body IS NULL AND reply_to_seq IS NULL AND cardinality(mentions) = 0 AND metadata IS NULL
+            FROM messages WHERE app='demo' AND conversation='{room}' AND seq=2;
+        """), "t")
+        recalled_events = [(1, self.CREATED), (2, self.CREATED), (2, self.REDACTED), (3, self.CREATED)]
+        self.assertEqual(self.events(room), recalled_events)
+
+        # The stored digest still identifies the recalled send.
+        self.assertEqual(bob.send(room, "r2", "second secret", **second_options), tombstone)
+        self.denied(409, bob.send, room, "r2", "changed", **second_options, code="key_conflict")
+        self.denied(409, bob.send, room, "r2", "second secret", code="key_conflict")
+
+        # Past the window a repeat is still idempotent, a first recall is not.
+        sql(f"""
+            UPDATE messages SET created_at=created_at - interval '31 seconds'
+            WHERE app='demo' AND conversation='{room}';
+        """)
+        status, again = self.redact(bob, room, 2)
+        self.assertEqual((status, again), (200, dict(tombstone, created_at=again["created_at"])))
+        self.assertLess(again["created_at"], tombstone["created_at"])
+        self.assertEqual(self.redact(bob, room, 1), (409, {"error": "recall_window_expired"}))
+        self.assertEqual(self.events(room), recalled_events)
+        kept = carol.history(room, limit=1)[0]
+        self.assertEqual(kept, dict(first, created_at=kept["created_at"]))
+
+        # Late in the window a first recall still succeeds.
+        sql(f"""
+            UPDATE messages SET created_at=statement_timestamp() - interval '20 seconds'
+            WHERE app='demo' AND conversation='{room}' AND seq=3;
+        """)
+        self.assertEqual(self.redact(bob, room, 3)[0], 200)
+
+        # Removal revokes recall, including the idempotent replay of a tombstone.
+        self.management.remove_member(room, **bob.ref)
+        for seq in (1, 2):
+            self.assertEqual(self.redact(bob, room, seq), self.UNAVAILABLE)
+
+    def test_history_pagination(self):
+        manager, outsider = self.actor("mgr"), self.actor("out")
+        room = self.group(manager=manager)
+        self.assertEqual(manager.history_page(room), {"messages": [], "last_seq": 0})
+        sent = [manager.send(room, f"p{i}", f"message {i}") for i in range(1, 54)]
+
+        def page(**options):
+            result = manager.history_page(room, **options)
+            self.assertEqual(set(result), {"messages", "last_seq"})
+            self.assertEqual(result["last_seq"], 53)
+            for message in result["messages"]:
+                self.assertEqual(message, sent[message["seq"] - 1])
+            return [message["seq"] for message in result["messages"]]
+
+        # No cursor means the latest page, still ascending.
+        self.assertEqual(page(), list(range(4, 54)))
+        self.assertEqual(page(limit=3), [51, 52, 53])
+        self.assertEqual(self.response(manager, room, "messages", method="GET"),
+                         (200, {"messages": sent[-50:], "last_seq": 53}))
+        # Backward scroll.
+        self.assertEqual(page(before=51, limit=3), [48, 49, 50])
+        self.assertEqual(page(before=4, limit=3), [1, 2, 3])
+        self.assertEqual(page(before=2, limit=3), [1])
+        self.assertEqual(page(before=1), [])
+        self.assertEqual(page(before=1000, limit=2), [52, 53])
+        # Forward catch-up.
+        self.assertEqual(page(after=0, limit=3), [1, 2, 3])
+        self.assertEqual(page(after=3, limit=3), [4, 5, 6])
+        self.assertEqual(page(after=51), [52, 53])
+        self.assertEqual(page(after=53), [])
+        self.assertEqual(page(after=1000), [])
+        for query in ("after=1&before=3", "before=0", "before=x", "after=-1", "limit=0", "limit=101",
+                      "before=3&before=4", "cursor=1"):
+            with self.subTest(query=query):
+                self.assertEqual(self.response(manager, room, "messages?" + query, method="GET"), self.INVALID)
+        self.denied(404, outsider.history_page, room, code="unavailable")
+
+    def test_new_members_start_read_and_send_advances_sender(self):
+        manager, bob, joiner, invitee, added = (
+            self.actor(name) for name in ("mgr", "bob", "joiner", "invitee", "added"))
+        room = self.group(bob, manager=manager, admission="open")
+        for i in range(1, 4):
+            manager.send(room, f"s{i}", f"seed {i}")
+        self.assertEqual(self.member_state(room, manager)[0], 3)
+        self.assertEqual(self.member_state(room, bob)[0], 0)
+
+        joiner.join(room)
+        invitation = manager.create_invitation(room, **invitee.ref)
+        invitee.accept_invitation(invitation["id"])
+        self.management.add_member(room, **added.ref)
+        for actor in (joiner, invitee, added):
+            with self.subTest(actor.principal):
+                self.assertEqual(self.member_state(room, actor)[0], 3)
+                entry = self.inbox_entry(actor, room)
+                self.assertEqual((entry["read_seq"], entry["last_seq"], entry["unread_count"]), (3, 3, 0))
+                self.assertEqual([message["seq"] for message in actor.history(room)], [1, 2, 3])
+
+        bob.send(room, "s4", "from bob")
+        self.assertEqual(self.member_state(room, bob)[0], 4)  # only the sender advances
+        before = {actor: self.member_state(room, actor) for actor in (joiner, invitee, added)}
+        self.assertEqual([state[0] for state in before.values()], [3, 3, 3])
+        joiner.join(room)
+        invitee.accept_invitation(invitation["id"])
+        self.management.add_member(room, **added.ref)
+        for actor, state in before.items():
+            self.assertEqual(self.member_state(room, actor), state)  # repeats change nothing
+        joiner.leave(room)
+        joiner.join(room)
+        self.assertEqual(self.member_state(room, joiner)[0], 4)
+
+    def test_mark_read(self):
+        manager, bob, outsider = self.actor("mgr"), self.actor("bob"), self.actor("out")
+        room = self.group(bob, manager=manager)
+        for i in range(1, 5):
+            manager.send(room, f"s{i}", f"seed {i}")
+
+        def state(read, last=4):
+            return {"read_seq": read, "last_seq": last, "unread_count": last - read}
+
+        self.assertEqual(bob.mark_read(room, 0), state(0))
+        self.assertEqual(bob.mark_read(room, 2), state(2))
+        for seq in (2, 1, 0):
+            self.assertEqual(bob.mark_read(room, seq), state(2))  # never backwards
+        for seq in (5, 9223372036854775807):
+            self.denied(400, bob.mark_read, room, seq, code="invalid_request")
+        for raw in ('{"seq":-1}', '{"seq":1.0}', '{"seq":null}', '{"seq":"3"}', "{}", '{"seq":3,"x":1}',
+                    '{"seq":3,"seq":3}', "", "[3]"):
+            with self.subTest(body=raw):
+                self.assertEqual(self.http_response(bob, "POST", bob.path(room) + "/read", raw.encode()),
+                                 self.INVALID)
+        self.assertEqual(self.member_state(room, bob)[0], 2)
+        # A non-member learns nothing, not even whether the sequence exists.
+        for seq in (0, 1, 999999):
+            self.denied(404, outsider.mark_read, room, seq, code="unavailable")
+        self.denied(404, self.management.mark_read, room, 1, code="unavailable")
+        self.denied(404, bob.mark_read, str(uuid.uuid4()), 0, code="unavailable")
+        self.denied(403, self.actor("bob", scopes="send").mark_read, room, 1, code="scope_denied")
+
+        # MarkRead takes no conversation lock: it completes while one is held,
+        # although a send demonstrably queues behind that same lock.
+        lock = f"PERFORM id FROM conversations WHERE app='demo' AND id='{uuid.UUID(room)}' FOR UPDATE"
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with self.transaction_gate(lock) as controller:
+                queued = pool.submit(self.response, manager, room, "messages",
+                                     dict(client_key="queued", text="queued"))
+                self.waiting_backend(controller, queued, CONVERSATION_LOCK_WAIT,
+                                     "send did not queue on the conversation lock")
+                self.assertEqual(bob.mark_read(room, 4), state(4))
+                self.assertFalse(queued.done())
+            self.assertEqual(queued.result(timeout=5)[0], 200)
+
+    def test_inbox(self):
+        reader, peer = self.actor("reader"), self.actor("peer")
+        empty = self.group(peer, manager=reader)
+        plain = self.group(reader, manager=peer)
+        direct = self.direct(reader, peer)
+        recalled = self.group(reader, manager=peer)
+        self.group(peer)  # not the reader's
+        hello = peer.send(plain, "i1", "hello")
+        peer.send(recalled, "i2", "kept")
+        peer.send(recalled, "i3", "to be recalled")
+        private = peer.send(direct, "i4", "direct hello")
+        tombstone = peer.redact_message(recalled, 2)  # after the newer direct message
+
+        page = reader.list_conversations()
+        self.assertEqual(set(page), {"conversations"})
+        entries = page["conversations"]
+        self.assertEqual([entry["id"] for entry in entries], [direct, recalled, plain, empty])
+        for entry, (kind, role, last_seq, last) in zip(entries, (
+            ("direct", "member", 1, private),
+            ("group", "member", 2, tombstone),  # tombstones count as unread
+            ("group", "member", 1, hello),
+            ("group", "manager", 0, None),
+        )):
+            with self.subTest(kind=kind, last_seq=last_seq):
+                keys = {"id", "kind", "visibility", "admission", "created_at", "last_activity_at",
+                        "role", "last_seq", "read_seq", "unread_count"}
+                keys |= {"peer"} if kind == "direct" else set()
+                keys |= {"last_message"} if last else set()
+                self.assertEqual(set(entry), keys)
+                self.assertEqual(
+                    [entry[name] for name in ("kind", "role", "visibility", "admission",
+                                              "last_seq", "read_seq", "unread_count")],
+                    [kind, role, "private", "managed", last_seq, 0, last_seq],
+                )
+                self.assertEqual(entry.get("last_message"), last)
+                self.assertEqual(entry["last_activity_at"], last["created_at"] if last else entry["created_at"])
+        self.assertEqual(entries[0]["peer"], peer.principal)
+        theirs, = peer.list_conversations(kind="direct")["conversations"]
+        self.assertEqual(theirs["peer"], reader.principal)
+
+        def walk(**options):
+            ids, cursor = [], None
+            while True:
+                page = reader.list_conversations(limit=1, cursor=cursor, **options)
+                self.assertEqual(len(page["conversations"]), 1)
+                ids.append(page["conversations"][0]["id"])
+                cursor = page.get("next_cursor")
+                if cursor is None:
+                    return ids
+                self.assertRegex(cursor, r"^[A-Za-z0-9_-]{1,256}$")
+                self.assertLess(len(ids), 10)
+
+        self.assertEqual(walk(), [direct, recalled, plain, empty])
+        self.assertEqual(walk(kind="group"), [recalled, plain, empty])
+        self.assertEqual(walk(kind="direct"), [direct])
+        # A cursor is bound to the filter that issued it.
+        cursors = {kind: reader.list_conversations(limit=1, kind=kind)["next_cursor"]
+                   for kind in (None, "group")}
+        for issued, used in ((None, "group"), (None, "direct"), ("group", None), ("group", "direct")):
+            with self.subTest(issued=issued, used=used):
+                self.denied(400, reader.list_conversations, limit=1, cursor=cursors[issued], kind=used,
+                            code="invalid_request")
+        for query in ("limit=0", "limit=101", "kind=room", "kind=", "cursor=bad!", "cursor=",
+                      "limit=1&limit=2", "unknown=1"):
+            with self.subTest(query=query):
+                self.assertEqual(self.http_response(reader, "GET", "/v1/conversations?" + query), self.INVALID)
+        self.denied(403, self.actor("reader", scopes="send").list_conversations, code="scope_denied")
+
+        # Equal activity falls back to the ID, and a microsecond outranks the ID.
+        rooms = [direct, recalled, plain, empty]
+        stamp = "2026-02-03 04:05:06.123456+00"
+        sql(f"""
+            UPDATE conversations SET created_at='2026-01-01 00:00:00+00', last_activity_at='{stamp}'
+            WHERE app='demo' AND id IN ({",".join(f"'{room}'" for room in rooms)});
+        """)
+        self.assertEqual(walk(), sorted(rooms, reverse=True))
+        sql(f"""
+            UPDATE conversations SET last_activity_at='2026-02-03 04:05:06.123457+00'
+            WHERE app='demo' AND id='{min(rooms)}';
+        """)
+        self.assertEqual(walk(), [min(rooms), *sorted(set(rooms) - {min(rooms)}, reverse=True)])
+
+    def test_member_listing(self):
+        manager, bob, outsider = self.actor("mgr"), self.actor("bob"), self.actor("out")
+        bot = self.actor("bot", "agent")
+        room = self.group(bob, bot, manager=manager)
+        direct = self.direct(manager, bob)
+        expected = sorted([(bot.principal, "member"), (manager.principal, "manager"), (bob.principal, "member")])
+
+        def listing(actor, target, limit=50):
+            rows, cursor = [], None
+            while True:
+                page = actor.list_members(target, limit=limit, cursor=cursor)
+                self.assertLessEqual(set(page), {"members", "next_cursor"})
+                self.assertLessEqual(len(page["members"]), limit)
+                for member in page["members"]:
+                    self.assertEqual(set(member), {"principal", "role", "joined_at"})  # never read_seq
+                    self.assertRegex(member["joined_at"], TIMESTAMP_PATTERN)
+                    rows.append((member["principal"], member["role"]))
+                cursor = page.get("next_cursor")
+                if cursor is None:
+                    return rows
+                self.assertLess(len(rows), 10)
+
+        for actor in (manager, bob, bot, self.management):
+            for limit in (1, 2, 3, 50):
+                with self.subTest(actor=getattr(actor, "principal", "service"), limit=limit):
+                    self.assertEqual(listing(actor, room, limit), expected)
+        for actor in (manager, self.management):
+            self.assertEqual(listing(actor, direct, 1),
+                             sorted([(manager.principal, "member"), (bob.principal, "member")]))
+        self.denied(404, outsider.list_members, room, code="unavailable")
+        self.denied(404, bot.list_members, direct, code="unavailable")
+        missing = str(uuid.uuid4())
+        for actor in (manager, self.management):
+            self.denied(404, actor.list_members, missing, code="unavailable")
+        with self.foreign_room(manager) as foreign:
+            for actor in (manager, self.management):
+                self.denied(404, actor.list_members, foreign, code="unavailable")
+        self.denied(403, self.actor("bob", scopes="history").list_members, room, code="scope_denied")
+        self.denied(403, self.provisioner.list_members, room, code="scope_denied")
+        for query in ("limit=0", "limit=101", "cursor=bad!", "limit=1&limit=1", "unknown=1"):
+            with self.subTest(query=query):
+                self.assertEqual(self.response(manager, room, "members?" + query, method="GET"), self.INVALID)
+
+        # An emptied group still exists for the service and is hidden from its former members.
+        lonely = self.group(bob)
+        self.management.remove_member(lonely, **bob.ref)
+        self.assertEqual(self.management.list_members(lonely), {"members": []})
+        self.denied(404, bob.list_members, lonely, code="unavailable")
+
+    @contextmanager
+    def foreign_room(self, manager):
+        """A group in another application, with the same principal as its manager."""
+        app, room = f"other-{self.tag}", str(uuid.uuid4())
+        sql(f"""
+            INSERT INTO conversations(app,id,kind,visibility,admission)
+                VALUES ('{app}','{room}','group','public','open');
+            INSERT INTO members(app,conversation,principal,role)
+                VALUES ('{app}','{room}','{manager.principal}','manager');
+        """)
+        try:
+            yield room
+            self.assertEqual(sql(f"SELECT count(*) FROM members WHERE app='{app}';"), "1")
+        finally:
+            sql(f"""
+                DELETE FROM outbox WHERE app='{app}';
+                DELETE FROM messages WHERE app='{app}';
+                DELETE FROM invitations WHERE app='{app}';
+                DELETE FROM members WHERE app='{app}';
+                DELETE FROM conversations WHERE app='{app}';
+                DELETE FROM retired_provision_keys WHERE app='{app}';
+            """)
+
+    def test_members_add(self):
+        manager, bob, new, boss = (self.actor(name) for name in ("mgr", "bob", "new", "boss"))
+        room = self.group(bob, manager=manager)
+        direct = self.direct(manager, bob)
+        manager.send(room, "a1", "one")
+        manager.send(room, "a2", "two")
+        self.assertEqual(self.response(self.management, room, "members/add", new.ref), (204, None))
+        state = self.member_state(room, new)
+        self.assertEqual((state[0], state[2]), (2, "member"))
+        manager.send(room, "a3", "three")
+        for role in (None, "member"):
+            self.management.add_member(room, **new.ref, role=role)
+            self.assertEqual(self.member_state(room, new), state)  # keeps read_seq and joined_at
+        self.denied(409, self.management.add_member, room, **new.ref, role="manager", code="already_member")
+        self.denied(409, self.management.add_member, room, **manager.ref, role="member", code="already_member")
+        self.management.add_member(room, **manager.ref)
+        self.assertEqual(self.member_state(room, manager)[2], "manager")
+        self.assertEqual(self.member_state(room, new), state)
+        self.management.add_member(room, **boss.ref, role="manager")
+        self.assertEqual(self.member_state(room, boss)[::2], (3, "manager"))
+
+        for target in (direct, str(uuid.uuid4())):
+            self.denied(404, self.management.add_member, target, **new.ref, code="unavailable")
+        with self.foreign_room(manager) as foreign:
+            self.denied(404, self.management.add_member, foreign, **new.ref, code="unavailable")
+        for actor in (manager, self.actor("admin", scopes="members:write"), self.provisioner):
+            self.denied(403, actor.add_member, room, **bob.ref, code="scope_denied")
+        for data in (dict(new.ref, role="owner"), dict(kind="human"), dict(new.ref, extra=1)):
+            with self.subTest(data=data):
+                self.assertEqual(self.response(self.management, room, "members/add", data), self.INVALID)
+        # The managing service administers without ever becoming a member.
+        self.assertEqual(sql(f"""
+            SELECT count(*) FILTER (WHERE principal LIKE 'service:%'), count(*)
+            FROM members WHERE app='demo' AND conversation='{room}';
+        """), "0|4")
+
+    def test_members_add_closes_pending_invitations(self):
+        manager, pending, stale = self.actor("mgr"), self.actor("pending"), self.actor("stale")
+        room = self.group(manager=manager)
+        live = manager.create_invitation(room, **pending.ref)
+        overdue = manager.create_invitation(room, **stale.ref)
+        sql(f"""
+            UPDATE invitations SET created_at=statement_timestamp() - interval '2 hours',
+                expires_at=statement_timestamp() - interval '1 hour'
+            WHERE app='demo' AND id='{overdue['id']}';
+        """)
+        for actor, invitation, status in ((pending, live, "superseded"), (stale, overdue, "expired")):
+            with self.subTest(status=status):
+                self.management.add_member(room, **actor.ref)
+                self.assertEqual(sql(f"""
+                    SELECT status, resolved_at IS NOT NULL FROM invitations
+                    WHERE app='demo' AND id='{invitation['id']}';
+                """), f"{status}|t")
+                # A later removal must not revive the invitation that admission consumed.
+                self.management.remove_member(room, **actor.ref)
+                self.denied(404, actor.accept_invitation, invitation["id"], code="unavailable")
+                self.assertIsNone(self.member_state(room, actor))
+
+    def test_group_deletion(self):
+        manager, member, outsider, invitee = (
+            self.actor(name) for name in ("mgr", "member", "out", "invitee"))
+        key, service_key = f"del-{self.tag}", f"svc-{self.tag}"
+        keyed = self.group(member, manager=manager, client_key=key)
+        service_room = self.group(member, manager=manager, client_key=service_key)
+        keyless = self.group(member, manager=manager)
+        direct = self.direct(manager, member)
+        # Everything deletion must remove, including a reply chain and a tombstone.
+        for room in (keyed, service_room, keyless):
+            member.send(room, "d1", "one")
+            manager.send(room, "d2", "two", reply_to_seq=1)
+            member.redact_message(room, 1)
+            manager.create_invitation(room, **invitee.ref)
+        full = dict(conversations=1, members=2, invitations=1, messages=2, outbox=3)
+
+        for label, actor, room in (
+            ("member", member, keyed), ("outsider", outsider, keyed), ("direct by member", manager, direct),
+            ("direct by service", self.management, direct), ("missing", manager, str(uuid.uuid4())),
+            ("missing for service", self.management, str(uuid.uuid4())),
+        ):
+            with self.subTest(label):
+                self.assertEqual(self.response(actor, room, "delete"), self.UNAVAILABLE)
+        with self.foreign_room(manager) as foreign:
+            for actor in (manager, self.management):
+                self.assertEqual(self.response(actor, foreign, "delete"), self.UNAVAILABLE)
+        self.assertEqual(self.response(manager, keyed, "archive"), self.UNAVAILABLE)  # no such route
+        for actor in (self.actor("mgr", scopes="join leave send history"), self.provisioner):
+            self.assertEqual(self.response(actor, keyed, "delete"), (403, {"error": "scope_denied"}))
+        for body in (b"{}", b" ", b"null"):
+            with self.subTest(body=body):
+                self.assertEqual(self.http_response(manager, "POST", manager.path(keyed) + "/delete", body),
+                                 self.INVALID)
+        for room in (keyed, service_room, keyless):
+            self.assertEqual(self.room_counts(room), full)
+
+        def retired_count():
+            return int(sql("SELECT count(*) FROM retired_provision_keys WHERE app='demo';"))
+
+        retired = retired_count()
+        self.assertEqual(self.response(manager, keyed, "delete"), (204, None))
+        self.assertIsNone(self.management.delete_group(service_room))
+        self.assertEqual(retired_count(), retired + 2)
+        self.assertIsNone(manager.delete_group(keyless))
+        self.assertEqual(retired_count(), retired + 2)  # a keyless group leaves no row
+        for room in (keyed, service_room, keyless):
+            self.assert_room_gone(room)
+            for actor in (manager, self.management):
+                self.assertEqual(self.response(actor, room, "delete"), self.UNAVAILABLE)
+            self.denied(404, member.history, room, code="unavailable")
+            self.denied(404, member.send, room, "d1", "one", code="unavailable")
+        self.assertEqual(self.room_counts(direct)["conversations"], 1)
+        self.assertEqual([entry["id"] for entry in member.list_conversations()["conversations"]], [direct])
+        self.assertEqual(sql(f"""
+            SELECT client_key, provision_creator, provision_hash ~ '^[0-9a-f]{{64}}$'
+            FROM retired_provision_keys
+            WHERE app='demo' AND client_key IN ('{key}','{service_key}') ORDER BY client_key;
+        """).splitlines(), [f"{key}|service:adapter|t", f"{service_key}|service:adapter|t"])
+
+        # A late retry of the original provisioning cannot resurrect the group.
+        seeds = [dict(manager.ref, role="manager"), member.ref]
+        for members in (seeds, seeds[::-1]):
+            self.denied(404, self.provisioner.provision, "group", members, client_key=key, code="unavailable")
+        self.denied(409, self.provisioner.provision, "group", seeds, "public", client_key=key,
+                    code="key_conflict")
+        self.denied(409, self.provisioner.provision, "group", seeds[:1], client_key=key, code="key_conflict")
+        self.assertEqual(sql(f"SELECT count(*) FROM conversations WHERE app='demo' AND client_key='{key}';"), "0")
+
+
+class EngineReadinessRacesTest(V5MessagingTests):
+    """Both orders of each v5 write race, forced by locks rather than timing."""
+
+    UNAVAILABLE = (404, {"error": "unavailable"})
+
+    @staticmethod
+    def row_of(room, column="conversation", row="NEW"):
+        return f"{row}.app='demo' AND {row}.{column}='{uuid.UUID(room)}'"
+
+    def seeded_room(self, **options):
+        manager, writer = self.actor("mgr"), self.actor("writer")
+        room = self.group(writer, manager=manager, **options)
+        writer.send(room, "seed", "seed")
+        return room, manager, writer
+
+    def test_delete_first_blocks_queued_send(self):
+        room, manager, writer = self.seeded_room()
+        with self.write_gate("conversations", "DELETE", self.row_of(room, "id", "OLD")):
+            deleted, sent = self.ordered_requests(
+                self.advisory_gate(),
+                lambda: self.response(manager, room, "delete"),
+                lambda: self.response(writer, room, "messages", dict(client_key="race", text="too late")),
+            )
+        self.assertEqual((deleted, sent), ((204, None), self.UNAVAILABLE))
+        self.assert_room_gone(room)
+
+    def test_send_first_is_deleted_with_the_group(self):
+        room, manager, writer = self.seeded_room()
+        with self.write_gate("messages", "INSERT", self.row_of(room)):
+            (status, sent), deleted = self.ordered_requests(
+                self.advisory_gate(),
+                lambda: self.response(writer, room, "messages", dict(client_key="race", text="just in time")),
+                lambda: self.response(manager, room, "delete"),
+            )
+        self.assertEqual((status, sent["seq"], deleted), (200, 2, (204, None)))
+        self.assert_room_gone(room)
+
+    def test_delete_first_blocks_queued_recall_and_admission(self):
+        newcomer = self.actor("newcomer")
+        for operation in ("redact", "add"):
+            with self.subTest(operation=operation):
+                room, manager, writer = self.seeded_room()
+
+                def queued():
+                    if operation == "redact":
+                        return self.redact(writer, room, 1)
+                    return self.response(self.management, room, "members/add", newcomer.ref)
+
+                with self.write_gate("conversations", "DELETE", self.row_of(room, "id", "OLD")):
+                    deleted, second = self.ordered_requests(
+                        self.advisory_gate(), lambda: self.response(manager, room, "delete"), queued)
+                self.assertEqual((deleted, second), ((204, None), self.UNAVAILABLE))
+                self.assert_room_gone(room)
+
+    def keyed_room(self):
+        key = f"race-{uuid.uuid4().hex[:12]}"
+        room, manager, writer = self.seeded_room(client_key=key)
+        seeds = [dict(manager.ref, role="manager"), writer.ref]
+
+        def create(visibility):
+            body = json.dumps(dict(kind="group", members=seeds, visibility=visibility,
+                                   admission="managed", client_key=key)).encode()
+            return self.http_response(self.provisioner, "POST", "/v1/conversations", body)
+
+        return room, manager, key, create
+
+    def assert_key_retired(self, room, key):
+        self.assert_room_gone(room)
+        self.assertEqual(sql(f"""
+            SELECT (SELECT count(*) FROM conversations WHERE app='demo' AND client_key='{key}'),
+                   (SELECT count(*) FROM retired_provision_keys WHERE app='demo' AND client_key='{key}');
+        """), "0|1")
+        self.assertEqual(sql("""
+            SELECT count(*) FROM conversations c JOIN retired_provision_keys r
+            ON r.app=c.app AND r.provision_creator=c.provision_creator AND r.client_key=c.client_key;
+        """), "0")
+
+    REPLAYS = (
+        ("private", (404, {"error": "unavailable"})),  # identical content
+        ("public", (409, {"error": "key_conflict"})),
+    )
+
+    def test_keyed_create_queued_behind_delete_cannot_resurrect(self):
+        for visibility, expected in self.REPLAYS:
+            with self.subTest(visibility=visibility):
+                room, manager, key, create = self.keyed_room()
+                # Pause after the row is deleted but before the commit: the create
+                # passes its first retired-key check, then waits on the unique index.
+                with self.write_gate("retired_provision_keys", "INSERT", f"NEW.client_key='{key}'"):
+                    deleted, created = self.ordered_requests(
+                        self.advisory_gate(),
+                        lambda: self.response(manager, room, "delete"),
+                        lambda: create(visibility),
+                        second_wait="wait_event='transactionid' "
+                                    "AND query LIKE 'INSERT INTO conversations(%ON CONFLICT%'",
+                    )
+                self.assertEqual((deleted, created), ((204, None), expected))
+                self.assert_key_retired(room, key)
+
+    @contextmanager
+    def statement_gate(self, table):
+        """Pause after an INSERT statement, even one that inserted nothing."""
+        sql(f"""
+            BEGIN;
+            CREATE FUNCTION test_gate_write() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                PERFORM pg_advisory_xact_lock({ADVISORY_GATE});
+                RETURN NULL;
+            END $$;
+            CREATE TRIGGER test_gate_write AFTER INSERT ON {table}
+            FOR EACH STATEMENT EXECUTE FUNCTION test_gate_write();
+            COMMIT;
+        """)
+        try:
+            yield
+        finally:
+            sql(f"DROP TRIGGER IF EXISTS test_gate_write ON {table}; DROP FUNCTION IF EXISTS test_gate_write();")
+
+    def test_keyed_create_that_lost_the_insert_cannot_resurrect(self):
+        for visibility, expected in self.REPLAYS:
+            with self.subTest(visibility=visibility):
+                room, manager, key, create = self.keyed_room()
+                # The create has already hit the live row's key; delete commits
+                # before it can read that row back.
+                with self.statement_gate("conversations"), ThreadPoolExecutor(max_workers=1) as pool:
+                    with self.advisory_gate() as controller:
+                        created = pool.submit(create, visibility)
+                        self.wait_at_gate(controller, created)
+                        self.assertEqual(self.response(manager, room, "delete"), (204, None))
+                        self.assertFalse(created.done())
+                    self.assertEqual(created.result(timeout=5), expected)
+                self.assert_key_retired(room, key)
+
+    def test_keyed_create_before_delete_commits_returns_the_old_group(self):
+        room, manager, key, create = self.keyed_room()
+        with self.write_gate("conversations", "DELETE", self.row_of(room, "id", "OLD")):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                with self.advisory_gate() as controller:
+                    deleted = pool.submit(self.response, manager, room, "delete")
+                    self.wait_at_gate(controller, deleted)
+                    # Still live to other transactions: the replay precedes the delete.
+                    self.assertEqual(create("private"), (200, {"id": room}))
+                    self.assertFalse(deleted.done())
+                self.assertEqual(deleted.result(timeout=5), (204, None))
+        self.assert_key_retired(room, key)
+
+    def unread_room(self):
+        reader, peer = self.actor("reader"), self.actor("peer")
+        room = self.group(reader, peer)
+        for i in range(1, 4):
+            peer.send(room, f"u{i}", f"unread {i}")
+        self.assertEqual(self.member_state(room, reader)[0], 0)
+        return room, reader
+
+    def test_mark_read_waiting_on_own_send_never_regresses(self):
+        room, reader = self.unread_room()
+        # The send has advanced read_seq to 4 but not committed. MarkRead's snapshot
+        # still says last_seq=3 and it re-reads only its member row after the wait.
+        with self.write_gate("outbox", "INSERT", self.row_of(room)):
+            (status, sent), marked = self.ordered_requests(
+                self.advisory_gate(),
+                lambda: self.response(reader, room, "messages", dict(client_key="own", text="own send")),
+                lambda: self.response(reader, room, "read", {"seq": 1}),
+                second_wait="wait_event IN ('transactionid','tuple') "
+                            "AND query LIKE 'UPDATE members m SET read_seq%'",
+            )
+        self.assertEqual((status, sent["seq"]), (200, 4))
+        self.assertEqual(marked, (200, {"read_seq": 4, "last_seq": 4, "unread_count": 0}))
+        self.assertEqual(self.member_state(room, reader)[0], 4)
+
+    def test_own_send_waiting_on_mark_read_still_advances(self):
+        room, reader = self.unread_room()
+        condition = self.row_of(room) + f" AND NEW.principal='{reader.principal}'"
+        with self.write_gate("members", "UPDATE", condition):
+            marked, (status, sent) = self.ordered_requests(
+                self.advisory_gate(),
+                lambda: self.response(reader, room, "read", {"seq": 1}),
+                lambda: self.response(reader, room, "messages", dict(client_key="own", text="own send")),
+                second_wait="wait_event IN ('transactionid','tuple') "
+                            "AND query LIKE 'UPDATE members SET read_seq%'",
+            )
+        self.assertEqual(marked, (200, {"read_seq": 1, "last_seq": 3, "unread_count": 2}))
+        self.assertEqual((status, sent["seq"]), (200, 4))
+        self.assertEqual(self.member_state(room, reader)[0], 4)
+
+
+class CORSIntegrationTest(PostgresMessagingTests):
+    ORIGIN = "https://h5.campusly.test"
+    PREFLIGHT_VARY = "Origin, Access-Control-Request-Method, Access-Control-Request-Headers"
+    OPS_PATHS = ("/healthz", "/readyz", "/metrics")
+    DISALLOWED = (
+        "https://evil.campusly.test", "http://h5.campusly.test", "https://h5.campusly.test:8443",
+        "https://h5.campusly.test:443", "https://h5.campusly.test/", "https://h5.campusly.test.evil.test",
+        "HTTPS://h5.campusly.test", "https://H5.campusly.test", "null", "*", "",
+    )
+
+    @staticmethod
+    def request(base, method, path, headers=(), body=None):
+        """Raw request, so duplicate Origin headers and response headers stay visible."""
+        parts = urlsplit(base)
+        connection = http.client.HTTPConnection(parts.hostname, parts.port, timeout=10)
+        try:
+            connection.putrequest(method, path)
+            for name, value in headers:
+                connection.putheader(name, value)
+            if body is not None:
+                connection.putheader("Content-Length", str(len(body)))
+            connection.endheaders(body)
+            response = connection.getresponse()
+            payload = response.read()
+            return response.status, response.headers, json.loads(payload) if payload.startswith(b"{") else payload
+        finally:
+            connection.close()
+
+    def bearer(self, scopes="send history leave", kind="human", subject=None):
+        token = self.signed_client(kind, subject or self.subject, scopes).token()
+        return ("Authorization", "Bearer " + token)
+
+    def setUp(self):
+        self.subject = f"cors-{uuid.uuid4().hex[:10]}"
+        self.room = self.signed_client("service", "adapter", "provision").provision(
+            "group", [dict(kind="human", sub=self.subject)])
+        self.messages = f"/v1/conversations/{self.room}/messages"
+
+    def preflight(self, base, origins=(ORIGIN,), method="POST", headers="Authorization, Content-Type",
+                  path=None):
+        sent = [("Origin", origin) for origin in origins]
+        sent.append(("Access-Control-Request-Method", method))
+        if headers is not None:
+            sent.append(("Access-Control-Request-Headers", headers))
+        return self.request(base, "OPTIONS", path or self.messages, sent)
+
+    def send_from(self, base, origins, key):
+        body = json.dumps(dict(client_key=key, text="from a browser")).encode()
+        headers = [self.bearer(), ("Content-Type", "application/json")]
+        headers += [("Origin", origin) for origin in origins]
+        return self.request(base, "POST", self.messages, headers, body)
+
+    def assert_forbidden(self, response, vary="Origin"):
+        status, headers, body = response
+        self.assertEqual((status, body), (403, {"error": "forbidden"}))
+        self.assertEqual(headers.get_all("Vary"), [vary])
+        self.assertEqual(headers.get_all("Cache-Control"), ["no-store"])
+        self.assertEqual([name for name in headers if name.lower().startswith("access-control-")], [])
+
+    def assert_granted(self, response, status, code=None):
+        actual, headers, body = response
+        self.assertEqual(actual, status, body)
+        if code is not None:
+            self.assertEqual(body, {"error": code})
+        self.assertEqual(headers.get_all("Access-Control-Allow-Origin"), [self.ORIGIN])
+        self.assertEqual(headers.get_all("Vary"), ["Origin"])
+        self.assertEqual(headers.get_all("Cache-Control"), ["no-store"])
+        self.assertIsNone(headers.get("Access-Control-Allow-Credentials"))
+
+    def test_default_api_rejects_every_present_origin(self):
+        status, headers, body = self.request(self.base, "GET", "/v1/conversations", [self.bearer()])
+        self.assertEqual((status, len(body["conversations"])), (200, 1))
+        self.assertEqual(headers.get_all("Vary"), ["Origin"])
+        self.assertIsNone(headers.get("Access-Control-Allow-Origin"))
+        for origin in (self.ORIGIN, "http://localhost:3000", self.base, "null", ""):
+            with self.subTest(origin=origin):
+                self.assert_forbidden(self.request(
+                    self.base, "GET", "/v1/conversations", [self.bearer(), ("Origin", origin)]))
+                self.assert_forbidden(self.send_from(self.base, [origin], "blocked"))
+        self.assert_forbidden(self.preflight(self.base))
+        for path in self.OPS_PATHS:
+            with self.subTest(path=path):
+                self.assertEqual(self.request(self.base, "GET", path)[0], 200)
+                self.assert_forbidden(self.request(self.base, "GET", path, [("Origin", self.ORIGIN)]))
+        self.assertEqual(sql(f"SELECT last_seq FROM conversations WHERE app='demo' AND id='{self.room}';"), "0")
+
+    def test_allowlisted_origin(self):
+        with self.disposable_api(extra_env={"CORS_ALLOWED_ORIGINS": self.ORIGIN}) as base:
+            with self.subTest("preflight"):
+                for method, requested in (("POST", "Authorization, Content-Type"), ("GET", None),
+                                          ("POST", "authorization,content-type,ACCEPT"), ("GET", "Authorization")):
+                    status, headers, body = self.preflight(base, method=method, headers=requested)
+                    self.assertEqual((status, body), (204, b""))
+                    for name, value in (
+                        ("Access-Control-Allow-Origin", self.ORIGIN),
+                        ("Access-Control-Allow-Methods", "GET, POST"),
+                        ("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept"),
+                        ("Access-Control-Max-Age", "600"),
+                        ("Vary", self.PREFLIGHT_VARY),
+                        ("Cache-Control", "no-store"),
+                    ):
+                        self.assertEqual(headers.get_all(name), [value], name)
+                    self.assertIsNone(headers.get("Access-Control-Allow-Credentials"))
+            for method, requested in (("DELETE", None), ("PUT", None), ("post", None), ("POST", "X-Custom"),
+                                      ("POST", "Authorization, X-Custom")):
+                with self.subTest(method=method, requested=requested):
+                    self.assert_forbidden(self.preflight(base, method=method, headers=requested),
+                                          vary=self.PREFLIGHT_VARY)
+            with self.subTest("non-preflight OPTIONS"):
+                for path in ("/v1/conversations", self.messages):
+                    response = self.request(base, "OPTIONS", path, [("Origin", self.ORIGIN)])
+                    self.assert_granted(response, 405, "method_not_allowed")
+                    allowed = {method.strip() for method in response[1]["Allow"].split(",")}
+                    self.assertLessEqual({"GET", "POST"}, allowed)
+
+            disallowed = [[origin] for origin in self.DISALLOWED]
+            disallowed += [[self.ORIGIN, self.ORIGIN], [self.ORIGIN, "https://evil.campusly.test"]]
+            for i, origins in enumerate(disallowed):
+                with self.subTest(origins=origins):
+                    self.assert_forbidden(self.request(
+                        base, "GET", "/v1/conversations",
+                        [self.bearer(), *(("Origin", origin) for origin in origins)]))
+                    self.assert_forbidden(self.preflight(base, origins=origins))
+                    self.assert_forbidden(self.send_from(base, origins, f"blocked-{i}"))
+            self.assertEqual(sql(
+                f"SELECT last_seq FROM conversations WHERE app='demo' AND id='{self.room}';"), "0")
+
+            for path in self.OPS_PATHS:
+                with self.subTest(path=path):
+                    self.assertEqual(self.request(base, "GET", path)[0], 200)
+                    self.assert_forbidden(self.request(base, "GET", path, [("Origin", self.ORIGIN)]))
+                    self.assert_forbidden(self.preflight(base, path=path))
+
+            origin = ("Origin", self.ORIGIN)
+            with self.subTest("success and error responses stay readable by the browser"):
+                self.assert_granted(self.send_from(base, [self.ORIGIN], "cors-1"), 200)
+                self.assert_granted(
+                    self.request(base, "GET", "/v1/conversations", [self.bearer(), origin]), 200)
+                self.assert_granted(self.request(
+                    base, "GET", "/v1/conversations?limit=0", [self.bearer(), origin]), 400, "invalid_request")
+                self.assert_granted(
+                    self.request(base, "GET", "/v1/conversations", [origin]), 401, "invalid_credential")
+                self.assert_granted(self.request(
+                    base, "GET", "/v1/conversations", [self.bearer("send"), origin]), 403, "scope_denied")
+                for path in (f"/v1/conversations/{uuid.uuid4()}/messages", "/v1/unknown"):
+                    self.assert_granted(
+                        self.request(base, "GET", path, [self.bearer(), origin]), 404, "unavailable")
+                changed = json.dumps(dict(client_key="cors-1", text="changed")).encode()
+                self.assert_granted(self.request(
+                    base, "POST", self.messages, [self.bearer(), origin], changed), 409, "key_conflict")
+                room_uuid = uuid.UUID(self.room)
+                sql(f"ALTER TABLE outbox ADD CONSTRAINT test_reject CHECK(conversation <> '{room_uuid}') NOT VALID")
+                try:
+                    self.assert_granted(
+                        self.send_from(base, [self.ORIGIN], "cors-503"), 503, "storage_unavailable")
+                finally:
+                    sql("ALTER TABLE outbox DROP CONSTRAINT IF EXISTS test_reject")
+                self.assert_granted(self.request(
+                    base, "POST", f"/v1/conversations/{self.room}/leave", [self.bearer(), origin]), 204)
+            # Non-browser clients send no Origin and are unaffected.
+            status, headers, _ = self.request(base, "GET", "/v1/conversations", [self.bearer()])
+            self.assertEqual((status, headers.get("Access-Control-Allow-Origin")), (200, None))
+
+    def test_invalid_allowlist_stops_startup(self):
+        command = COMPOSE + ["run", "--rm", "--no-deps", "-T", "-e", "CORS_ALLOWED_ORIGINS", "api"]
+        for value in ("https://evil-marker.test/path", "https://user:secret-marker@evil-marker.test",
+                      "https://evil-marker.test?q=1", "https://evil-marker.test,", "*"):
+            with self.subTest(value=value):
+                res = subprocess.run(command, env={**os.environ, "CORS_ALLOWED_ORIGINS": value},
+                                     capture_output=True, text=True, timeout=45)
+                self.assertNotEqual(res.returncode, 0)
+                self.assertTrue(any(
+                    entry.get("reason") == "invalid CORS_ALLOWED_ORIGINS"
+                    and entry.get("category") == "config_error"
+                    for entry in parse_json_logs(res.stderr)
+                ), res.stderr)
+                for leaked in ("evil-marker", "secret-marker"):
+                    self.assertNotIn(leaked, res.stdout + res.stderr)
 
 
 def tearDownModule():
