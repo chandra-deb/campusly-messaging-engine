@@ -133,9 +133,9 @@ func TestCORSOriginExactMatchingFailsClosed(t *testing.T) {
 	storeCalled := false
 	api := &API{
 		Store: &fakeStore{
-			historyFn: func(context.Context, string, string, string, int64, int) ([]storage.Message, error) {
+			historyPageFn: func(context.Context, string, string, string, storage.HistoryOptions) (storage.HistoryResult, error) {
 				storeCalled = true
-				return nil, nil
+				return storage.HistoryResult{}, nil
 			},
 		},
 		Auth:           auth.verifier,
@@ -581,4 +581,170 @@ func TestCORSPreflightValidationRejections(t *testing.T) {
 			t.Fatalf("/metrics missing %q:\n%s", want, body)
 		}
 	}
+}
+
+func corsGetWithOrigins(h http.Handler, path string, origins ...string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	for _, origin := range origins {
+		req.Header.Add("Origin", origin)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestCORSOpsPathEdgeCases(t *testing.T) {
+	t.Run("query_string_preserves_ops_rejection", func(t *testing.T) {
+		api := &API{
+			Store:          &fakeStore{},
+			AllowedOrigins: []string{testAllowedOrigin},
+		}
+		h := api.Handler()
+
+		for _, path := range []string{"/healthz?x=1", "/readyz?x=1", "/metrics?x=1"} {
+			for _, tc := range []struct {
+				name    string
+				origins []string
+			}{
+				{"allowed_origin", []string{testAllowedOrigin}},
+				{"disallowed_origin", []string{testForbiddenOrigin}},
+				{"duplicate_origins", []string{testAllowedOrigin, testForbiddenOrigin}},
+			} {
+				t.Run(path+"_"+tc.name, func(t *testing.T) {
+					rec := corsGetWithOrigins(h, path, tc.origins...)
+					corsAssertRejection(t, rec)
+					for _, header := range []string{
+						"Access-Control-Allow-Methods",
+						"Access-Control-Allow-Headers",
+						"Access-Control-Max-Age",
+					} {
+						if got := rec.Header().Get(header); got != "" {
+							t.Fatalf("%s = %q, want empty on ops rejection", header, got)
+						}
+					}
+				})
+			}
+		}
+
+		// Query strings do not prevent the ops handlers from serving when Origin is absent.
+		if rec := corsGetWithOrigins(h, "/healthz?x=1"); rec.Code != http.StatusOK {
+			t.Fatalf("/healthz?x=1 without Origin status = %d, want 200", rec.Code)
+		}
+		if rec := corsGetWithOrigins(h, "/readyz?x=1"); rec.Code != http.StatusServiceUnavailable || decodeError(t, rec) != "unready" {
+			t.Fatalf("/readyz?x=1 without Origin -> status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		metricsRec := corsGetWithOrigins(h, "/metrics?x=1")
+		if metricsRec.Code != http.StatusOK {
+			t.Fatalf("/metrics?x=1 without Origin status = %d, want 200", metricsRec.Code)
+		}
+		body := metricsRec.Body.String()
+		if !strings.Contains(body, "messaging_requests_total 0\n") ||
+			!strings.Contains(body, `messaging_api_requests_total{route="cors_rejected",status="4xx"} 0`) {
+			t.Fatalf("/metrics missing zero counters after ops rejections:\n%s", body)
+		}
+		for _, line := range strings.Split(body, "\n") {
+			if strings.HasPrefix(line, "messaging_api_requests_total{") && !strings.HasSuffix(line, " 0") {
+				t.Fatalf("query-string ops rejection incremented route metric: %s", line)
+			}
+		}
+	})
+
+	t.Run("duplicate_origin_on_healthz", func(t *testing.T) {
+		api := &API{
+			Store:          &fakeStore{},
+			AllowedOrigins: []string{testAllowedOrigin},
+		}
+		h := api.Handler()
+		for _, origins := range [][]string{
+			{testAllowedOrigin, testAllowedOrigin},
+			{testAllowedOrigin, testForbiddenOrigin},
+			{testForbiddenOrigin, testForbiddenOrigin},
+		} {
+			t.Run(strings.Join(origins, ","), func(t *testing.T) {
+				rec := corsGetWithOrigins(h, "/healthz", origins...)
+				corsAssertRejection(t, rec)
+				if values := rec.Header().Values("Vary"); len(values) != 1 || values[0] != "Origin" {
+					t.Fatalf("Vary = %v, want [Origin]", values)
+				}
+				for _, header := range []string{
+					"Access-Control-Allow-Methods",
+					"Access-Control-Allow-Headers",
+					"Access-Control-Max-Age",
+				} {
+					if got := rec.Header().Get(header); got != "" {
+						t.Fatalf("%s = %q, want empty on ops rejection", header, got)
+					}
+				}
+			})
+		}
+		body := corsMetrics(t, h)
+		if !strings.Contains(body, "messaging_requests_total 0\n") ||
+			!strings.Contains(body, `messaging_api_requests_total{route="cors_rejected",status="4xx"} 0`) {
+			t.Fatalf("duplicate Origin ops rejection was counted:\n%s", body)
+		}
+	})
+
+	t.Run("double_slash_and_trailing_slash_paths", func(t *testing.T) {
+		api := &API{
+			Store:          &fakeStore{},
+			AllowedOrigins: []string{testAllowedOrigin},
+		}
+		h := api.Handler()
+
+		// //healthz is canonicalized by ServeMux with a redirect and never serves the alive body.
+		rec := corsGetWithOrigins(h, "//healthz")
+		if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/healthz" {
+			t.Fatalf("//healthz without Origin -> status=%d location=%q, want 301 /healthz", rec.Code, rec.Header().Get("Location"))
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+			t.Fatalf("//healthz Cache-Control = %q, want no-store", got)
+		}
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
+			t.Fatalf("//healthz without Origin Access-Control-Allow-Origin = %q, want empty", got)
+		}
+		if strings.Contains(rec.Body.String(), `"status"`) {
+			t.Fatalf("//healthz served alive body: %s", rec.Body.String())
+		}
+
+		rec = corsGetWithOrigins(h, "//healthz", testForbiddenOrigin)
+		corsAssertRejection(t, rec)
+
+		rec = corsGetWithOrigins(h, "//healthz", testAllowedOrigin)
+		if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/healthz" {
+			t.Fatalf("//healthz allowed Origin -> status=%d location=%q, want 301 /healthz", rec.Code, rec.Header().Get("Location"))
+		}
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != testAllowedOrigin {
+			t.Fatalf("//healthz allowed Origin Access-Control-Allow-Origin = %q, want %q", got, testAllowedOrigin)
+		}
+		if strings.Contains(rec.Body.String(), `"status"`) {
+			t.Fatalf("//healthz allowed Origin served alive body: %s", rec.Body.String())
+		}
+
+		// /healthz/ is not an ops endpoint; it is an unknown path with normal CORS rules.
+		rec = corsGetWithOrigins(h, "/healthz/")
+		if rec.Code != http.StatusNotFound || decodeError(t, rec) != "unavailable" {
+			t.Fatalf("/healthz/ without Origin -> status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
+			t.Fatalf("/healthz/ without Origin Access-Control-Allow-Origin = %q, want empty", got)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+			t.Fatalf("/healthz/ Cache-Control = %q, want no-store", got)
+		}
+
+		rec = corsGetWithOrigins(h, "/healthz/", testForbiddenOrigin)
+		corsAssertRejection(t, rec)
+
+		rec = corsGetWithOrigins(h, "/healthz/", testAllowedOrigin)
+		if rec.Code != http.StatusNotFound || decodeError(t, rec) != "unavailable" {
+			t.Fatalf("/healthz/ allowed Origin -> status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != testAllowedOrigin {
+			t.Fatalf("/healthz/ allowed Origin Access-Control-Allow-Origin = %q, want %q", got, testAllowedOrigin)
+		}
+
+		// The canonical ops route still rejects that same allowed Origin.
+		rec = corsGetWithOrigins(h, "/healthz", testAllowedOrigin)
+		corsAssertRejection(t, rec)
+	})
 }
