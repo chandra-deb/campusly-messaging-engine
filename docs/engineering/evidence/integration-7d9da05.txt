@@ -1,0 +1,730 @@
+go vet ./...
+go test -race -count=1 ./...
+ok  	campusly.dev/messaging/cmd/devissuer	1.036s
+?   	campusly.dev/messaging/cmd/f3load	[no test files]
+ok  	campusly.dev/messaging/cmd/messaging	1.071s
+ok  	campusly.dev/messaging/internal/broker	1.990s
+ok  	campusly.dev/messaging/internal/edge	5.871s
+ok  	campusly.dev/messaging/internal/f3	8.705s
+ok  	campusly.dev/messaging/internal/httpapi	1.891s
+ok  	campusly.dev/messaging/internal/identity	1.085s
+ok  	campusly.dev/messaging/internal/metrics	1.022s
+ok  	campusly.dev/messaging/internal/origin	1.021s
+ok  	campusly.dev/messaging/internal/outbox	1.597s
+ok  	campusly.dev/messaging/internal/storage	1.154s
+ok  	campusly.dev/messaging/migrations	1.028s
+(cd deployments/cluster/proxy && go vet ./... && go test -race -count=1 ./...)
+ok  	campusly.dev/messaging/f32proxy	1.350s
+python3 -B -m unittest tests/test_sdk.py
+...........................................................................................................
+----------------------------------------------------------------------
+Ran 107 tests in 13.384s
+
+OK
+python3 -B -m unittest tests/test_sdk_fixtures.py
+.......................[python fixtures] executed=204 skipped_ts_only=75 ids=[auth_no_retry_403_scope_denied,auth_no_retry_503_storage_unavailable,auth_retry_401_get_single_refresh,auth_retry_401_send_message_mutation,auth_retry_401_twice_stops,auth_retry_concurrent_401_cas_dedup,auth_retry_stale_token_no_retry,cold_reload_tail_probe_heals_recent_tombstones,cursor_ahead_of_server_halts_terminal,error_json_non_string_error_ts,metadata_array_64_valid,metadata_array_65_invalid,metadata_astral_surrogate_pair,metadata_canonical_bytes_4096_valid,metadata_canonical_bytes_4097_invalid,metadata_control_escapes,metadata_depth_6_valid,metadata_depth_7_invalid,metadata_duplicate_escaped_key_invalid,metadata_duplicate_key_invalid,metadata_empty_key_invalid,metadata_empty_object,metadata_escaped_nul_invalid,metadata_fraction_invalid,metadata_fraction_zero_invalid,metadata_key_length_64_valid,metadata_key_length_65_invalid,metadata_keys_64_valid,metadata_keys_65_invalid,metadata_lone_high_surrogate_invalid,metadata_lone_low_surrogate_invalid,metadata_multibyte_4096_bytes_valid,metadata_multibyte_4097_bytes_invalid,metadata_multibyte_key_64_bytes_valid,metadata_multibyte_key_65_bytes_invalid,metadata_negative_zero,metadata_nested_null_allowed,metadata_no_html_escaping,metadata_nodes_128_valid,metadata_nodes_129_invalid,metadata_safe_integers_bounds,metadata_sorted_keys_and_nested_null,metadata_top_level_array_invalid,metadata_top_level_boolean_invalid,metadata_top_level_null_invalid,metadata_top_level_number_invalid,metadata_top_level_string_invalid,metadata_unsafe_negative_invalid,metadata_unsafe_positive_invalid,metadata_utf8_byte_key_sort,op_discover_omit_limit_ts,op_get_history_messages_omit_limit_ts,op_get_history_omit_limit_ts,op_list_conversations_omit_limit_ts,op_list_incoming_invitations_omit_limit_ts,op_list_members_omit_limit_ts,op_list_room_invitations_omit_limit_ts,opaque_1006_opened_false_http_404_terminal,opaque_1006_six_times_emits_degraded_ws_handshake,reconnect_three_4401_auth_rejected,text_8192_bytes_valid,text_8193_bytes_invalid,text_ascii,text_astral_2048_valid,text_astral_2049_invalid,text_bom_ufeff_nonblank_valid,text_empty_invalid,text_four_byte_astral,text_lone_high_surrogate,text_nel_u0085_whitespace_invalid,text_nul_invalid,text_surrogate_pair,text_three_byte,text_two_byte,text_whitespace_only_invalid]
+
+----------------------------------------------------------------------
+Ran 23 tests in 3.359s
+
+OK
+python3 -B deployments/production/verify_production.py
+PASS production.env.example has all required variables
+PASS production.env.example has no forbidden domain strings
+PASS production.env.example is not tied to a product domain
+PASS production.env.example api idle == open pool size
+PASS production.env.example api pool durations are positive Go durations
+PASS production.env.example worker idle == open pool size
+PASS production.env.example worker pool durations are positive Go durations
+PASS production.env.example edge idle == open pool size
+PASS production.env.example edge pool durations are positive Go durations
+PASS production.env.example total max open connections <= 70
+PASS production.env.example CORS_ALLOWED_ORIGINS has canonical https origins
+PASS production.env.example WS_ALLOWED_ORIGINS has canonical https origins
+PASS production compose has no forbidden domain strings
+PASS production README has no forbidden domain strings
+PASS production README documents proxy, pool, origin, Redis, key rotation, and v5 upgrade
+PASS production compose declares fail-closed required variables
+PASS production compose uses MESSAGING_IMAGE for all engine services
+PASS production compose mounts the shared database role init script
+PASS production compose pins postgres and redis digests matching root compose
+PASS production compose api pool defaults (16/16)
+PASS production compose worker pool defaults (4/4)
+PASS production compose edge pool defaults (12/12)
+PASS production compose migrate carries no pool overrides
+PASS production Redis ACL matches exact closed user list
+PASS production Redis ACL has no testsub or testedge users
+PASS production Redis service receives APP_ID environment
+PASS production compose never enables privileged containers
+PASS production compose api read_only, cap_drop ALL, no-new-privileges
+PASS production compose worker read_only, cap_drop ALL, no-new-privileges
+PASS production compose edge read_only, cap_drop ALL, no-new-privileges
+PASS production compose migrate read_only, cap_drop ALL, no-new-privileges
+PASS production compose redis read_only, cap_drop ALL, no-new-privileges
+PASS production Redis runs unprivileged with tmpfs /data
+PASS production db and redis publish no host ports
+PASS production compose api binds only loopback ports
+PASS production compose worker binds only loopback ports
+PASS production compose edge binds only loopback ports
+PASS production compose mounts PUBLIC_KEYS_FILE read-only into api and edge
+PASS production compose worker stop_grace_period 12s and edge 15s
+PASS root compose engine-env anchor has no DB pool overrides
+PASS root compose x-engine anchor has no role-prefixed pool passthroughs
+PASS root compose api has empty-default API_DB_* passthroughs
+PASS root compose api has no other roles' pool passthroughs
+PASS root compose worker has empty-default WORKER_DB_* passthroughs
+PASS root compose worker has no other roles' pool passthroughs
+PASS root compose edge has empty-default EDGE_DB_* passthroughs
+PASS root compose edge has no other roles' pool passthroughs
+PASS root compose migrate has no pool passthroughs
+PASS root compose has exactly 12 role-prefixed passthrough references
+PASS cmd/messaging/main.go pool default constants are untouched
+PASS cmd/messaging/main.go reads the four DB pool environment variables
+PASS production compose renders with valid env
+PASS production compose rejects missing MESSAGING_IMAGE
+PASS production compose rejects missing APP_ID
+PASS production compose rejects missing TOKEN_ISSUER
+PASS production compose rejects missing CORS_ALLOWED_ORIGINS
+PASS production compose rejects missing WS_ALLOWED_ORIGINS
+PASS production compose rejects missing DB_ADMIN_PASSWORD
+PASS production compose rejects missing MESSAGING_PASSWORD
+PASS production compose rejects missing REDIS_PASSWORD
+PASS production compose rejects missing REDIS_EDGE_PASSWORD
+PASS production compose rejects missing REDIS_MONITOR_PASSWORD
+PASS production compose rejects missing PUBLIC_KEYS_FILE
+PASS production compose renders JSON for structural checks
+PASS production compose defines db, redis, migrate, api, worker, edge
+PASS rendered production api defaults idle == open (16/16)
+PASS rendered production api default durations
+PASS rendered production worker defaults idle == open (4/4)
+PASS rendered production worker default durations
+PASS rendered production edge defaults idle == open (12/12)
+PASS rendered production edge default durations
+PASS rendered production redis has APP_ID from env
+PASS rendered production redis ACL matches exact closed user list
+PASS rendered production redis has no test users
+PASS rendered production services never set privileged: true
+PASS rendered production api hardening flags hold
+PASS rendered production worker hardening flags hold
+PASS rendered production edge hardening flags hold
+PASS rendered production migrate hardening flags hold
+PASS rendered production redis hardening flags hold
+PASS rendered production redis user/tmpfs hold
+PASS rendered production db and redis have no ports
+PASS rendered production api ports are loopback-only
+PASS rendered production worker ports are loopback-only
+PASS rendered production edge ports are loopback-only
+PASS rendered production migrate image comes from MESSAGING_IMAGE
+PASS rendered production api image comes from MESSAGING_IMAGE
+PASS rendered production worker image comes from MESSAGING_IMAGE
+PASS rendered production edge image comes from MESSAGING_IMAGE
+PASS rendered production api mounts PUBLIC_KEYS_FILE at /public.json:ro
+PASS rendered production edge mounts PUBLIC_KEYS_FILE at /public.json:ro
+PASS rendered production db mounts init-db.sh
+PASS rendered production stop grace periods hold
+PASS root compose renders cleanly with empty pool overrides
+PASS rendered root compose empty pool overrides fall back to Go defaults
+95/95 checks passed
+bash scripts/check_ts_sdk.sh
+Built TypeScript SDK into /home/chandra/.t3/worktrees/campusly-messaging/f7.2a-ts-sdk-readiness-7d967a5ff47a7e16/.local/ts-dist-check
+✔ compiled core SDK runs inside a stripped Android app-plus style V8 VM (26.121413ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 130.3309
+=== node --test TypeScript SDK (esm) ===
+✔ MessagingClient executes all 20 operations plus getHistoryMessages (15.85127ms)
+✔ MessagingClient optional-field omission vs explicit empty and zero pass-through (1.936691ms)
+✔ MessagingClient encodes path segments and validates redaction sequence (4.433249ms)
+✔ MessagingClient 401 invalid_credential single-refresh retry (3.12899ms)
+✔ MessagingClient retries a mutation once after 401 invalid_credential (1.951359ms)
+✔ MessagingClient concurrent 401 retries deduplicate the token refresh via CAS (2.254969ms)
+✔ MessagingClient surfaces StaleTokenError without sending a second HTTP call (1.142291ms)
+✔ MessagingClient never auto-retries 403, 503, network errors or non-TokenManager 401s (1.137681ms)
+✔ MessagingClient strict response parsing, safe integers and HTTP errors (8.746716ms)
+✔ MessagingClient advisory metadata validation can be disabled (2.159911ms)
+✔ WebStorageCursorStore maps empty strings to null and rejects corrupt values (1.123712ms)
+✔ MessagingClient validates constructor and honors pre-cancelled signals (0.588571ms)
+TS fixture summary (esm): executed=279 skipped=0
+✔ shared /v1 fixture corpus (required; fails closed when absent) (184.892251ms)
+✔ utf8ByteLength counts UTF-8 bytes including lone surrogates as three (5.78053ms)
+✔ isValidMessageText matches Go unicode.IsSpace whitespace rules (2.470226ms)
+✔ defaultClock.monotonicMs accumulates positive deltas across backward wall-clock jumps (0.376177ms)
+✔ validateMetadata canonicalizes sorting, escapes, astral text and integers (3.650373ms)
+✔ validateMetadata enforces every metadata.go bound (5.390455ms)
+✔ parseRfc3339Micros handles proleptic Gregorian microsecond timestamps exactly (1.561422ms)
+✔ decodeUntrustedJwtClaims validates header, payload bounds and optional claims (6.389147ms)
+✔ parseStrictJson rejects duplicates, unsafe integers and fractional tokens (1.209551ms)
+✔ branded error classes and guards work across ESM and CJS builds (21.285096ms)
+✔ cancel source, client key generation and default clock surface (2.426435ms)
+✔ RoomSyncer connects, authenticates, catches up contiguously and stops (11.847768ms)
+✔ RoomSyncer out-of-order hints and page loops catch up exactly once (2.621088ms)
+✔ RoomSyncer serially delivers callbacks, guards sync reentrancy and allows async external enqueue (1.649355ms)
+✔ RoomSyncer stop() prevents callbacks and advances even while async callback is pending (3.076398ms)
+✔ RoomSyncer rolls back on callback rejection and retries after jittered backoff (2.300087ms)
+✔ RoomSyncer fences stale socket events and reconnects (3.374141ms)
+✔ RoomSyncer persists cursors after delivery, survives cold reload and fails closed on corrupt store (3.714349ms)
+✔ RoomSyncer cold-reload healing probes before=cursor+1, walks back and emits tombstones idempotently (3.865979ms)
+✔ RoomSyncer cold-reload healing detects cursor ahead terminally (1.331287ms)
+✔ RoomSyncer forward response with last_seq below cursor halts with CursorAheadError (1.838771ms)
+✔ RoomSyncer seedMessages heal recent cached tombstones on reconnect without rewinding cursor (1.068187ms)
+✔ RoomSyncer opaque 1006 (opened:false) probes HTTP before reconnect backoff (2.075401ms)
+✔ RoomSyncer opaque probe pages through full history pages (1.882073ms)
+✔ RoomSyncer opaque probe treats HTTP 404 unavailable and 403 as terminal (1.253621ms)
+✔ RoomSyncer degrades after six consecutive opaque handshake failures and keeps polling (5.324941ms)
+✔ RoomSyncer 4401 stale token halts with WebSocketClosedError(staleToken) (3.498393ms)
+✔ RoomSyncer three consecutive distinct-token 4401 closes trip AuthRejectedError and ready resets the streak (1.0626ms)
+✔ RoomSyncer classifies the complete WebSocket close-code matrix (0.207505ms)
+✔ RoomSyncer terminates on 4403, 4408, 1002 and protocol violations (7.909431ms)
+✔ RoomSyncer sender ACK supersedes/drains canonical history including tombstones (1.524196ms)
+✔ RoomSyncer queue overflow below hint terminates with SyncGapError (1.08474ms)
+✔ ReadSeqSyncer trails debounce and honors maxWait (1.953105ms)
+✔ ReadSeqSyncer keeps a single in-flight POST and coalesces newer marks (0.75864ms)
+✔ ReadSeqSyncer noteServerReadSeq coalesces self-send progress (0.613576ms)
+✔ ReadSeqSyncer 400 invalid_request rolls back desired and reports nonterminal error (2.34807ms)
+✔ ReadSeqSyncer terminal 404 and 403 stop retries (0.9688ms)
+✔ ReadSeqSyncer retries transport, 429 and 5xx monotonically with backoff (1.712913ms)
+✔ ReadSeqSyncer stop() waits up to the 2s cap for an in-flight request (1.119034ms)
+✔ ReadSeqSyncer stop() flushes the pending mark bounded by stopTimeoutMs (0.573625ms)
+✔ MessagingSession wires token provider, client, syncers and disposes with forgetCursors (2.375449ms)
+✔ MessagingSession dispose without forgetCursors keeps stored cursors and rejects token waiters (0.689076ms)
+✔ RoomSyncer redaction healing applies only the lower 35s bound for probe-delivered messages (1.228618ms)
+✔ RoomSyncer cold-reload tail probe runs on first heal even after probe-delivered messages (1.100175ms)
+✔ RoomSyncer defers catchUp and recordSentMessage until the durable cursor finishes loading (1.845825ms)
+✔ RoomSyncer sender-ACK callback failure waits for jittered backoff instead of retrying immediately (2.221722ms)
+✔ RoomSyncer waitForSeq and waitForRedaction honor CancelSignal and clean up timers (1.207804ms)
+✔ RoomSyncer cold-reload heal also heals probe-delivered messages above start cursor (1.516094ms)
+✔ MessagingSession.dispose() flushes pending ReadSeqSyncer marks before disposing TokenManager (1.263539ms)
+✔ TokenManager anchors expiry monotonically before calling the provider (7.094148ms)
+✔ TokenManager performs single-flight proactive background refresh (1.306494ms)
+✔ TokenManager single-flight join awaits one refresh for concurrent expiry callers (2.357848ms)
+✔ TokenManager preserves degraded continuity through issuer outage until 5s floor (2.207684ms)
+✔ TokenManager degrades when no cached token exists (0.510207ms)
+✔ TokenManager CAS invalidate, rejected ring and StaleTokenError (2.939086ms)
+✔ TokenManager enforces expected claims and token shape validation (6.207484ms)
+✔ TokenManager dispose cancels in-flight refreshes and rejects waiters (1.410002ms)
+✔ TokenManager schedules retry backoff after background failure and recovers (1.350006ms)
+✔ TokenManager forceRefresh rejected never joins a pre-invalidation in-flight refresh (1.868804ms)
+✔ TokenManager retries with reason rejected when a joined flight yields a rejected token (2.675846ms)
+✔ TokenManager providerTimeoutMs bounds hung providers and caller signals abort only the waiter (2.330958ms)
+✔ TokenManager enforces retry backoff across repeated getToken calls during an outage (2.336895ms)
+✔ createFetchHttpTransport enforces fetch init contract and preserves raw text (3.172852ms)
+✔ createFetchHttpTransport wraps network errors, text errors and cancellation (2.390465ms)
+✔ createBrowserWebSocketTransport folds close events at most once and maps frames (1.81209ms)
+✔ default adapters reject cleanly when host globals are absent (32.342935ms)
+✔ fromAbortSignal bridges cancellation and createCryptoClientKey matches key shape (2.452277ms)
+ℹ tests 79
+ℹ suites 0
+ℹ pass 79
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 453.126487
+=== node --test TypeScript SDK (cjs) ===
+✔ MessagingClient executes all 20 operations plus getHistoryMessages (12.880056ms)
+✔ MessagingClient optional-field omission vs explicit empty and zero pass-through (1.897579ms)
+✔ MessagingClient encodes path segments and validates redaction sequence (4.699073ms)
+✔ MessagingClient 401 invalid_credential single-refresh retry (3.162446ms)
+✔ MessagingClient retries a mutation once after 401 invalid_credential (2.541676ms)
+✔ MessagingClient concurrent 401 retries deduplicate the token refresh via CAS (2.181703ms)
+✔ MessagingClient surfaces StaleTokenError without sending a second HTTP call (1.753143ms)
+✔ MessagingClient never auto-retries 403, 503, network errors or non-TokenManager 401s (3.83909ms)
+✔ MessagingClient strict response parsing, safe integers and HTTP errors (4.515734ms)
+✔ MessagingClient advisory metadata validation can be disabled (1.239234ms)
+✔ WebStorageCursorStore maps empty strings to null and rejects corrupt values (4.055744ms)
+✔ MessagingClient validates constructor and honors pre-cancelled signals (0.634459ms)
+TS fixture summary (cjs): executed=279 skipped=0
+✔ shared /v1 fixture corpus (required; fails closed when absent) (173.4963ms)
+✔ utf8ByteLength counts UTF-8 bytes including lone surrogates as three (5.001705ms)
+✔ isValidMessageText matches Go unicode.IsSpace whitespace rules (1.70069ms)
+✔ defaultClock.monotonicMs accumulates positive deltas across backward wall-clock jumps (0.47298ms)
+✔ validateMetadata canonicalizes sorting, escapes, astral text and integers (3.908863ms)
+✔ validateMetadata enforces every metadata.go bound (9.967581ms)
+✔ parseRfc3339Micros handles proleptic Gregorian microsecond timestamps exactly (9.837532ms)
+✔ decodeUntrustedJwtClaims validates header, payload bounds and optional claims (8.488993ms)
+✔ parseStrictJson rejects duplicates, unsafe integers and fractional tokens (1.251596ms)
+✔ branded error classes and guards work across ESM and CJS builds (25.129983ms)
+✔ cancel source, client key generation and default clock surface (1.757403ms)
+✔ RoomSyncer connects, authenticates, catches up contiguously and stops (13.683606ms)
+✔ RoomSyncer out-of-order hints and page loops catch up exactly once (4.534801ms)
+✔ RoomSyncer serially delivers callbacks, guards sync reentrancy and allows async external enqueue (1.938297ms)
+✔ RoomSyncer stop() prevents callbacks and advances even while async callback is pending (2.17849ms)
+✔ RoomSyncer rolls back on callback rejection and retries after jittered backoff (3.461446ms)
+✔ RoomSyncer fences stale socket events and reconnects (4.398536ms)
+✔ RoomSyncer persists cursors after delivery, survives cold reload and fails closed on corrupt store (4.68266ms)
+✔ RoomSyncer cold-reload healing probes before=cursor+1, walks back and emits tombstones idempotently (4.589489ms)
+✔ RoomSyncer cold-reload healing detects cursor ahead terminally (1.17861ms)
+✔ RoomSyncer forward response with last_seq below cursor halts with CursorAheadError (0.842871ms)
+✔ RoomSyncer seedMessages heal recent cached tombstones on reconnect without rewinding cursor (0.844478ms)
+✔ RoomSyncer opaque 1006 (opened:false) probes HTTP before reconnect backoff (0.923052ms)
+✔ RoomSyncer opaque probe pages through full history pages (0.827926ms)
+✔ RoomSyncer opaque probe treats HTTP 404 unavailable and 403 as terminal (1.148088ms)
+✔ RoomSyncer degrades after six consecutive opaque handshake failures and keeps polling (3.291936ms)
+✔ RoomSyncer 4401 stale token halts with WebSocketClosedError(staleToken) (5.547253ms)
+✔ RoomSyncer three consecutive distinct-token 4401 closes trip AuthRejectedError and ready resets the streak (1.436891ms)
+✔ RoomSyncer classifies the complete WebSocket close-code matrix (0.23216ms)
+✔ RoomSyncer terminates on 4403, 4408, 1002 and protocol violations (6.616348ms)
+✔ RoomSyncer sender ACK supersedes/drains canonical history including tombstones (3.561741ms)
+✔ RoomSyncer queue overflow below hint terminates with SyncGapError (1.418802ms)
+✔ ReadSeqSyncer trails debounce and honors maxWait (2.400941ms)
+✔ ReadSeqSyncer keeps a single in-flight POST and coalesces newer marks (2.072537ms)
+✔ ReadSeqSyncer noteServerReadSeq coalesces self-send progress (0.827925ms)
+✔ ReadSeqSyncer 400 invalid_request rolls back desired and reports nonterminal error (0.943167ms)
+✔ ReadSeqSyncer terminal 404 and 403 stop retries (1.659972ms)
+✔ ReadSeqSyncer retries transport, 429 and 5xx monotonically with backoff (2.9775ms)
+✔ ReadSeqSyncer stop() waits up to the 2s cap for an in-flight request (1.940253ms)
+✔ ReadSeqSyncer stop() flushes the pending mark bounded by stopTimeoutMs (0.774216ms)
+✔ MessagingSession wires token provider, client, syncers and disposes with forgetCursors (3.307021ms)
+✔ MessagingSession dispose without forgetCursors keeps stored cursors and rejects token waiters (0.753262ms)
+✔ RoomSyncer redaction healing applies only the lower 35s bound for probe-delivered messages (1.445971ms)
+✔ RoomSyncer cold-reload tail probe runs on first heal even after probe-delivered messages (1.236999ms)
+✔ RoomSyncer defers catchUp and recordSentMessage until the durable cursor finishes loading (0.905312ms)
+✔ RoomSyncer sender-ACK callback failure waits for jittered backoff instead of retrying immediately (3.466265ms)
+✔ RoomSyncer waitForSeq and waitForRedaction honor CancelSignal and clean up timers (1.149555ms)
+✔ RoomSyncer cold-reload heal also heals probe-delivered messages above start cursor (2.675147ms)
+✔ MessagingSession.dispose() flushes pending ReadSeqSyncer marks before disposing TokenManager (0.982629ms)
+✔ TokenManager anchors expiry monotonically before calling the provider (5.23163ms)
+✔ TokenManager performs single-flight proactive background refresh (1.858187ms)
+✔ TokenManager single-flight join awaits one refresh for concurrent expiry callers (2.216625ms)
+✔ TokenManager preserves degraded continuity through issuer outage until 5s floor (2.53099ms)
+✔ TokenManager degrades when no cached token exists (0.82115ms)
+✔ TokenManager CAS invalidate, rejected ring and StaleTokenError (2.290519ms)
+✔ TokenManager enforces expected claims and token shape validation (2.88328ms)
+✔ TokenManager dispose cancels in-flight refreshes and rejects waiters (0.906779ms)
+✔ TokenManager schedules retry backoff after background failure and recovers (1.034732ms)
+✔ TokenManager forceRefresh rejected never joins a pre-invalidation in-flight refresh (1.322697ms)
+✔ TokenManager retries with reason rejected when a joined flight yields a rejected token (0.931643ms)
+✔ TokenManager providerTimeoutMs bounds hung providers and caller signals abort only the waiter (2.700431ms)
+✔ TokenManager enforces retry backoff across repeated getToken calls during an outage (7.752423ms)
+✔ createFetchHttpTransport enforces fetch init contract and preserves raw text (4.453154ms)
+✔ createFetchHttpTransport wraps network errors, text errors and cancellation (2.550407ms)
+✔ createBrowserWebSocketTransport folds close events at most once and maps frames (1.12483ms)
+✔ default adapters reject cleanly when host globals are absent (36.308301ms)
+✔ fromAbortSignal bridges cancellation and createCryptoClientKey matches key shape (2.866379ms)
+ℹ tests 79
+ℹ suites 0
+ℹ pass 79
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 418.405939
+esm consumer smoke ok
+cjs consumer smoke ok
+check_ts_sdk.sh: all TypeScript SDK checks passed
+python3 -B docs/experiments/f3.1/analysis/test_analysis.py
+test_hint_before_ack_and_missing_fetch_rows (__main__.HandComputableFixtureTest.test_hint_before_ack_and_missing_fetch_rows) ... ok
+test_measure_window_headroom_and_legacy_compatibility (__main__.HandComputableFixtureTest.test_measure_window_headroom_and_legacy_compatibility) ... ok
+test_one_request_is_joined_to_target_and_piggybacked_completion (__main__.HandComputableFixtureTest.test_one_request_is_joined_to_target_and_piggybacked_completion) ... ok
+test_outputs_are_written (__main__.HandComputableFixtureTest.test_outputs_are_written) ... ok
+test_per_core_cpu_accounting (__main__.HandComputableFixtureTest.test_per_core_cpu_accounting) ... ok
+test_per_message_bootstrap_uses_slowest_recipient_per_message (__main__.HandComputableFixtureTest.test_per_message_bootstrap_uses_slowest_recipient_per_message) ... ok
+test_skipped_offer_invalidates_headroom (__main__.HandComputableFixtureTest.test_skipped_offer_invalidates_headroom) ... ok
+test_summary_is_hand_computable (__main__.HandComputableFixtureTest.test_summary_is_hand_computable) ... ok
+test_warmup_is_excluded_from_the_headline (__main__.HandComputableFixtureTest.test_warmup_is_excluded_from_the_headline) ... ok
+test_warmup_skip_is_separate_from_measure (__main__.HandComputableFixtureTest.test_warmup_skip_is_separate_from_measure) ... ok
+test_deleted_fetch_is_a_mismatch (__main__.NegativeRecordTest.test_deleted_fetch_is_a_mismatch) ... ok
+test_deleted_recipient_is_flagged (__main__.NegativeRecordTest.test_deleted_recipient_is_flagged) ... ok
+test_duplicated_recipient_is_flagged (__main__.NegativeRecordTest.test_duplicated_recipient_is_flagged) ... ok
+test_extra_recipient_is_flagged (__main__.NegativeRecordTest.test_extra_recipient_is_flagged) ... ok
+test_malformed_record_is_an_analysis_error (__main__.NegativeRecordTest.test_malformed_record_is_an_analysis_error) ... ok
+test_non_200_fetch_is_flagged (__main__.NegativeRecordTest.test_non_200_fetch_is_flagged) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 0.147s
+
+OK
+python3 -B docs/experiments/f3.2/analysis/test_analysis.py
+test_arrival_after_drain_is_excluded (__main__.AccountingRegressionTest.test_arrival_after_drain_is_excluded) ... ok
+test_canonical_body_mismatch_is_rejected (__main__.AccountingRegressionTest.test_canonical_body_mismatch_is_rejected) ... ok
+test_canonical_extra_and_unacked_are_distinguished (__main__.AccountingRegressionTest.test_canonical_extra_and_unacked_are_distinguished) ... ok
+test_canonical_missing_is_flagged (__main__.AccountingRegressionTest.test_canonical_missing_is_flagged) ... ok
+test_cli_exit_codes (__main__.AccountingRegressionTest.test_cli_exit_codes) ... analysis error: /tmp/tmpen_2uvy8/trial/raw/writes.jsonl:1: v must be 1, got None
+ok
+test_duplicate_canonical_is_reported (__main__.AccountingRegressionTest.test_duplicate_canonical_is_reported) ... ok
+test_fetch_after_reader_failure_is_counted_once (__main__.AccountingRegressionTest.test_fetch_after_reader_failure_is_counted_once) ... ok
+test_fetch_coverage_and_count_mismatch (__main__.AccountingRegressionTest.test_fetch_coverage_and_count_mismatch) ... ok
+test_fetch_window_mismatch (__main__.AccountingRegressionTest.test_fetch_window_mismatch) ... ok
+test_final_ack_after_measure_end_is_not_a_window_mismatch (__main__.AccountingRegressionTest.test_final_ack_after_measure_end_is_not_a_window_mismatch) ... ok
+test_final_ack_past_drain_cutoff_is_rejected (__main__.AccountingRegressionTest.test_final_ack_past_drain_cutoff_is_rejected) ... ok
+test_functional_and_pilot_are_not_eligible (__main__.AccountingRegressionTest.test_functional_and_pilot_are_not_eligible) ... ok
+test_generator_runtime_error_is_rejected (__main__.AccountingRegressionTest.test_generator_runtime_error_is_rejected) ... ok
+test_invalid_trigger_is_a_malformed_record (__main__.AccountingRegressionTest.test_invalid_trigger_is_a_malformed_record) ... ok
+test_malformed_json_is_an_analysis_error (__main__.AccountingRegressionTest.test_malformed_json_is_an_analysis_error) ... ok
+test_manifest_requires_room_id_key (__main__.AccountingRegressionTest.test_manifest_requires_room_id_key) ... ok
+test_measure_skip_is_rejected (__main__.AccountingRegressionTest.test_measure_skip_is_rejected) ... ok
+test_missing_client_resources_blocks_accepted_candidate (__main__.AccountingRegressionTest.test_missing_client_resources_blocks_accepted_candidate) ... ok
+test_missing_duplicate_and_extra_recipients (__main__.AccountingRegressionTest.test_missing_duplicate_and_extra_recipients) ... ok
+test_offer_gap_and_duplicate_are_reported (__main__.AccountingRegressionTest.test_offer_gap_and_duplicate_are_reported) ... ok
+test_piggybacked_recovery_uses_recovery_trigger_without_hint (__main__.AccountingRegressionTest.test_piggybacked_recovery_uses_recovery_trigger_without_hint) ... ok
+test_reader_failure_must_fail_closed (__main__.AccountingRegressionTest.test_reader_failure_must_fail_closed) ... ok
+test_room_routing_formula (__main__.AccountingRegressionTest.test_room_routing_formula) ... ok
+test_routing_mismatch_is_rejected (__main__.AccountingRegressionTest.test_routing_mismatch_is_rejected) ... ok
+test_run_start_window_mismatch_is_rejected (__main__.AccountingRegressionTest.test_run_start_window_mismatch_is_rejected) ... ok
+test_send_done_counter_mismatch_is_reported (__main__.AccountingRegressionTest.test_send_done_counter_mismatch_is_reported) ... ok
+test_underpowered_is_incomplete_not_candidate (__main__.AccountingRegressionTest.test_underpowered_is_incomplete_not_candidate) ... ok
+test_window_mismatch_and_last_seq_mismatch (__main__.AccountingRegressionTest.test_window_mismatch_and_last_seq_mismatch) ... ok
+test_wrong_body_is_not_a_verified_delivery (__main__.AccountingRegressionTest.test_wrong_body_is_not_a_verified_delivery) ... ok
+test_wrong_message_identity_is_not_a_verified_delivery (__main__.AccountingRegressionTest.test_wrong_message_identity_is_not_a_verified_delivery) ... ok
+test_zero_warmup_mismatch_with_nonzero_plan_is_rejected (__main__.AccountingRegressionTest.test_zero_warmup_mismatch_with_nonzero_plan_is_rejected) ... ok
+test_zero_warmup_window_is_accepted_when_consistent (__main__.AccountingRegressionTest.test_zero_warmup_window_is_accepted_when_consistent) ... ok
+test_aggregate_requires_owner_approval (__main__.AggregatorTest.test_aggregate_requires_owner_approval) ... ok
+test_missing_summary_is_retained_as_incomplete (__main__.AggregatorTest.test_missing_summary_is_retained_as_incomplete) ... ok
+test_one_valid_approval_does_not_accept_the_cell (__main__.AggregatorTest.test_one_valid_approval_does_not_accept_the_cell) ... ok
+test_owner_reject_decision_is_retained_and_not_accepted (__main__.AggregatorTest.test_owner_reject_decision_is_retained_and_not_accepted) ... ok
+test_pilot_is_retained_but_never_accepted (__main__.AggregatorTest.test_pilot_is_retained_but_never_accepted) ... ok
+test_require_approved_exit_code (__main__.AggregatorTest.test_require_approved_exit_code) ... trial-a: rep=0 seed=0 kind=accepted_candidate status=candidate approval=missing accepted=False p99=800000000.0
+trial-b: rep=1 seed=2 kind=accepted_candidate status=candidate approval=missing accepted=False p99=800000000.0
+cell C: accepted=False (0/2 eligible)
+acceptance blockers: trial-a: owner approval missing or invalid; trial-b: owner approval missing or invalid
+outputs: /tmp/tmp5llw37wj/cell
+trial-a: rep=0 seed=0 kind=accepted_candidate status=candidate approval=valid accepted=True p99=800000000.0
+trial-b: rep=1 seed=2 kind=accepted_candidate status=candidate approval=valid accepted=True p99=800000000.0
+cell C: accepted=True (2/2 eligible)
+outputs: /tmp/tmp5llw37wj/cell
+ok
+test_tampered_approval_is_rejected (__main__.AggregatorTest.test_tampered_approval_is_rejected) ... ok
+test_telemetry_block_is_added_only_when_present (__main__.AggregatorTest.test_telemetry_block_is_added_only_when_present) ... ok
+test_trial_level_aggregation_never_pools_recipients (__main__.AggregatorTest.test_trial_level_aggregation_never_pools_recipients) ... ok
+test_valid_approvals_accept_the_cell_only_with_matching_hashes (__main__.AggregatorTest.test_valid_approvals_accept_the_cell_only_with_matching_hashes) ... ok
+test_outputs_are_written_and_qualification_is_not_acceptance (__main__.HandComputableFixtureTest.test_outputs_are_written_and_qualification_is_not_acceptance) ... ok
+test_summary_is_hand_computable (__main__.HandComputableFixtureTest.test_summary_is_hand_computable) ... ok
+
+----------------------------------------------------------------------
+Ran 44 tests in 0.511s
+
+OK
+python3 -B docs/experiments/f3.2/analysis/test_telemetry_analysis.py
+test_boundary_samples_are_excluded_from_interior_rates (__main__.AlignmentTest.test_boundary_samples_are_excluded_from_interior_rates) ... ok
+test_generator_ntp_step_is_detected (__main__.AlignmentTest.test_generator_ntp_step_is_detected) ... ok
+test_missing_generator_is_incomplete_not_a_crash (__main__.AlignmentTest.test_missing_generator_is_incomplete_not_a_crash) ... ok
+test_container_role_cannot_opt_out_of_cgroup_oom_hygiene (__main__.CoverageAndEvidenceTest.test_container_role_cannot_opt_out_of_cgroup_oom_hygiene) ... ok
+test_extra_stop_error_or_lower_stop_error_with_benign_notices_fails (__main__.CoverageAndEvidenceTest.test_extra_stop_error_or_lower_stop_error_with_benign_notices_fails) ... ok
+test_fallback_bracket_cannot_pass_coverage (__main__.CoverageAndEvidenceTest.test_fallback_bracket_cannot_pass_coverage) ... ok
+test_generator_with_cgroup_enabled_and_missing_oom_is_incomplete (__main__.CoverageAndEvidenceTest.test_generator_with_cgroup_enabled_and_missing_oom_is_incomplete) ... ok
+test_generator_without_cgroup_is_not_applicable_for_oom (__main__.CoverageAndEvidenceTest.test_generator_without_cgroup_is_not_applicable_for_oom) ... ok
+test_legacy_explicit_scope_maps_to_role_container (__main__.CoverageAndEvidenceTest.test_legacy_explicit_scope_maps_to_role_container) ... ok
+test_midrun_pressure_missing_and_list_stop_errors_and_missing_stop_fail (__main__.CoverageAndEvidenceTest.test_midrun_pressure_missing_and_list_stop_errors_and_missing_stop_fail) ... ok
+test_missing_raw_accounting_makes_delivery_checks_unavailable (__main__.CoverageAndEvidenceTest.test_missing_raw_accounting_makes_delivery_checks_unavailable) ... ok
+test_missing_redis_file_returns_incomplete_instead_of_crashing (__main__.CoverageAndEvidenceTest.test_missing_redis_file_returns_incomplete_instead_of_crashing) ... ok
+test_once_only_host_pressure_missing_passes_collector_health (__main__.CoverageAndEvidenceTest.test_once_only_host_pressure_missing_passes_collector_health) ... ok
+test_per_container_oom_coverage_flags_missing_sibling_container (__main__.CoverageAndEvidenceTest.test_per_container_oom_coverage_flags_missing_sibling_container) ... ok
+test_per_sample_cgroup_errors_fail_collector_health (__main__.CoverageAndEvidenceTest.test_per_sample_cgroup_errors_fail_collector_health) ... ok
+test_pressure_missing_guards_and_positive_list_stop_errors (__main__.CoverageAndEvidenceTest.test_pressure_missing_guards_and_positive_list_stop_errors) ... ok
+test_repeated_pressure_missing_fails_collector_health (__main__.CoverageAndEvidenceTest.test_repeated_pressure_missing_fails_collector_health) ... ok
+test_unobserved_configured_container_and_oom_kill_with_missing_sibling (__main__.CoverageAndEvidenceTest.test_unobserved_configured_container_and_oom_kill_with_missing_sibling) ... ok
+test_verified_recipients_dedupe_and_require_declared_readers (__main__.CoverageAndEvidenceTest.test_verified_recipients_dedupe_and_require_declared_readers) ... ok
+test_zero_byte_and_missing_sample_start_do_not_crash_analyzer (__main__.CoverageAndEvidenceTest.test_zero_byte_and_missing_sample_start_do_not_crash_analyzer) ... ok
+test_a2_two_publishes_three_subscribers_six_frames (__main__.GateFiveTest.test_a2_two_publishes_three_subscribers_six_frames) ... ok
+test_a3_two_publishes_one_subscription_two_frames (__main__.GateFiveTest.test_a3_two_publishes_one_subscription_two_frames) ... ok
+test_absent_retry_counter_does_not_relax_equality (__main__.GateFiveTest.test_absent_retry_counter_does_not_relax_equality) ... ok
+test_observed_retry_relaxes_to_at_least_once (__main__.GateFiveTest.test_observed_retry_relaxes_to_at_least_once) ... ok
+test_publish_subscriber_shortfall_is_a_failure (__main__.GateFiveTest.test_publish_subscriber_shortfall_is_a_failure) ... ok
+test_writes_outbox_hole_is_a_failure (__main__.GateFiveTest.test_writes_outbox_hole_is_a_failure) ... ok
+test_zero_warmup_run_is_accepted (__main__.GateFiveTest.test_zero_warmup_run_is_accepted) ... ok
+test_api_histogram_quantiles_and_exact_mean (__main__.MetricsTest.test_api_histogram_quantiles_and_exact_mean) ... ok
+test_container_allocation_normalized_cpu_and_cap_reference (__main__.MetricsTest.test_container_allocation_normalized_cpu_and_cap_reference) ... ok
+test_histogram_quantiles_use_the_inf_bucket_denominator (__main__.MetricsTest.test_histogram_quantiles_use_the_inf_bucket_denominator) ... ok
+test_postgres_and_redis_extraction (__main__.MetricsTest.test_postgres_and_redis_extraction) ... ok
+test_cap_mismatch_fails_only_in_strict_mode (__main__.RedisCapTest.test_cap_mismatch_fails_only_in_strict_mode) ... ok
+test_missing_redis_cgroup_fails_when_strict (__main__.RedisCapTest.test_missing_redis_cgroup_fails_when_strict) ... ok
+test_missing_redis_cgroup_warns_without_strict_mode (__main__.RedisCapTest.test_missing_redis_cgroup_warns_without_strict_mode) ... ok
+test_one_vcpu_two_gib_cap_passes (__main__.RedisCapTest.test_one_vcpu_two_gib_cap_passes) ... ok
+test_collector_stop_errors_and_overruns_are_rejected (__main__.RejectionTest.test_collector_stop_errors_and_overruns_are_rejected) ... ok
+test_missing_role_file_is_reported_incomplete (__main__.RejectionTest.test_missing_role_file_is_reported_incomplete) ... ok
+test_summary_run_id_mismatch_is_an_input_error (__main__.RejectionTest.test_summary_run_id_mismatch_is_an_input_error) ... ok
+test_wrong_run_id_is_rejected (__main__.RejectionTest.test_wrong_run_id_is_rejected) ... ok
+test_latency_waterfall_renders_overflow_and_method_cue (__main__.SvgTest.test_latency_waterfall_renders_overflow_and_method_cue) ... ok
+test_svgs_are_valid_xml_deterministic_and_provenance_stamped (__main__.SvgTest.test_svgs_are_valid_xml_deterministic_and_provenance_stamped) ... ok
+
+----------------------------------------------------------------------
+Ran 41 tests in 2.839s
+
+OK
+python3 -B -m unittest discover -s scripts/f3.2/telemetry/tests -t scripts/f3.2/telemetry
+.............................................................................
+----------------------------------------------------------------------
+Ran 77 tests in 7.530s
+
+OK
+bash scripts/prepare.sh
+bash scripts/verify.sh
+ Image msg-f0-f0b397b60d1c5472-migrate Building 
+ Image msg-f0-f0b397b60d1c5472-api Building 
+ Image msg-f0-f0b397b60d1c5472-worker Building 
+ Image msg-f0-f0b397b60d1c5472-edge Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 2.45kB done
+#1 DONE 0.0s
+
+#2 [api internal] load build definition from Dockerfile
+#2 transferring dockerfile: 119B done
+#2 DONE 0.0s
+
+#3 [edge internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [worker internal] load build context
+#4 transferring context: 11.36MB 0.3s done
+#4 DONE 0.4s
+
+#5 [edge 1/1] COPY messaging /messaging
+#5 CACHED
+
+#6 [worker] exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:5be56f1e7b5d92b2d85ba32513f165d0d899ec29042983a9e3d961f874216213 0.1s done
+#6 exporting config sha256:2a336526f48c870332ffd253d7c8f5ddcd44e22d455c6793fca255e1b8eaa930
+#6 exporting config sha256:2a336526f48c870332ffd253d7c8f5ddcd44e22d455c6793fca255e1b8eaa930 0.2s done
+#6 exporting attestation manifest sha256:952d47a6cbb731de1cc57f0db3d779fa3d604cd47723c4e7dfb2ac2a888e5409
+#6 exporting attestation manifest sha256:952d47a6cbb731de1cc57f0db3d779fa3d604cd47723c4e7dfb2ac2a888e5409 0.2s done
+#6 exporting manifest list sha256:8d038056591f7645c608984655821e13229adea22abeb39188c23f62d7422d99
+#6 exporting manifest list sha256:8d038056591f7645c608984655821e13229adea22abeb39188c23f62d7422d99 0.1s done
+#6 naming to docker.io/library/msg-f0-f0b397b60d1c5472-worker:latest
+#6 naming to docker.io/library/msg-f0-f0b397b60d1c5472-worker:latest 0.0s done
+#6 unpacking to docker.io/library/msg-f0-f0b397b60d1c5472-worker:latest
+#6 unpacking to docker.io/library/msg-f0-f0b397b60d1c5472-worker:latest 0.2s done
+#6 DONE 1.1s
+
+#7 [edge] exporting to image
+#7 exporting layers done
+#7 exporting manifest sha256:e8350eddbb4fc2620569bd6db51e70bcac96044ffb67bfefcd19629fd09a333a 0.1s done
+#7 exporting config sha256:d9a0c7e4c75c1a0aa842cd03fd4734486a5ae97c3e2be325a4f863f4a07614ab 0.2s done
+#7 exporting attestation manifest sha256:ba35c73c28a5d52c0309b141e3f26bbef526a46a4600827992f87a5448a9970e 0.2s done
+#7 exporting manifest list sha256:d8830770f52db8d5c8c1ceb628e534a8cfbab2280d3c7fac477af7fab7315c33 0.1s done
+#7 naming to docker.io/library/msg-f0-f0b397b60d1c5472-edge:latest 0.0s done
+#7 unpacking to docker.io/library/msg-f0-f0b397b60d1c5472-edge:latest 0.2s done
+#7 DONE 1.1s
+
+#8 [migrate] exporting to image
+#8 exporting layers done
+#8 exporting manifest sha256:bff73e1c7fb177c6fdacdf6d741eef8618e20a019c4b46a5bac597dcab6108a6 0.2s done
+#8 exporting config sha256:28bd5f538d84c41b6ace8af9de82a541d35422a110af94829a40d0a056aa1400 0.1s done
+#8 exporting attestation manifest sha256:1075a74dee559d678f25bea8afa01d60f57ad8c78b86050f2de84d25a91f4ba1 0.2s done
+#8 exporting manifest list sha256:a61035466265754c715ebf8d7457f65c773fe405e87d3bd7ea8b03e10ed94bf3 0.1s done
+#8 naming to docker.io/library/msg-f0-f0b397b60d1c5472-migrate:latest 0.0s done
+#8 unpacking to docker.io/library/msg-f0-f0b397b60d1c5472-migrate:latest 0.2s done
+#8 DONE 1.1s
+
+#9 [api] exporting to image
+#9 exporting layers done
+#9 exporting manifest sha256:62e1c5ca51886fb27c49b35b249fe5467e15d986df0a031118e229478f8013a6 0.2s done
+#9 exporting config sha256:7bc3382d1449cf7435736db39e6c4fd83406d2676c048c40ce4b94ca6dab8a49 0.2s done
+#9 exporting attestation manifest sha256:616196883328553920902b99156a5561146ed2c90778dfd9cb3c7665b90cd9b7 0.2s done
+#9 exporting manifest list sha256:b8ae03c52feb1e6cd6665cead75ad7318abbfd245130f078abf56c4164925233 0.1s done
+#9 naming to docker.io/library/msg-f0-f0b397b60d1c5472-api:latest 0.0s done
+#9 unpacking to docker.io/library/msg-f0-f0b397b60d1c5472-api:latest 0.2s done
+#9 DONE 1.1s
+
+#10 [worker] resolving provenance for metadata file
+#10 DONE 0.3s
+
+#11 [migrate] resolving provenance for metadata file
+#11 DONE 0.1s
+
+#12 [edge] resolving provenance for metadata file
+#12 DONE 0.2s
+
+#13 [api] resolving provenance for metadata file
+#13 DONE 0.0s
+ Image msg-f0-f0b397b60d1c5472-migrate Built 
+ Image msg-f0-f0b397b60d1c5472-worker Built 
+ Image msg-f0-f0b397b60d1c5472-api Built 
+ Image msg-f0-f0b397b60d1c5472-edge Built 
+ Network msg-f0-f0b397b60d1c5472_default Creating 
+ Network msg-f0-f0b397b60d1c5472_default Created 
+ Volume msg-f0-f0b397b60d1c5472_data Creating 
+ Volume msg-f0-f0b397b60d1c5472_data Created 
+ Container msg-f0-f0b397b60d1c5472-redis-1 Creating 
+ Container msg-f0-f0b397b60d1c5472-db-1 Creating 
+ Container msg-f0-f0b397b60d1c5472-redis-1 Created 
+ Container msg-f0-f0b397b60d1c5472-db-1 Created 
+ Container msg-f0-f0b397b60d1c5472-migrate-1 Creating 
+ Container msg-f0-f0b397b60d1c5472-migrate-1 Created 
+ Container msg-f0-f0b397b60d1c5472-edge-1 Creating 
+ Container msg-f0-f0b397b60d1c5472-api-1 Creating 
+ Container msg-f0-f0b397b60d1c5472-worker-1 Creating 
+ Container msg-f0-f0b397b60d1c5472-worker-1 Created 
+ Container msg-f0-f0b397b60d1c5472-api-1 Created 
+ Container msg-f0-f0b397b60d1c5472-edge-1 Created 
+ Container msg-f0-f0b397b60d1c5472-redis-1 Starting 
+ Container msg-f0-f0b397b60d1c5472-db-1 Starting 
+ Container msg-f0-f0b397b60d1c5472-redis-1 Started 
+ Container msg-f0-f0b397b60d1c5472-db-1 Started 
+ Container msg-f0-f0b397b60d1c5472-db-1 Waiting 
+ Container msg-f0-f0b397b60d1c5472-db-1 Healthy 
+ Container msg-f0-f0b397b60d1c5472-migrate-1 Starting 
+ Container msg-f0-f0b397b60d1c5472-migrate-1 Started 
+ Container msg-f0-f0b397b60d1c5472-migrate-1 Waiting 
+ Container msg-f0-f0b397b60d1c5472-redis-1 Waiting 
+ Container msg-f0-f0b397b60d1c5472-migrate-1 Waiting 
+ Container msg-f0-f0b397b60d1c5472-redis-1 Waiting 
+ Container msg-f0-f0b397b60d1c5472-migrate-1 Waiting 
+ Container msg-f0-f0b397b60d1c5472-migrate-1 Exited 
+ Container msg-f0-f0b397b60d1c5472-migrate-1 Exited 
+ Container msg-f0-f0b397b60d1c5472-api-1 Starting 
+ Container msg-f0-f0b397b60d1c5472-migrate-1 Exited 
+ Container msg-f0-f0b397b60d1c5472-redis-1 Healthy 
+ Container msg-f0-f0b397b60d1c5472-edge-1 Starting 
+ Container msg-f0-f0b397b60d1c5472-redis-1 Healthy 
+ Container msg-f0-f0b397b60d1c5472-worker-1 Starting 
+ Container msg-f0-f0b397b60d1c5472-api-1 Started 
+ Container msg-f0-f0b397b60d1c5472-worker-1 Started 
+ Container msg-f0-f0b397b60d1c5472-edge-1 Started 
+PASS agent send and human history
+PASS inbox and read state
+PASS outbox worker publish
+PASS edge live hint and history sync
+...........................................................................................................
+----------------------------------------------------------------------
+Ran 107 tests in 13.311s
+
+OK
+test_allowlisted_origin (__main__.CORSIntegrationTest.test_allowlisted_origin) ... ok
+test_default_api_rejects_every_present_origin (__main__.CORSIntegrationTest.test_default_api_rejects_every_present_origin) ... ok
+test_invalid_allowlist_stops_startup (__main__.CORSIntegrationTest.test_invalid_allowlist_stops_startup) ... ok
+test_delete_first_blocks_queued_recall_and_admission (__main__.EngineReadinessRacesTest.test_delete_first_blocks_queued_recall_and_admission) ... ok
+test_delete_first_blocks_queued_send (__main__.EngineReadinessRacesTest.test_delete_first_blocks_queued_send) ... ok
+test_keyed_create_before_delete_commits_returns_the_old_group (__main__.EngineReadinessRacesTest.test_keyed_create_before_delete_commits_returns_the_old_group) ... ok
+test_keyed_create_queued_behind_delete_cannot_resurrect (__main__.EngineReadinessRacesTest.test_keyed_create_queued_behind_delete_cannot_resurrect) ... ok
+test_keyed_create_that_lost_the_insert_cannot_resurrect (__main__.EngineReadinessRacesTest.test_keyed_create_that_lost_the_insert_cannot_resurrect) ... ok
+test_mark_read_waiting_on_own_send_never_regresses (__main__.EngineReadinessRacesTest.test_mark_read_waiting_on_own_send_never_regresses) ... ok
+test_own_send_waiting_on_mark_read_still_advances (__main__.EngineReadinessRacesTest.test_own_send_waiting_on_mark_read_still_advances) ... ok
+test_send_first_is_deleted_with_the_group (__main__.EngineReadinessRacesTest.test_send_first_is_deleted_with_the_group) ... ok
+test_group_deletion (__main__.EngineReadinessTest.test_group_deletion) ... ok
+test_history_pagination (__main__.EngineReadinessTest.test_history_pagination) ... ok
+test_inbox (__main__.EngineReadinessTest.test_inbox) ... ok
+test_mark_read (__main__.EngineReadinessTest.test_mark_read) ... ok
+test_member_listing (__main__.EngineReadinessTest.test_member_listing) ... ok
+test_members_add (__main__.EngineReadinessTest.test_members_add) ... ok
+test_members_add_closes_pending_invitations (__main__.EngineReadinessTest.test_members_add_closes_pending_invitations) ... ok
+test_mentions (__main__.EngineReadinessTest.test_mentions) ... ok
+test_metadata (__main__.EngineReadinessTest.test_metadata) ... ok
+test_new_members_start_read_and_send_advances_sender (__main__.EngineReadinessTest.test_new_members_start_read_and_send_advances_sender) ... ok
+test_reply_to_seq (__main__.EngineReadinessTest.test_reply_to_seq) ... ok
+test_self_recall (__main__.EngineReadinessTest.test_self_recall) ... ok
+test_app_partition_and_http_boundary (__main__.Foundation.test_app_partition_and_http_boundary) ... ok
+test_atomic_send_and_cursor (__main__.Foundation.test_atomic_send_and_cursor) ... ok
+test_concurrent_direct_provision (__main__.Foundation.test_concurrent_direct_provision) ... ok
+test_concurrent_migrators (__main__.Foundation.test_concurrent_migrators) ...  Container msg-f0-f0b397b60d1c5472-migrate-run-85a1c78c4ab4 Creating 
+ Container msg-f0-f0b397b60d1c5472-migrate-run-6988998a6173 Creating 
+ Container msg-f0-f0b397b60d1c5472-migrate-run-85a1c78c4ab4 Created 
+ Container msg-f0-f0b397b60d1c5472-migrate-run-6988998a6173 Created 
+ok
+test_direct_pairs (__main__.Foundation.test_direct_pairs) ... ok
+test_fresh_concurrent_migrators (__main__.Foundation.test_fresh_concurrent_migrators) ... ok
+test_identity_and_membership (__main__.Foundation.test_identity_and_membership) ... ok
+test_legacy_schema_backfill (__main__.Foundation.test_legacy_schema_backfill) ... ok
+test_open_admission (__main__.Foundation.test_open_admission) ... ok
+test_outbox_rollback_and_restart (__main__.Foundation.test_outbox_rollback_and_restart) ...  Container msg-f0-f0b397b60d1c5472-api-1 Restarting 
+ Container msg-f0-f0b397b60d1c5472-api-1 Started 
+ok
+test_payload_bounds (__main__.Foundation.test_payload_bounds) ... ok
+test_readiness_and_liveness_with_incompatible_schema (__main__.Foundation.test_readiness_and_liveness_with_incompatible_schema) ... ok
+test_send_blocked_by_concurrent_member_removal (__main__.Foundation.test_send_blocked_by_concurrent_member_removal) ... ok
+test_service_member_and_public_managed_admission (__main__.Foundation.test_service_member_and_public_managed_admission) ... ok
+test_startup_compatibility_gate (__main__.Foundation.test_startup_compatibility_gate) ... ok
+test_v2_to_v3_upgrade (__main__.Foundation.test_v2_to_v3_upgrade) ... ok
+test_v3_to_v4_upgrade (__main__.Foundation.test_v3_to_v4_upgrade) ... ok
+test_v4_to_v5_upgrade (__main__.Foundation.test_v4_to_v5_upgrade) ... ok
+test_concurrent_last_manager (__main__.GroupLifecycle.test_concurrent_last_manager) ... ok
+test_cross_app_colliding_uuid (__main__.GroupLifecycle.test_cross_app_colliding_uuid) ... ok
+test_hidden_resources_and_idempotent_management (__main__.GroupLifecycle.test_hidden_resources_and_idempotent_management) ... ok
+test_in_flight_history_keeps_its_snapshot (__main__.GroupLifecycle.test_in_flight_history_keeps_its_snapshot) ... ok
+test_invalid_lifecycle_requests_and_direct_immutability (__main__.GroupLifecycle.test_invalid_lifecycle_requests_and_direct_immutability) ... ok
+test_last_manager_with_other_members (__main__.GroupLifecycle.test_last_manager_with_other_members) ... ok
+test_legacy_zero_manager_lifecycle_and_bootstrap (__main__.GroupLifecycle.test_legacy_zero_manager_lifecycle_and_bootstrap) ... ok
+test_open_join_and_remove_orderings (__main__.GroupLifecycle.test_open_join_and_remove_orderings) ... ok
+test_removed_sender_replay_and_open_rejoin (__main__.GroupLifecycle.test_removed_sender_replay_and_open_rejoin) ... ok
+test_revocation_first_blocks_send (__main__.GroupLifecycle.test_revocation_first_blocks_send) ... ok
+test_scope_and_kind_requirements (__main__.GroupLifecycle.test_scope_and_kind_requirements) ... ok
+test_send_first_commits_before_revocation (__main__.GroupLifecycle.test_send_first_commits_before_revocation) ... ok
+test_sole_occupant_can_leave_or_be_removed (__main__.GroupLifecycle.test_sole_occupant_can_leave_or_be_removed) ... ok
+test_typed_principals_and_dot_subjects (__main__.GroupLifecycle.test_typed_principals_and_dot_subjects) ... ok
+test_accept_and_remove_invitee_orderings (__main__.Invitations.test_accept_and_remove_invitee_orderings) ... ok
+test_accept_and_revoke_orderings (__main__.Invitations.test_accept_and_revoke_orderings) ... ok
+test_accept_waits_past_expiry_and_strict_microsecond_boundary (__main__.Invitations.test_accept_waits_past_expiry_and_strict_microsecond_boundary) ... ok
+test_accepted_invitation_replay_after_role_change_leave_and_rejoin (__main__.Invitations.test_accepted_invitation_replay_after_role_change_leave_and_rejoin) ... ok
+test_concurrent_accept_replays_same_invitation (__main__.Invitations.test_concurrent_accept_replays_same_invitation) ... ok
+test_invitation_authority_loss_orderings (__main__.Invitations.test_invitation_authority_loss_orderings) ... ok
+test_invitation_cross_app_colliding_ids (__main__.Invitations.test_invitation_cross_app_colliding_ids) ... ok
+test_invitation_decline_revoke_and_reinvite (__main__.Invitations.test_invitation_decline_revoke_and_reinvite) ... ok
+test_invitation_expiry_and_lazy_resolution (__main__.Invitations.test_invitation_expiry_and_lazy_resolution) ... ok
+test_invitation_scope_and_authority_denials (__main__.Invitations.test_invitation_scope_and_authority_denials) ... ok
+test_invitation_strict_json_and_empty_bodies (__main__.Invitations.test_invitation_strict_json_and_empty_bodies) ... ok
+test_invitation_typed_and_dot_subjects (__main__.Invitations.test_invitation_typed_and_dot_subjects) ... ok
+test_manager_and_service_invitation_lifecycle (__main__.Invitations.test_manager_and_service_invitation_lifecycle) ... ok
+test_open_join_closes_live_and_overdue_invitations (__main__.Invitations.test_open_join_closes_live_and_overdue_invitations) ... ok
+test_edge_admission_framing_origin_and_uniform_4403_oracle (__main__.LiveEdgeIntegrationTest.test_edge_admission_framing_origin_and_uniform_4403_oracle) ... ok
+test_edge_broker_and_client_keepalive (__main__.LiveEdgeIntegrationTest.test_edge_broker_and_client_keepalive) ... ok
+test_edge_duplicate_out_of_order_and_hint_before_ack (__main__.LiveEdgeIntegrationTest.test_edge_duplicate_out_of_order_and_hint_before_ack) ... ok
+test_edge_group_deletion_closes_subscribers_without_retry (__main__.LiveEdgeIntegrationTest.test_edge_group_deletion_closes_subscribers_without_retry) ... ok
+test_edge_live_delivery_two_identities_direct_group_role_change_and_privacy (__main__.LiveEdgeIntegrationTest.test_edge_live_delivery_two_identities_direct_group_role_change_and_privacy) ... ok
+test_edge_live_recall_replaces_the_delivered_message (__main__.LiveEdgeIntegrationTest.test_edge_live_recall_replaces_the_delivered_message) ... ok
+test_edge_live_revocation_dispatch_idle_sweep_and_open_rejoin (__main__.LiveEdgeIntegrationTest.test_edge_live_revocation_dispatch_idle_sweep_and_open_rejoin) ... ok
+test_edge_offline_recall_is_healed_on_reconnect (__main__.LiveEdgeIntegrationTest.test_edge_offline_recall_is_healed_on_reconnect) ... ok
+test_edge_redis_acl_broker_outage_api_independence_and_graceful_drain (__main__.LiveEdgeIntegrationTest.test_edge_redis_acl_broker_outage_api_independence_and_graceful_drain) ... ok
+test_edge_slow_consumer_4409_connection_cap_4429_and_resync (__main__.LiveEdgeIntegrationTest.test_edge_slow_consumer_4409_connection_cap_4429_and_resync) ... ok
+test_edge_token_expiry_renewal_and_missed_hint_catchup (__main__.LiveEdgeIntegrationTest.test_edge_token_expiry_renewal_and_missed_hint_catchup) ... ok
+test_broker_offline_during_commit_and_recovery (__main__.OutboxWorker.test_broker_offline_during_commit_and_recovery) ... ok
+test_concurrent_workers_exclusivity_fencing_and_no_lock_across_io (__main__.OutboxWorker.test_concurrent_workers_exclusivity_fencing_and_no_lock_across_io) ... ok
+test_crash_after_publish_before_mark_duplicate_event_id_and_lease_expiry (__main__.OutboxWorker.test_crash_after_publish_before_mark_duplicate_event_id_and_lease_expiry) ... ok
+test_outbox_check_constraints_and_future_timestamp_stats (__main__.OutboxWorker.test_outbox_check_constraints_and_future_timestamp_stats) ... ok
+test_outbox_hint_payload_zero_subscribers_and_metrics (__main__.OutboxWorker.test_outbox_hint_payload_zero_subscribers_and_metrics) ... ok
+test_redis_acl_tenant_isolation_log_hygiene_and_graceful_shutdown (__main__.OutboxWorker.test_redis_acl_tenant_isolation_log_hygiene_and_graceful_shutdown) ... ok
+test_concurrent_keyed_provision_identical_and_conflicting (__main__.ProvisioningAndDiscovery.test_concurrent_keyed_provision_identical_and_conflicting) ... ok
+test_concurrent_keyed_provision_rolls_back_seed_failure (__main__.ProvisioningAndDiscovery.test_concurrent_keyed_provision_rolls_back_seed_failure) ... ok
+test_discovery_keyset_ties_and_microseconds (__main__.ProvisioningAndDiscovery.test_discovery_keyset_ties_and_microseconds) ... ok
+test_discovery_visibility_filters_and_access (__main__.ProvisioningAndDiscovery.test_discovery_visibility_filters_and_access) ... ok
+test_invalid_discovery_queries_do_not_reach_storage (__main__.ProvisioningAndDiscovery.test_invalid_discovery_queries_do_not_reach_storage) ... ok
+test_keyed_provision_replay_and_conflicts (__main__.ProvisioningAndDiscovery.test_keyed_provision_replay_and_conflicts) ... ok
+test_provision_key_namespaces_and_input_validation (__main__.ProvisioningAndDiscovery.test_provision_key_namespaces_and_input_validation) ... ok
+test_uncertain_keyed_provision_retry (__main__.ProvisioningAndDiscovery.test_uncertain_keyed_provision_retry) ... ok
+test_typescript_sdk_and_origin_enforcement_live (__main__.TypeScriptSDKLiveIntegrationTest.test_typescript_sdk_and_origin_enforcement_live) ... ok
+
+----------------------------------------------------------------------
+Ran 95 tests in 312.185s
+
+OK
+ Container msg-f0-f0b397b60d1c5472-worker-1 Stopping 
+ Container msg-f0-f0b397b60d1c5472-api-1 Stopping 
+ Container msg-f0-f0b397b60d1c5472-edge-1 Stopping 
+ Container msg-f0-f0b397b60d1c5472-api-1 Stopped 
+ Container msg-f0-f0b397b60d1c5472-api-1 Removing 
+ Container msg-f0-f0b397b60d1c5472-api-1 Removed 
+ Container msg-f0-f0b397b60d1c5472-worker-1 Stopped 
+ Container msg-f0-f0b397b60d1c5472-worker-1 Removing 
+ Container msg-f0-f0b397b60d1c5472-worker-1 Removed 
+ Container msg-f0-f0b397b60d1c5472-edge-1 Stopped 
+ Container msg-f0-f0b397b60d1c5472-edge-1 Removing 
+ Container msg-f0-f0b397b60d1c5472-edge-1 Removed 
+ Container msg-f0-f0b397b60d1c5472-redis-1 Stopping 
+ Container msg-f0-f0b397b60d1c5472-migrate-1 Stopping 
+ Container msg-f0-f0b397b60d1c5472-migrate-1 Stopped 
+ Container msg-f0-f0b397b60d1c5472-migrate-1 Removing 
+ Container msg-f0-f0b397b60d1c5472-migrate-1 Removed 
+ Container msg-f0-f0b397b60d1c5472-db-1 Stopping 
+ Container msg-f0-f0b397b60d1c5472-redis-1 Stopped 
+ Container msg-f0-f0b397b60d1c5472-redis-1 Removing 
+ Container msg-f0-f0b397b60d1c5472-redis-1 Removed 
+ Container msg-f0-f0b397b60d1c5472-db-1 Stopped 
+ Container msg-f0-f0b397b60d1c5472-db-1 Removing 
+ Container msg-f0-f0b397b60d1c5472-db-1 Removed 
+ Image msg-f0-f0b397b60d1c5472-edge:latest Removing 
+ Image msg-f0-f0b397b60d1c5472-api:latest Removing 
+ Image msg-f0-f0b397b60d1c5472-migrate:latest Removing 
+ Image msg-f0-f0b397b60d1c5472-worker:latest Removing 
+ Network msg-f0-f0b397b60d1c5472_default Removing 
+ Volume msg-f0-f0b397b60d1c5472_data Removing 
+ Volume msg-f0-f0b397b60d1c5472_data Removed 
+ Image msg-f0-f0b397b60d1c5472-edge:latest Removed 
+ Image msg-f0-f0b397b60d1c5472-migrate:latest Removed 
+ Image msg-f0-f0b397b60d1c5472-worker:latest Removed 
+ Image msg-f0-f0b397b60d1c5472-api:latest Removed 
+ Network msg-f0-f0b397b60d1c5472_default Removed 
