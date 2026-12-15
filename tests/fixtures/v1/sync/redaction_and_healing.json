@@ -1,0 +1,206 @@
+{
+  "traces": [
+    {
+      "id": "redaction_live_hint_updates_in_place_no_cursor_rewind",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "initial_cursor": 0,
+      "page_limit": 50,
+      "seed_messages": [],
+      "tokens": [
+        "token-a"
+      ],
+      "initial_history": [
+        {
+          "id": "aaaaaaaa-0000-4000-8000-000000000001",
+          "seq": 1,
+          "sender": "human:alice",
+          "created_at": "2026-12-15T05:00:00.000000Z",
+          "text": "one"
+        },
+        {
+          "id": "aaaaaaaa-0000-4000-8000-000000000002",
+          "seq": 2,
+          "sender": "human:alice",
+          "created_at": "2026-12-15T05:00:30.000000Z",
+          "text": "two"
+        },
+        {
+          "id": "aaaaaaaa-0000-4000-8000-000000000003",
+          "seq": 3,
+          "sender": "human:alice",
+          "created_at": "2026-12-15T05:01:00.000000Z",
+          "text": "three"
+        }
+      ],
+      "steps": [
+        {
+          "op": "start"
+        },
+        {
+          "op": "ws_open"
+        },
+        {
+          "op": "ws_ready"
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "server_redact",
+          "seq": 2,
+          "redacted_at": "2026-12-15T05:00:55.000000Z"
+        },
+        {
+          "op": "ws_hint",
+          "hint": {
+            "schema_version": 1,
+            "event_id": "bbbbbbbb-0000-4000-8000-000000000602",
+            "event_type": "message.redacted.v1",
+            "app": "demo",
+            "conversation_id": "11111111-1111-4111-8111-111111111111",
+            "seq": 2,
+            "created_at": "2026-12-15T05:00:00.000000Z"
+          }
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "stop"
+        }
+      ],
+      "expect": {
+        "cursor": 3,
+        "delivered_seqs": [
+          1,
+          2,
+          3
+        ],
+        "redacted_seqs": [
+          2
+        ],
+        "message_texts": {
+          "1": "one",
+          "2": null,
+          "3": "three"
+        },
+        "terminal_error": null,
+        "ws_connects_min": 1,
+        "http_history_calls_max": 2
+      }
+    },
+    {
+      "id": "redaction_offline_recall_heals_within_35s_window",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "initial_cursor": 0,
+      "page_limit": 50,
+      "seed_messages": [],
+      "tokens": [
+        "token-a",
+        "token-b"
+      ],
+      "initial_history": [
+        {
+          "id": "aaaaaaaa-0000-4000-8000-000000000001",
+          "seq": 1,
+          "sender": "human:alice",
+          "created_at": "2026-12-15T05:00:00.000000Z",
+          "text": "one"
+        },
+        {
+          "id": "aaaaaaaa-0000-4000-8000-000000000002",
+          "seq": 2,
+          "sender": "human:alice",
+          "created_at": "2026-12-15T05:00:30.000000Z",
+          "text": "two"
+        },
+        {
+          "id": "aaaaaaaa-0000-4000-8000-000000000003",
+          "seq": 3,
+          "sender": "human:alice",
+          "created_at": "2026-12-15T05:01:00.000000Z",
+          "text": "three"
+        }
+      ],
+      "steps": [
+        {
+          "op": "start"
+        },
+        {
+          "op": "ws_open"
+        },
+        {
+          "op": "ws_ready"
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "server_redact",
+          "seq": 1,
+          "redacted_at": "2026-12-15T05:00:20.000000Z"
+        },
+        {
+          "op": "server_redact",
+          "seq": 2,
+          "redacted_at": "2026-12-15T05:00:55.000000Z"
+        },
+        {
+          "op": "ws_close",
+          "code": 4503,
+          "reason": "unavailable",
+          "opened": true
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "advance_ms",
+          "ms": 60000
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "ws_open"
+        },
+        {
+          "op": "ws_ready"
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "stop"
+        }
+      ],
+      "expect": {
+        "cursor": 3,
+        "delivered_seqs": [
+          1,
+          2,
+          3
+        ],
+        "redacted_seqs": [
+          2
+        ],
+        "message_texts": {
+          "1": "one",
+          "2": null,
+          "3": "three"
+        },
+        "terminal_error": null,
+        "ws_connects_min": 2,
+        "http_history_calls_max": 3
+      }
+    }
+  ]
+}

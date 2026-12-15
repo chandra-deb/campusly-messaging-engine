@@ -1,0 +1,202 @@
+{
+  "vectors": [
+    {
+      "id": "close_1000_opened_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 1000,
+      "opened": true,
+      "expect_ts": "retryable",
+      "expect_python_retryable": false
+    },
+    {
+      "id": "close_1001_opened_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 1001,
+      "opened": true,
+      "expect_ts": "retryable",
+      "expect_python_retryable": false
+    },
+    {
+      "id": "close_1002_opened_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 1002,
+      "opened": true,
+      "expect_ts": "terminal",
+      "expect_python_retryable": false
+    },
+    {
+      "id": "close_1006_opened_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 1006,
+      "opened": true,
+      "expect_ts": "retryable",
+      "expect_python_retryable": true
+    },
+    {
+      "id": "close_1006_opened_false",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 1006,
+      "opened": false,
+      "expect_ts": "opaque_probe",
+      "expect_python_retryable": true
+    },
+    {
+      "id": "close_1011_opened_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 1011,
+      "opened": true,
+      "expect_ts": "retryable",
+      "expect_python_retryable": false
+    },
+    {
+      "id": "close_1012_opened_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 1012,
+      "opened": true,
+      "expect_ts": "retryable",
+      "expect_python_retryable": true
+    },
+    {
+      "id": "close_4401_opened_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 4401,
+      "opened": true,
+      "expect_ts": "token_refresh",
+      "expect_python_retryable": true
+    },
+    {
+      "id": "close_4401_opened_false",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 4401,
+      "opened": false,
+      "expect_ts": "token_refresh",
+      "expect_python_retryable": true
+    },
+    {
+      "id": "close_4403_opened_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 4403,
+      "opened": true,
+      "expect_ts": "terminal",
+      "expect_python_retryable": false
+    },
+    {
+      "id": "close_4403_opened_false",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 4403,
+      "opened": false,
+      "expect_ts": "terminal",
+      "expect_python_retryable": false
+    },
+    {
+      "id": "close_4408_opened_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 4408,
+      "opened": true,
+      "expect_ts": "terminal",
+      "expect_python_retryable": false
+    },
+    {
+      "id": "close_4408_opened_false",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 4408,
+      "opened": false,
+      "expect_ts": "terminal",
+      "expect_python_retryable": false
+    },
+    {
+      "id": "close_4409_opened_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 4409,
+      "opened": true,
+      "expect_ts": "retryable",
+      "expect_python_retryable": true
+    },
+    {
+      "id": "close_4429_opened_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 4429,
+      "opened": true,
+      "expect_ts": "retryable",
+      "expect_python_retryable": true
+    },
+    {
+      "id": "close_4429_opened_false",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 4429,
+      "opened": false,
+      "expect_ts": "retryable",
+      "expect_python_retryable": true
+    },
+    {
+      "id": "close_4503_opened_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 4503,
+      "opened": true,
+      "expect_ts": "retryable",
+      "expect_python_retryable": true
+    },
+    {
+      "id": "close_4503_opened_false",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "code": 4503,
+      "opened": false,
+      "expect_ts": "retryable",
+      "expect_python_retryable": true
+    }
+  ]
+}

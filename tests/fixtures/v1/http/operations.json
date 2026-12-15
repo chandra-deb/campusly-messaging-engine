@@ -1,0 +1,1955 @@
+{
+  "vectors": [
+    {
+      "id": "op_provision_group_omitted_client_key",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "provisionConversation",
+      "args": {
+        "kind": "group",
+        "members": [
+          {
+            "kind": "human",
+            "sub": "alice",
+            "role": "manager"
+          },
+          {
+            "kind": "agent",
+            "sub": "echo"
+          }
+        ],
+        "visibility": "private",
+        "admission": "managed"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations",
+        "query": [],
+        "body": {
+          "json": {
+            "kind": "group",
+            "members": [
+              {
+                "kind": "human",
+                "sub": "alice",
+                "role": "manager"
+              },
+              {
+                "kind": "agent",
+                "sub": "echo"
+              }
+            ],
+            "visibility": "private",
+            "admission": "managed"
+          },
+          "absent_keys": [
+            "client_key"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"id\":\"11111111-1111-4111-8111-111111111111\"}"
+      },
+      "result": {
+        "id": "11111111-1111-4111-8111-111111111111"
+      },
+      "result_python": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "id": "op_provision_group_explicit_client_key",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "provisionConversation",
+      "args": {
+        "kind": "group",
+        "members": [
+          {
+            "kind": "human",
+            "sub": "alice",
+            "role": "manager"
+          },
+          {
+            "kind": "agent",
+            "sub": "echo"
+          }
+        ],
+        "visibility": "private",
+        "admission": "managed",
+        "client_key": "provision-key_1"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations",
+        "query": [],
+        "body": {
+          "json": {
+            "kind": "group",
+            "members": [
+              {
+                "kind": "human",
+                "sub": "alice",
+                "role": "manager"
+              },
+              {
+                "kind": "agent",
+                "sub": "echo"
+              }
+            ],
+            "visibility": "private",
+            "admission": "managed",
+            "client_key": "provision-key_1"
+          },
+          "absent_keys": []
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"id\":\"22222222-2222-4222-8222-222222222222\"}"
+      },
+      "result": {
+        "id": "22222222-2222-4222-8222-222222222222"
+      },
+      "result_python": "22222222-2222-4222-8222-222222222222"
+    },
+    {
+      "id": "op_provision_group_empty_client_key",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "provisionConversation",
+      "args": {
+        "kind": "group",
+        "members": [
+          {
+            "kind": "human",
+            "sub": "alice",
+            "role": "manager"
+          },
+          {
+            "kind": "agent",
+            "sub": "echo"
+          }
+        ],
+        "visibility": "private",
+        "admission": "managed",
+        "client_key": ""
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations",
+        "query": [],
+        "body": {
+          "json": {
+            "kind": "group",
+            "members": [
+              {
+                "kind": "human",
+                "sub": "alice",
+                "role": "manager"
+              },
+              {
+                "kind": "agent",
+                "sub": "echo"
+              }
+            ],
+            "visibility": "private",
+            "admission": "managed",
+            "client_key": ""
+          },
+          "absent_keys": []
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"id\":\"11111111-1111-4111-8111-111111111111\"}"
+      },
+      "result": {
+        "id": "11111111-1111-4111-8111-111111111111"
+      },
+      "result_python": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "id": "op_provision_direct_pair",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "provisionConversation",
+      "args": {
+        "kind": "direct",
+        "members": [
+          {
+            "kind": "human",
+            "sub": "alice"
+          },
+          {
+            "kind": "human",
+            "sub": "bob"
+          }
+        ],
+        "visibility": "private",
+        "admission": "managed"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations",
+        "query": [],
+        "body": {
+          "json": {
+            "kind": "direct",
+            "members": [
+              {
+                "kind": "human",
+                "sub": "alice"
+              },
+              {
+                "kind": "human",
+                "sub": "bob"
+              }
+            ],
+            "visibility": "private",
+            "admission": "managed"
+          },
+          "absent_keys": [
+            "client_key"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"id\":\"22222222-2222-4222-8222-222222222222\"}"
+      },
+      "result": {
+        "id": "22222222-2222-4222-8222-222222222222"
+      },
+      "result_python": "22222222-2222-4222-8222-222222222222"
+    },
+    {
+      "id": "op_list_conversations_default_limit",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "listConversations",
+      "args": {
+        "limit": 50
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/conversations",
+        "query": [
+          [
+            "limit",
+            "50"
+          ]
+        ],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"conversations\":[],\"next_cursor\":\"next\"}"
+      },
+      "result": {
+        "conversations": [],
+        "next_cursor": "next"
+      }
+    },
+    {
+      "id": "op_list_conversations_cursor_kind",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "listConversations",
+      "args": {
+        "limit": 20,
+        "cursor": "a+b/c=",
+        "kind": "group"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/conversations",
+        "query": [
+          [
+            "limit",
+            "20"
+          ],
+          [
+            "cursor",
+            "a+b/c="
+          ],
+          [
+            "kind",
+            "group"
+          ]
+        ],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"conversations\":[]}"
+      },
+      "result": {
+        "conversations": []
+      }
+    },
+    {
+      "id": "op_list_conversations_omit_limit_ts",
+      "sdks": [
+        "ts"
+      ],
+      "operation": "listConversations",
+      "args": {},
+      "request": {
+        "method": "GET",
+        "path": "/v1/conversations",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"conversations\":[]}"
+      },
+      "result": {
+        "conversations": []
+      }
+    },
+    {
+      "id": "op_discover_default_limit",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "discoverConversations",
+      "args": {
+        "limit": 50
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/discover/conversations",
+        "query": [
+          [
+            "limit",
+            "50"
+          ]
+        ],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"conversations\":[]}"
+      },
+      "result": {
+        "conversations": []
+      }
+    },
+    {
+      "id": "op_discover_cursor_admission",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "discoverConversations",
+      "args": {
+        "limit": 10,
+        "cursor": "a+b/c=",
+        "admission": "managed"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/discover/conversations",
+        "query": [
+          [
+            "limit",
+            "10"
+          ],
+          [
+            "cursor",
+            "a+b/c="
+          ],
+          [
+            "admission",
+            "managed"
+          ]
+        ],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"conversations\":[]}"
+      },
+      "result": {
+        "conversations": []
+      }
+    },
+    {
+      "id": "op_discover_omit_limit_ts",
+      "sdks": [
+        "ts"
+      ],
+      "operation": "discoverConversations",
+      "args": {},
+      "request": {
+        "method": "GET",
+        "path": "/v1/discover/conversations",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"conversations\":[]}"
+      },
+      "result": {
+        "conversations": []
+      }
+    },
+    {
+      "id": "op_join_open_group",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "joinOpenGroup",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/join",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body_text": ""
+      },
+      "result": null
+    },
+    {
+      "id": "op_leave_group",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "leaveGroup",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/leave",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body_text": ""
+      },
+      "result": null
+    },
+    {
+      "id": "op_delete_group",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "deleteGroup",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/delete",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body_text": ""
+      },
+      "result": null
+    },
+    {
+      "id": "op_join_open_group_percent_encoded",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "joinOpenGroup",
+      "args": {
+        "conversation_id": "id/with%space ?#"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/id%2Fwith%25space%20%3F%23/join",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body_text": ""
+      },
+      "result": null
+    },
+    {
+      "id": "op_leave_group_percent_encoded",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "leaveGroup",
+      "args": {
+        "conversation_id": "id/with%space ?#"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/id%2Fwith%25space%20%3F%23/leave",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body_text": ""
+      },
+      "result": null
+    },
+    {
+      "id": "op_delete_group_percent_encoded",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "deleteGroup",
+      "args": {
+        "conversation_id": "id/with%space ?#"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/id%2Fwith%25space%20%3F%23/delete",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body_text": ""
+      },
+      "result": null
+    },
+    {
+      "id": "op_list_members_default",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "listMembers",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "limit": 50
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/members",
+        "query": [
+          [
+            "limit",
+            "50"
+          ]
+        ],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"members\":[{\"principal\":\"human:alice\",\"role\":\"manager\",\"joined_at\":\"2026-12-15T05:00:00.000000Z\"}],\"next_cursor\":\"next\"}"
+      },
+      "result": {
+        "members": [
+          {
+            "principal": "human:alice",
+            "role": "manager",
+            "joined_at": "2026-12-15T05:00:00.000000Z"
+          }
+        ],
+        "next_cursor": "next"
+      }
+    },
+    {
+      "id": "op_list_members_cursor_percent_encoded",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "listMembers",
+      "args": {
+        "conversation_id": "id/with%space ?#",
+        "limit": 20,
+        "cursor": "x+y/z="
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/conversations/id%2Fwith%25space%20%3F%23/members",
+        "query": [
+          [
+            "limit",
+            "20"
+          ],
+          [
+            "cursor",
+            "x+y/z="
+          ]
+        ],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"members\":[]}"
+      },
+      "result": {
+        "members": []
+      }
+    },
+    {
+      "id": "op_list_members_omit_limit_ts",
+      "sdks": [
+        "ts"
+      ],
+      "operation": "listMembers",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/members",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"members\":[]}"
+      },
+      "result": {
+        "members": []
+      }
+    },
+    {
+      "id": "op_add_member_role_omitted",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "addMember",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "kind": "human",
+        "sub": ".."
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/members/add",
+        "query": [],
+        "body": {
+          "json": {
+            "kind": "human",
+            "sub": ".."
+          },
+          "absent_keys": [
+            "role"
+          ]
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body_text": ""
+      },
+      "result": null
+    },
+    {
+      "id": "op_add_member_role_explicit",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "addMember",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "kind": "agent",
+        "sub": "a",
+        "role": "manager"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/members/add",
+        "query": [],
+        "body": {
+          "json": {
+            "kind": "agent",
+            "sub": "a",
+            "role": "manager"
+          },
+          "absent_keys": []
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body_text": ""
+      },
+      "result": null
+    },
+    {
+      "id": "op_remove_member",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "removeMember",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "kind": "human",
+        "sub": "a.b-c"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/members/remove",
+        "query": [],
+        "body": {
+          "json": {
+            "kind": "human",
+            "sub": "a.b-c"
+          },
+          "absent_keys": []
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body_text": ""
+      },
+      "result": null
+    },
+    {
+      "id": "op_set_member_role",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "setMemberRole",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "kind": "human",
+        "sub": "a",
+        "role": "manager"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/members/role",
+        "query": [],
+        "body": {
+          "json": {
+            "kind": "human",
+            "sub": "a",
+            "role": "manager"
+          },
+          "absent_keys": []
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body_text": ""
+      },
+      "result": null
+    },
+    {
+      "id": "op_mark_read",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "markRead",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "seq": 0
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/read",
+        "query": [],
+        "body": {
+          "json": {
+            "seq": 0
+          },
+          "absent_keys": []
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"read_seq\":0,\"last_seq\":3,\"unread_count\":3}"
+      },
+      "result": {
+        "read_seq": 0,
+        "last_seq": 3,
+        "unread_count": 3
+      }
+    },
+    {
+      "id": "op_send_message_minimal",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "sendMessage",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "client_key": "key-1",
+        "text": "hello"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/messages",
+        "query": [],
+        "body": {
+          "json": {
+            "client_key": "key-1",
+            "text": "hello"
+          },
+          "absent_keys": [
+            "reply_to_seq",
+            "mentions",
+            "metadata"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:01.000000Z\",\"text\":\"hello\"}"
+      },
+      "result": {
+        "id": "aaaaaaaa-0000-4000-8000-000000000001",
+        "seq": 1,
+        "sender": "human:alice",
+        "created_at": "2026-12-15T05:00:01.000000Z",
+        "text": "hello"
+      }
+    },
+    {
+      "id": "op_send_message_full",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "sendMessage",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "client_key": "key-2",
+        "text": "hi <there> 😀",
+        "reply_to_seq": 1,
+        "mentions": [
+          {
+            "kind": "agent",
+            "sub": "echo"
+          },
+          {
+            "kind": "human",
+            "sub": "bob"
+          }
+        ],
+        "metadata": {
+          "thread": {
+            "n": 1
+          },
+          "flag": true
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/messages",
+        "query": [],
+        "body": {
+          "json": {
+            "client_key": "key-2",
+            "text": "hi <there> 😀",
+            "reply_to_seq": 1,
+            "mentions": [
+              {
+                "kind": "agent",
+                "sub": "echo"
+              },
+              {
+                "kind": "human",
+                "sub": "bob"
+              }
+            ],
+            "metadata": {
+              "thread": {
+                "n": 1
+              },
+              "flag": true
+            }
+          },
+          "absent_keys": []
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"seq\":2,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:02.000000Z\",\"text\":\"hi <there> 😀\",\"reply_to_seq\":1,\"mentions\":[\"agent:echo\",\"human:bob\"],\"metadata\":{\"flag\":true,\"thread\":{\"n\":1}}}"
+      },
+      "result": {
+        "id": "aaaaaaaa-0000-4000-8000-000000000002",
+        "seq": 2,
+        "sender": "human:alice",
+        "created_at": "2026-12-15T05:00:02.000000Z",
+        "text": "hi <there> 😀",
+        "reply_to_seq": 1,
+        "mentions": [
+          "agent:echo",
+          "human:bob"
+        ],
+        "metadata": {
+          "flag": true,
+          "thread": {
+            "n": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "op_send_message_tombstone_on_retry",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "sendMessage",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "client_key": "key-1",
+        "text": "hello"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/messages",
+        "query": [],
+        "body": {
+          "json": {
+            "client_key": "key-1",
+            "text": "hello"
+          },
+          "absent_keys": [
+            "reply_to_seq",
+            "mentions",
+            "metadata"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:01.000000Z\",\"redacted_at\":\"2026-12-15T05:00:05.000000Z\"}"
+      },
+      "result": {
+        "id": "aaaaaaaa-0000-4000-8000-000000000001",
+        "seq": 1,
+        "sender": "human:alice",
+        "created_at": "2026-12-15T05:00:01.000000Z",
+        "redacted_at": "2026-12-15T05:00:05.000000Z"
+      }
+    },
+    {
+      "id": "op_send_message_explicit_empty_options",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "sendMessage",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "client_key": "key-3",
+        "text": "explicit empty options",
+        "reply_to_seq": 0,
+        "mentions": [],
+        "metadata": {}
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/messages",
+        "query": [],
+        "body": {
+          "json": {
+            "client_key": "key-3",
+            "text": "explicit empty options",
+            "reply_to_seq": 0,
+            "mentions": [],
+            "metadata": {}
+          },
+          "absent_keys": []
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000003\",\"seq\":3,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:03.000000Z\",\"text\":\"explicit empty options\"}"
+      },
+      "result": {
+        "id": "aaaaaaaa-0000-4000-8000-000000000003",
+        "seq": 3,
+        "sender": "human:alice",
+        "created_at": "2026-12-15T05:00:03.000000Z",
+        "text": "explicit empty options"
+      }
+    },
+    {
+      "id": "op_get_history_tail",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "getHistory",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "limit": 50
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/messages",
+        "query": [
+          [
+            "limit",
+            "50"
+          ]
+        ],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"messages\":[{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:01.000000Z\",\"text\":\"hello\"},{\"id\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"seq\":2,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:02.000000Z\",\"text\":\"hi <there> 😀\",\"reply_to_seq\":1,\"mentions\":[\"agent:echo\",\"human:bob\"],\"metadata\":{\"flag\":true,\"thread\":{\"n\":1}}}],\"last_seq\":2}"
+      },
+      "result": {
+        "messages": [
+          {
+            "id": "aaaaaaaa-0000-4000-8000-000000000001",
+            "seq": 1,
+            "sender": "human:alice",
+            "created_at": "2026-12-15T05:00:01.000000Z",
+            "text": "hello"
+          },
+          {
+            "id": "aaaaaaaa-0000-4000-8000-000000000002",
+            "seq": 2,
+            "sender": "human:alice",
+            "created_at": "2026-12-15T05:00:02.000000Z",
+            "text": "hi <there> 😀",
+            "reply_to_seq": 1,
+            "mentions": [
+              "agent:echo",
+              "human:bob"
+            ],
+            "metadata": {
+              "flag": true,
+              "thread": {
+                "n": 1
+              }
+            }
+          }
+        ],
+        "last_seq": 2
+      }
+    },
+    {
+      "id": "op_get_history_forward_after_zero",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "getHistory",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "after": 0,
+        "limit": 50
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/messages",
+        "query": [
+          [
+            "limit",
+            "50"
+          ],
+          [
+            "after",
+            "0"
+          ]
+        ],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"messages\":[{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:01.000000Z\",\"text\":\"hello\"}],\"last_seq\":3}"
+      },
+      "result": {
+        "messages": [
+          {
+            "id": "aaaaaaaa-0000-4000-8000-000000000001",
+            "seq": 1,
+            "sender": "human:alice",
+            "created_at": "2026-12-15T05:00:01.000000Z",
+            "text": "hello"
+          }
+        ],
+        "last_seq": 3
+      }
+    },
+    {
+      "id": "op_get_history_backward_before_5",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "getHistory",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "before": 5,
+        "limit": 20
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/messages",
+        "query": [
+          [
+            "limit",
+            "20"
+          ],
+          [
+            "before",
+            "5"
+          ]
+        ],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"messages\":[{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:01.000000Z\",\"text\":\"hello\"},{\"id\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"seq\":2,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:02.000000Z\",\"text\":\"hi <there> 😀\",\"reply_to_seq\":1,\"mentions\":[\"agent:echo\",\"human:bob\"],\"metadata\":{\"flag\":true,\"thread\":{\"n\":1}}}],\"last_seq\":10}"
+      },
+      "result": {
+        "messages": [
+          {
+            "id": "aaaaaaaa-0000-4000-8000-000000000001",
+            "seq": 1,
+            "sender": "human:alice",
+            "created_at": "2026-12-15T05:00:01.000000Z",
+            "text": "hello"
+          },
+          {
+            "id": "aaaaaaaa-0000-4000-8000-000000000002",
+            "seq": 2,
+            "sender": "human:alice",
+            "created_at": "2026-12-15T05:00:02.000000Z",
+            "text": "hi <there> 😀",
+            "reply_to_seq": 1,
+            "mentions": [
+              "agent:echo",
+              "human:bob"
+            ],
+            "metadata": {
+              "flag": true,
+              "thread": {
+                "n": 1
+              }
+            }
+          }
+        ],
+        "last_seq": 10
+      }
+    },
+    {
+      "id": "op_get_history_omit_limit_ts",
+      "sdks": [
+        "ts"
+      ],
+      "operation": "getHistory",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/messages",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"messages\":[],\"last_seq\":0}"
+      },
+      "result": {
+        "messages": [],
+        "last_seq": 0
+      }
+    },
+    {
+      "id": "op_get_history_messages_list",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "getHistoryMessages",
+      "openapi_operation": "getHistory",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "after": 0,
+        "limit": 50
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/messages",
+        "query": [
+          [
+            "limit",
+            "50"
+          ],
+          [
+            "after",
+            "0"
+          ]
+        ],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"messages\":[{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:01.000000Z\",\"text\":\"hello\"},{\"id\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"seq\":2,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:02.000000Z\",\"text\":\"hi <there> 😀\",\"reply_to_seq\":1,\"mentions\":[\"agent:echo\",\"human:bob\"],\"metadata\":{\"flag\":true,\"thread\":{\"n\":1}}}],\"last_seq\":2}"
+      },
+      "result": [
+        {
+          "id": "aaaaaaaa-0000-4000-8000-000000000001",
+          "seq": 1,
+          "sender": "human:alice",
+          "created_at": "2026-12-15T05:00:01.000000Z",
+          "text": "hello"
+        },
+        {
+          "id": "aaaaaaaa-0000-4000-8000-000000000002",
+          "seq": 2,
+          "sender": "human:alice",
+          "created_at": "2026-12-15T05:00:02.000000Z",
+          "text": "hi <there> 😀",
+          "reply_to_seq": 1,
+          "mentions": [
+            "agent:echo",
+            "human:bob"
+          ],
+          "metadata": {
+            "flag": true,
+            "thread": {
+              "n": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "op_get_history_messages_omit_limit_ts",
+      "sdks": [
+        "ts"
+      ],
+      "operation": "getHistoryMessages",
+      "openapi_operation": "getHistory",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/messages",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"messages\":[],\"last_seq\":0}"
+      },
+      "result": []
+    },
+    {
+      "id": "op_redact_message",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "redactMessage",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "seq": 7
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/messages/7/redact",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000007\",\"seq\":7,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:07.000000Z\",\"redacted_at\":\"2026-12-15T05:00:15.000000Z\"}"
+      },
+      "result": {
+        "id": "aaaaaaaa-0000-4000-8000-000000000007",
+        "seq": 7,
+        "sender": "human:alice",
+        "created_at": "2026-12-15T05:00:07.000000Z",
+        "redacted_at": "2026-12-15T05:00:15.000000Z"
+      }
+    },
+    {
+      "id": "op_redact_message_percent_encoded",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "redactMessage",
+      "args": {
+        "conversation_id": "id/with%space ?#",
+        "seq": 12
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/id%2Fwith%25space%20%3F%23/messages/12/redact",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-00000000000c\",\"seq\":12,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:12.000000Z\",\"redacted_at\":\"2026-12-15T05:00:20.000000Z\"}"
+      },
+      "result": {
+        "id": "aaaaaaaa-0000-4000-8000-00000000000c",
+        "seq": 12,
+        "sender": "human:alice",
+        "created_at": "2026-12-15T05:00:12.000000Z",
+        "redacted_at": "2026-12-15T05:00:20.000000Z"
+      }
+    },
+    {
+      "id": "op_create_invitation_omitted_ttl",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "createInvitation",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "kind": "human",
+        "sub": "a.b-c"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/invitations",
+        "query": [],
+        "body": {
+          "json": {
+            "kind": "human",
+            "sub": "a.b-c"
+          },
+          "absent_keys": [
+            "ttl_seconds"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"id\":\"33333333-3333-4333-8333-333333333333\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"inviter\":\"service:app\",\"invitee\":\"human:a.b-c\",\"status\":\"pending\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"expires_at\":\"2026-12-16T05:00:00.000000Z\"}"
+      },
+      "result": {
+        "id": "33333333-3333-4333-8333-333333333333",
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "inviter": "service:app",
+        "invitee": "human:a.b-c",
+        "status": "pending",
+        "created_at": "2026-12-15T05:00:00.000000Z",
+        "expires_at": "2026-12-16T05:00:00.000000Z"
+      }
+    },
+    {
+      "id": "op_create_invitation_ttl_zero",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "createInvitation",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "kind": "human",
+        "sub": "a.b-c",
+        "ttl_seconds": 0
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/invitations",
+        "query": [],
+        "body": {
+          "json": {
+            "kind": "human",
+            "sub": "a.b-c",
+            "ttl_seconds": 0
+          },
+          "absent_keys": []
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"id\":\"33333333-3333-4333-8333-333333333333\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"inviter\":\"service:app\",\"invitee\":\"human:a.b-c\",\"status\":\"pending\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"expires_at\":\"2026-12-16T05:00:00.000000Z\"}"
+      },
+      "result": {
+        "id": "33333333-3333-4333-8333-333333333333",
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "inviter": "service:app",
+        "invitee": "human:a.b-c",
+        "status": "pending",
+        "created_at": "2026-12-15T05:00:00.000000Z",
+        "expires_at": "2026-12-16T05:00:00.000000Z"
+      }
+    },
+    {
+      "id": "op_list_room_invitations_default",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "listRoomInvitations",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "limit": 50
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/invitations",
+        "query": [
+          [
+            "limit",
+            "50"
+          ]
+        ],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"invitations\":[{\"id\":\"33333333-3333-4333-8333-333333333333\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"inviter\":\"service:app\",\"invitee\":\"human:a.b-c\",\"status\":\"pending\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"expires_at\":\"2026-12-16T05:00:00.000000Z\"}],\"next_cursor\":\"n2\"}"
+      },
+      "result": {
+        "invitations": [
+          {
+            "id": "33333333-3333-4333-8333-333333333333",
+            "conversation_id": "11111111-1111-4111-8111-111111111111",
+            "inviter": "service:app",
+            "invitee": "human:a.b-c",
+            "status": "pending",
+            "created_at": "2026-12-15T05:00:00.000000Z",
+            "expires_at": "2026-12-16T05:00:00.000000Z"
+          }
+        ],
+        "next_cursor": "n2"
+      }
+    },
+    {
+      "id": "op_list_room_invitations_cursor_percent_encoded",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "listRoomInvitations",
+      "args": {
+        "conversation_id": "id/with%space ?#",
+        "limit": 20,
+        "cursor": "x+y/z="
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/conversations/id%2Fwith%25space%20%3F%23/invitations",
+        "query": [
+          [
+            "limit",
+            "20"
+          ],
+          [
+            "cursor",
+            "x+y/z="
+          ]
+        ],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"invitations\":[]}"
+      },
+      "result": {
+        "invitations": []
+      }
+    },
+    {
+      "id": "op_list_room_invitations_omit_limit_ts",
+      "sdks": [
+        "ts"
+      ],
+      "operation": "listRoomInvitations",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/invitations",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"invitations\":[]}"
+      },
+      "result": {
+        "invitations": []
+      }
+    },
+    {
+      "id": "op_revoke_invitation",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "revokeInvitation",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "invite_id": "33333333-3333-4333-8333-333333333333"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/11111111-1111-4111-8111-111111111111/invitations/33333333-3333-4333-8333-333333333333/revoke",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body_text": ""
+      },
+      "result": null
+    },
+    {
+      "id": "op_revoke_invitation_percent_encoded",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "revokeInvitation",
+      "args": {
+        "conversation_id": "id/with%space ?#",
+        "invite_id": "i/d% ?#"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/id%2Fwith%25space%20%3F%23/invitations/i%2Fd%25%20%3F%23/revoke",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body_text": ""
+      },
+      "result": null
+    },
+    {
+      "id": "op_list_incoming_invitations_default",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "listIncomingInvitations",
+      "args": {
+        "limit": 50
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/invitations",
+        "query": [
+          [
+            "limit",
+            "50"
+          ]
+        ],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"invitations\":[]}"
+      },
+      "result": {
+        "invitations": []
+      }
+    },
+    {
+      "id": "op_list_incoming_invitations_cursor",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "listIncomingInvitations",
+      "args": {
+        "limit": 3,
+        "cursor": "a+b/c="
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/invitations",
+        "query": [
+          [
+            "limit",
+            "3"
+          ],
+          [
+            "cursor",
+            "a+b/c="
+          ]
+        ],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"invitations\":[],\"next_cursor\":\"next\"}"
+      },
+      "result": {
+        "invitations": [],
+        "next_cursor": "next"
+      }
+    },
+    {
+      "id": "op_list_incoming_invitations_omit_limit_ts",
+      "sdks": [
+        "ts"
+      ],
+      "operation": "listIncomingInvitations",
+      "args": {},
+      "request": {
+        "method": "GET",
+        "path": "/v1/invitations",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"invitations\":[]}"
+      },
+      "result": {
+        "invitations": []
+      }
+    },
+    {
+      "id": "op_accept_invitation",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "acceptInvitation",
+      "args": {
+        "invite_id": "33333333-3333-4333-8333-333333333333"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/invitations/33333333-3333-4333-8333-333333333333/accept",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"id\":\"33333333-3333-4333-8333-333333333333\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"inviter\":\"service:app\",\"invitee\":\"human:a\",\"status\":\"accepted\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"expires_at\":\"2026-12-16T05:00:00.000000Z\",\"resolved_at\":\"2026-12-15T05:01:00.000000Z\"}"
+      },
+      "result": {
+        "id": "33333333-3333-4333-8333-333333333333",
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "inviter": "service:app",
+        "invitee": "human:a",
+        "status": "accepted",
+        "created_at": "2026-12-15T05:00:00.000000Z",
+        "expires_at": "2026-12-16T05:00:00.000000Z",
+        "resolved_at": "2026-12-15T05:01:00.000000Z"
+      }
+    },
+    {
+      "id": "op_accept_invitation_percent_encoded",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "acceptInvitation",
+      "args": {
+        "invite_id": "i/d% ?#"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/invitations/i%2Fd%25%20%3F%23/accept",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body_text": "{\"id\":\"33333333-3333-4333-8333-333333333333\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"inviter\":\"service:app\",\"invitee\":\"human:a\",\"status\":\"accepted\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"expires_at\":\"2026-12-16T05:00:00.000000Z\",\"resolved_at\":\"2026-12-15T05:01:00.000000Z\"}"
+      },
+      "result": {
+        "id": "33333333-3333-4333-8333-333333333333",
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "inviter": "service:app",
+        "invitee": "human:a",
+        "status": "accepted",
+        "created_at": "2026-12-15T05:00:00.000000Z",
+        "expires_at": "2026-12-16T05:00:00.000000Z",
+        "resolved_at": "2026-12-15T05:01:00.000000Z"
+      }
+    },
+    {
+      "id": "op_decline_invitation",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "declineInvitation",
+      "args": {
+        "invite_id": "33333333-3333-4333-8333-333333333333"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/invitations/33333333-3333-4333-8333-333333333333/decline",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body_text": ""
+      },
+      "result": null
+    },
+    {
+      "id": "op_decline_invitation_percent_encoded",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "declineInvitation",
+      "args": {
+        "invite_id": "i/d% ?#"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/invitations/i%2Fd%25%20%3F%23/decline",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body_text": ""
+      },
+      "result": null
+    },
+    {
+      "id": "op_join_open_group_rfc3986_subdelims_and_utf8",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "joinOpenGroup",
+      "args": {
+        "conversation_id": "id!'()*é"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/conversations/id%21%27%28%29%2A%C3%A9/join",
+        "query": [],
+        "body": "empty"
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "cache-control": "no-store"
+        },
+        "body_text": ""
+      },
+      "result": null
+    }
+  ]
+}

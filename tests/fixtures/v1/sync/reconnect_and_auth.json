@@ -1,0 +1,488 @@
+{
+  "traces": [
+    {
+      "id": "reconnect_4403_terminal",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "initial_cursor": 0,
+      "page_limit": 50,
+      "seed_messages": [],
+      "tokens": [
+        "token-a"
+      ],
+      "initial_history": [],
+      "steps": [
+        {
+          "op": "start"
+        },
+        {
+          "op": "ws_open"
+        },
+        {
+          "op": "ws_ready"
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "ws_close",
+          "code": 4403,
+          "reason": "not authorized",
+          "opened": true
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "stop"
+        }
+      ],
+      "expect": {
+        "cursor": 0,
+        "delivered_seqs": [],
+        "redacted_seqs": [],
+        "terminal_error": {
+          "type": "WebSocketClosedError",
+          "code": 4403
+        },
+        "ws_connects_min": 1,
+        "http_history_calls_max": 1
+      }
+    },
+    {
+      "id": "reconnect_http_404_unavailable_terminal",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "initial_cursor": 0,
+      "page_limit": 50,
+      "seed_messages": [],
+      "tokens": [
+        "token-a",
+        "token-b"
+      ],
+      "initial_history": [],
+      "steps": [
+        {
+          "op": "start"
+        },
+        {
+          "op": "ws_open"
+        },
+        {
+          "op": "ws_ready"
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "server_set_http_error",
+          "status": 404,
+          "code": "unavailable"
+        },
+        {
+          "op": "ws_close",
+          "code": 4503,
+          "reason": "unavailable",
+          "opened": true
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "advance_ms",
+          "ms": 60000
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "ws_open"
+        },
+        {
+          "op": "ws_ready"
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "stop"
+        }
+      ],
+      "expect": {
+        "cursor": 0,
+        "delivered_seqs": [],
+        "redacted_seqs": [],
+        "terminal_error": {
+          "type": "MessagingError",
+          "code": "unavailable"
+        },
+        "ws_connects_min": 2,
+        "http_history_calls_max": 2
+      }
+    },
+    {
+      "id": "reconnect_4401_token_refresh",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "initial_cursor": 0,
+      "page_limit": 50,
+      "seed_messages": [],
+      "tokens": [
+        "token-a",
+        "token-b"
+      ],
+      "initial_history": [],
+      "steps": [
+        {
+          "op": "start"
+        },
+        {
+          "op": "ws_open"
+        },
+        {
+          "op": "ws_ready"
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "ws_close",
+          "code": 4401,
+          "reason": "authentication failed",
+          "opened": true
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "advance_ms",
+          "ms": 60000
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "ws_open"
+        },
+        {
+          "op": "ws_ready"
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "server_add_message",
+          "message": {
+            "id": "aaaaaaaa-0000-4000-8000-000000000001",
+            "seq": 1,
+            "sender": "human:alice",
+            "created_at": "2026-12-15T05:00:01.000000Z",
+            "text": "message 1"
+          }
+        },
+        {
+          "op": "ws_hint",
+          "hint": {
+            "schema_version": 1,
+            "event_id": "bbbbbbbb-0000-4000-8000-000000000801",
+            "event_type": "message.created.v1",
+            "app": "demo",
+            "conversation_id": "11111111-1111-4111-8111-111111111111",
+            "seq": 1,
+            "created_at": "2026-12-15T05:00:00.000000Z"
+          }
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "stop"
+        }
+      ],
+      "expect": {
+        "cursor": 1,
+        "delivered_seqs": [
+          1
+        ],
+        "redacted_seqs": [],
+        "message_texts": {
+          "1": "message 1"
+        },
+        "terminal_error": null,
+        "ws_connects_min": 2,
+        "expected_ws_tokens": [
+          "token-a",
+          "token-b"
+        ],
+        "http_history_calls_max": 3
+      }
+    },
+    {
+      "id": "opaque_1006_opened_false_http_404_terminal",
+      "sdks": [
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "initial_cursor": 0,
+      "page_limit": 50,
+      "seed_messages": [],
+      "tokens": [
+        "token-a"
+      ],
+      "initial_history": [],
+      "steps": [
+        {
+          "op": "start"
+        },
+        {
+          "op": "server_set_http_error",
+          "status": 404,
+          "code": "unavailable"
+        },
+        {
+          "op": "ws_close",
+          "code": 1006,
+          "reason": "",
+          "opened": false
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "stop"
+        }
+      ],
+      "expect": {
+        "cursor": 0,
+        "delivered_seqs": [],
+        "redacted_seqs": [],
+        "terminal_error": {
+          "type": "MessagingError",
+          "code": "unavailable"
+        },
+        "ws_connects_min": 1,
+        "http_history_calls_max": 2
+      }
+    },
+    {
+      "id": "opaque_1006_six_times_emits_degraded_ws_handshake",
+      "sdks": [
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "initial_cursor": 0,
+      "page_limit": 50,
+      "seed_messages": [],
+      "tokens": [
+        "token-a"
+      ],
+      "initial_history": [],
+      "steps": [
+        {
+          "op": "start"
+        },
+        {
+          "op": "ws_close",
+          "code": 1006,
+          "reason": "",
+          "opened": false
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "advance_ms",
+          "ms": 60000
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "ws_close",
+          "code": 1006,
+          "reason": "",
+          "opened": false
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "advance_ms",
+          "ms": 60000
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "ws_close",
+          "code": 1006,
+          "reason": "",
+          "opened": false
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "advance_ms",
+          "ms": 60000
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "ws_close",
+          "code": 1006,
+          "reason": "",
+          "opened": false
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "advance_ms",
+          "ms": 60000
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "ws_close",
+          "code": 1006,
+          "reason": "",
+          "opened": false
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "advance_ms",
+          "ms": 60000
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "ws_close",
+          "code": 1006,
+          "reason": "",
+          "opened": false
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "stop"
+        }
+      ],
+      "expect": {
+        "cursor": 0,
+        "delivered_seqs": [],
+        "redacted_seqs": [],
+        "terminal_error": null,
+        "degraded_reasons": [
+          "ws_handshake"
+        ],
+        "ws_connects_min": 6,
+        "http_history_calls_max": 7
+      }
+    },
+    {
+      "id": "reconnect_three_4401_auth_rejected",
+      "sdks": [
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "initial_cursor": 0,
+      "page_limit": 50,
+      "seed_messages": [],
+      "tokens": [
+        "token-a",
+        "token-b",
+        "token-c"
+      ],
+      "initial_history": [],
+      "steps": [
+        {
+          "op": "start"
+        },
+        {
+          "op": "ws_open"
+        },
+        {
+          "op": "ws_close",
+          "code": 4401,
+          "reason": "authentication failed",
+          "opened": true
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "advance_ms",
+          "ms": 60000
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "ws_open"
+        },
+        {
+          "op": "ws_close",
+          "code": 4401,
+          "reason": "authentication failed",
+          "opened": true
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "advance_ms",
+          "ms": 60000
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "ws_open"
+        },
+        {
+          "op": "ws_close",
+          "code": 4401,
+          "reason": "authentication failed",
+          "opened": true
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "stop"
+        }
+      ],
+      "expect": {
+        "cursor": 0,
+        "delivered_seqs": [],
+        "redacted_seqs": [],
+        "terminal_error": {
+          "type": "AuthRejectedError",
+          "code": "auth_rejected"
+        },
+        "ws_connects_min": 3,
+        "expected_ws_tokens": [
+          "token-a",
+          "token-b",
+          "token-c"
+        ]
+      }
+    }
+  ]
+}

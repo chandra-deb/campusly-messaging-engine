@@ -1,0 +1,1169 @@
+{
+  "vectors": [
+    {
+      "id": "int_message_seq_zero",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":0,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\"}",
+      "expect_python": {
+        "ok": false
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_message_reply_to_seq_zero",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "reply_to_seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\",\"reply_to_seq\":0}",
+      "expect_python": {
+        "ok": true,
+        "value": 0
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_history_last_seq_zero",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "history",
+      "field": "last_seq",
+      "body_text": "{\"messages\":[],\"last_seq\":0}",
+      "expect_python": {
+        "ok": true,
+        "value": 0
+      },
+      "expect_ts": {
+        "ok": true,
+        "value": 0
+      }
+    },
+    {
+      "id": "int_read_state_read_seq_zero",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "read_state",
+      "field": "read_seq",
+      "body_text": "{\"read_seq\":0,\"last_seq\":5,\"unread_count\":0}",
+      "expect_python": {
+        "ok": true,
+        "value": 0
+      },
+      "expect_ts": {
+        "ok": true,
+        "value": 0
+      }
+    },
+    {
+      "id": "int_inbox_unread_count_zero",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "inbox",
+      "field": "unread_count",
+      "body_text": "{\"conversations\":[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"kind\":\"group\",\"visibility\":\"private\",\"admission\":\"managed\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"last_activity_at\":\"2026-12-15T05:00:00.000000Z\",\"role\":\"member\",\"last_seq\":5,\"read_seq\":5,\"unread_count\":0}]}",
+      "expect_python": {
+        "ok": true,
+        "value": 0
+      },
+      "expect_ts": {
+        "ok": true,
+        "value": 0
+      }
+    },
+    {
+      "id": "int_hint_seq_zero",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "hint",
+      "field": "seq",
+      "body_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":0,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect_python": {
+        "ok": false
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_frame"
+      }
+    },
+    {
+      "id": "int_message_seq_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\"}",
+      "expect_python": {
+        "ok": true,
+        "value": 1
+      },
+      "expect_ts": {
+        "ok": true,
+        "value": 1
+      }
+    },
+    {
+      "id": "int_message_reply_to_seq_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "reply_to_seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\",\"reply_to_seq\":1}",
+      "expect_python": {
+        "ok": true,
+        "value": 1
+      },
+      "expect_ts": {
+        "ok": true,
+        "value": 1
+      }
+    },
+    {
+      "id": "int_history_last_seq_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "history",
+      "field": "last_seq",
+      "body_text": "{\"messages\":[],\"last_seq\":1}",
+      "expect_python": {
+        "ok": true,
+        "value": 1
+      },
+      "expect_ts": {
+        "ok": true,
+        "value": 1
+      }
+    },
+    {
+      "id": "int_read_state_read_seq_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "read_state",
+      "field": "read_seq",
+      "body_text": "{\"read_seq\":1,\"last_seq\":5,\"unread_count\":0}",
+      "expect_python": {
+        "ok": true,
+        "value": 1
+      },
+      "expect_ts": {
+        "ok": true,
+        "value": 1
+      }
+    },
+    {
+      "id": "int_inbox_unread_count_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "inbox",
+      "field": "unread_count",
+      "body_text": "{\"conversations\":[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"kind\":\"group\",\"visibility\":\"private\",\"admission\":\"managed\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"last_activity_at\":\"2026-12-15T05:00:00.000000Z\",\"role\":\"member\",\"last_seq\":5,\"read_seq\":5,\"unread_count\":1}]}",
+      "expect_python": {
+        "ok": true,
+        "value": 1
+      },
+      "expect_ts": {
+        "ok": true,
+        "value": 1
+      }
+    },
+    {
+      "id": "int_hint_seq_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "hint",
+      "field": "seq",
+      "body_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":1,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect_python": {
+        "ok": true,
+        "value": 1
+      },
+      "expect_ts": {
+        "ok": true,
+        "value": 1
+      }
+    },
+    {
+      "id": "int_message_seq_max_safe",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":9007199254740991,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\"}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740991
+      },
+      "expect_ts": {
+        "ok": true,
+        "value": 9007199254740991
+      }
+    },
+    {
+      "id": "int_message_reply_to_seq_max_safe",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "reply_to_seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\",\"reply_to_seq\":9007199254740991}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740991
+      },
+      "expect_ts": {
+        "ok": true,
+        "value": 9007199254740991
+      }
+    },
+    {
+      "id": "int_history_last_seq_max_safe",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "history",
+      "field": "last_seq",
+      "body_text": "{\"messages\":[],\"last_seq\":9007199254740991}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740991
+      },
+      "expect_ts": {
+        "ok": true,
+        "value": 9007199254740991
+      }
+    },
+    {
+      "id": "int_read_state_read_seq_max_safe",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "read_state",
+      "field": "read_seq",
+      "body_text": "{\"read_seq\":9007199254740991,\"last_seq\":5,\"unread_count\":0}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740991
+      },
+      "expect_ts": {
+        "ok": true,
+        "value": 9007199254740991
+      }
+    },
+    {
+      "id": "int_inbox_unread_count_max_safe",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "inbox",
+      "field": "unread_count",
+      "body_text": "{\"conversations\":[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"kind\":\"group\",\"visibility\":\"private\",\"admission\":\"managed\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"last_activity_at\":\"2026-12-15T05:00:00.000000Z\",\"role\":\"member\",\"last_seq\":5,\"read_seq\":5,\"unread_count\":9007199254740991}]}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740991
+      },
+      "expect_ts": {
+        "ok": true,
+        "value": 9007199254740991
+      }
+    },
+    {
+      "id": "int_hint_seq_max_safe",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "hint",
+      "field": "seq",
+      "body_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":9007199254740991,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740991
+      },
+      "expect_ts": {
+        "ok": true,
+        "value": 9007199254740991
+      }
+    },
+    {
+      "id": "int_message_seq_two_pow_53",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":9007199254740992,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\"}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740992
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_message_reply_to_seq_two_pow_53",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "reply_to_seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\",\"reply_to_seq\":9007199254740992}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740992
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_history_last_seq_two_pow_53",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "history",
+      "field": "last_seq",
+      "body_text": "{\"messages\":[],\"last_seq\":9007199254740992}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740992
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_read_state_read_seq_two_pow_53",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "read_state",
+      "field": "read_seq",
+      "body_text": "{\"read_seq\":9007199254740992,\"last_seq\":5,\"unread_count\":0}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740992
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_inbox_unread_count_two_pow_53",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "inbox",
+      "field": "unread_count",
+      "body_text": "{\"conversations\":[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"kind\":\"group\",\"visibility\":\"private\",\"admission\":\"managed\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"last_activity_at\":\"2026-12-15T05:00:00.000000Z\",\"role\":\"member\",\"last_seq\":5,\"read_seq\":5,\"unread_count\":9007199254740992}]}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740992
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_hint_seq_two_pow_53",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "hint",
+      "field": "seq",
+      "body_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":9007199254740992,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740992
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_message_seq_max_safe_plus_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":9007199254740993,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\"}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740993
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_message_reply_to_seq_max_safe_plus_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "reply_to_seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\",\"reply_to_seq\":9007199254740993}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740993
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_history_last_seq_max_safe_plus_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "history",
+      "field": "last_seq",
+      "body_text": "{\"messages\":[],\"last_seq\":9007199254740993}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740993
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_read_state_read_seq_max_safe_plus_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "read_state",
+      "field": "read_seq",
+      "body_text": "{\"read_seq\":9007199254740993,\"last_seq\":5,\"unread_count\":0}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740993
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_inbox_unread_count_max_safe_plus_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "inbox",
+      "field": "unread_count",
+      "body_text": "{\"conversations\":[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"kind\":\"group\",\"visibility\":\"private\",\"admission\":\"managed\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"last_activity_at\":\"2026-12-15T05:00:00.000000Z\",\"role\":\"member\",\"last_seq\":5,\"read_seq\":5,\"unread_count\":9007199254740993}]}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740993
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_hint_seq_max_safe_plus_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "hint",
+      "field": "seq",
+      "body_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":9007199254740993,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect_python": {
+        "ok": true,
+        "value": 9007199254740993
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_message_seq_max_int64",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":9223372036854775807,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\"}",
+      "expect_python": {
+        "ok": true,
+        "value": 9223372036854775807
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_message_reply_to_seq_max_int64",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "reply_to_seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\",\"reply_to_seq\":9223372036854775807}",
+      "expect_python": {
+        "ok": true,
+        "value": 9223372036854775807
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_history_last_seq_max_int64",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "history",
+      "field": "last_seq",
+      "body_text": "{\"messages\":[],\"last_seq\":9223372036854775807}",
+      "expect_python": {
+        "ok": true,
+        "value": 9223372036854775807
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_read_state_read_seq_max_int64",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "read_state",
+      "field": "read_seq",
+      "body_text": "{\"read_seq\":9223372036854775807,\"last_seq\":5,\"unread_count\":0}",
+      "expect_python": {
+        "ok": true,
+        "value": 9223372036854775807
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_inbox_unread_count_max_int64",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "inbox",
+      "field": "unread_count",
+      "body_text": "{\"conversations\":[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"kind\":\"group\",\"visibility\":\"private\",\"admission\":\"managed\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"last_activity_at\":\"2026-12-15T05:00:00.000000Z\",\"role\":\"member\",\"last_seq\":5,\"read_seq\":5,\"unread_count\":9223372036854775807}]}",
+      "expect_python": {
+        "ok": true,
+        "value": 9223372036854775807
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_hint_seq_max_int64",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "hint",
+      "field": "seq",
+      "body_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":9223372036854775807,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect_python": {
+        "ok": true,
+        "value": 9223372036854775807
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_message_seq_two_pow_63",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":9223372036854775808,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\"}",
+      "expect_python": {
+        "ok": true,
+        "value": 9223372036854775808
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_message_reply_to_seq_two_pow_63",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "reply_to_seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\",\"reply_to_seq\":9223372036854775808}",
+      "expect_python": {
+        "ok": true,
+        "value": 9223372036854775808
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_history_last_seq_two_pow_63",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "history",
+      "field": "last_seq",
+      "body_text": "{\"messages\":[],\"last_seq\":9223372036854775808}",
+      "expect_python": {
+        "ok": true,
+        "value": 9223372036854775808
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_read_state_read_seq_two_pow_63",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "read_state",
+      "field": "read_seq",
+      "body_text": "{\"read_seq\":9223372036854775808,\"last_seq\":5,\"unread_count\":0}",
+      "expect_python": {
+        "ok": true,
+        "value": 9223372036854775808
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_inbox_unread_count_two_pow_63",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "inbox",
+      "field": "unread_count",
+      "body_text": "{\"conversations\":[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"kind\":\"group\",\"visibility\":\"private\",\"admission\":\"managed\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"last_activity_at\":\"2026-12-15T05:00:00.000000Z\",\"role\":\"member\",\"last_seq\":5,\"read_seq\":5,\"unread_count\":9223372036854775808}]}",
+      "expect_python": {
+        "ok": true,
+        "value": 9223372036854775808
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_hint_seq_two_pow_63",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "hint",
+      "field": "seq",
+      "body_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":9223372036854775808,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect_python": {
+        "ok": false
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "unsafe_integer"
+      }
+    },
+    {
+      "id": "int_message_seq_negative_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":-1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\"}",
+      "expect_python": {
+        "ok": false
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_message_reply_to_seq_negative_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "reply_to_seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\",\"reply_to_seq\":-1}",
+      "expect_python": {
+        "ok": true,
+        "value": -1
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_history_last_seq_negative_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "history",
+      "field": "last_seq",
+      "body_text": "{\"messages\":[],\"last_seq\":-1}",
+      "expect_python": {
+        "ok": true,
+        "value": -1
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_read_state_read_seq_negative_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "read_state",
+      "field": "read_seq",
+      "body_text": "{\"read_seq\":-1,\"last_seq\":5,\"unread_count\":0}",
+      "expect_python": {
+        "ok": true,
+        "value": -1
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_inbox_unread_count_negative_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "inbox",
+      "field": "unread_count",
+      "body_text": "{\"conversations\":[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"kind\":\"group\",\"visibility\":\"private\",\"admission\":\"managed\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"last_activity_at\":\"2026-12-15T05:00:00.000000Z\",\"role\":\"member\",\"last_seq\":5,\"read_seq\":5,\"unread_count\":-1}]}",
+      "expect_python": {
+        "ok": true,
+        "value": -1
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_hint_seq_negative_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "hint",
+      "field": "seq",
+      "body_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":-1,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect_python": {
+        "ok": false
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_frame"
+      }
+    },
+    {
+      "id": "int_message_seq_float_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1.0,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\"}",
+      "expect_python": {
+        "ok": false
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_message_reply_to_seq_float_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "reply_to_seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\",\"reply_to_seq\":1.0}",
+      "expect_python": {
+        "ok": true
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_history_last_seq_float_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "history",
+      "field": "last_seq",
+      "body_text": "{\"messages\":[],\"last_seq\":1.0}",
+      "expect_python": {
+        "ok": true
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_read_state_read_seq_float_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "read_state",
+      "field": "read_seq",
+      "body_text": "{\"read_seq\":1.0,\"last_seq\":5,\"unread_count\":0}",
+      "expect_python": {
+        "ok": true
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_inbox_unread_count_float_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "inbox",
+      "field": "unread_count",
+      "body_text": "{\"conversations\":[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"kind\":\"group\",\"visibility\":\"private\",\"admission\":\"managed\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"last_activity_at\":\"2026-12-15T05:00:00.000000Z\",\"role\":\"member\",\"last_seq\":5,\"read_seq\":5,\"unread_count\":1.0}]}",
+      "expect_python": {
+        "ok": true
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_hint_seq_float_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "hint",
+      "field": "seq",
+      "body_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":1.0,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect_python": {
+        "ok": false
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_frame"
+      }
+    },
+    {
+      "id": "int_message_seq_string_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":\"1\",\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\"}",
+      "expect_python": {
+        "ok": false
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_message_reply_to_seq_string_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "reply_to_seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\",\"reply_to_seq\":\"1\"}",
+      "expect_python": {
+        "ok": true
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_history_last_seq_string_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "history",
+      "field": "last_seq",
+      "body_text": "{\"messages\":[],\"last_seq\":\"1\"}",
+      "expect_python": {
+        "ok": true
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_read_state_read_seq_string_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "read_state",
+      "field": "read_seq",
+      "body_text": "{\"read_seq\":\"1\",\"last_seq\":5,\"unread_count\":0}",
+      "expect_python": {
+        "ok": true
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_inbox_unread_count_string_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "inbox",
+      "field": "unread_count",
+      "body_text": "{\"conversations\":[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"kind\":\"group\",\"visibility\":\"private\",\"admission\":\"managed\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"last_activity_at\":\"2026-12-15T05:00:00.000000Z\",\"role\":\"member\",\"last_seq\":5,\"read_seq\":5,\"unread_count\":\"1\"}]}",
+      "expect_python": {
+        "ok": true
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_hint_seq_string_one",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "hint",
+      "field": "seq",
+      "body_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":\"1\",\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect_python": {
+        "ok": false
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_frame"
+      }
+    },
+    {
+      "id": "int_message_seq_bool_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":true,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\"}",
+      "expect_python": {
+        "ok": false
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_message_reply_to_seq_bool_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "message",
+      "field": "reply_to_seq",
+      "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"text\":\"hello\",\"reply_to_seq\":true}",
+      "expect_python": {
+        "ok": true
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_history_last_seq_bool_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "history",
+      "field": "last_seq",
+      "body_text": "{\"messages\":[],\"last_seq\":true}",
+      "expect_python": {
+        "ok": true
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_read_state_read_seq_bool_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "read_state",
+      "field": "read_seq",
+      "body_text": "{\"read_seq\":true,\"last_seq\":5,\"unread_count\":0}",
+      "expect_python": {
+        "ok": true
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_inbox_unread_count_bool_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "inbox",
+      "field": "unread_count",
+      "body_text": "{\"conversations\":[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"kind\":\"group\",\"visibility\":\"private\",\"admission\":\"managed\",\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"last_activity_at\":\"2026-12-15T05:00:00.000000Z\",\"role\":\"member\",\"last_seq\":5,\"read_seq\":5,\"unread_count\":true}]}",
+      "expect_python": {
+        "ok": true
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_response"
+      }
+    },
+    {
+      "id": "int_hint_seq_bool_true",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "context": "hint",
+      "field": "seq",
+      "body_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"bbbbbbbb-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":true,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect_python": {
+        "ok": false
+      },
+      "expect_ts": {
+        "ok": false,
+        "error_code": "invalid_frame"
+      }
+    }
+  ]
+}

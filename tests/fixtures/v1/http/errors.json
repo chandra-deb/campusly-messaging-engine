@@ -1,0 +1,499 @@
+{
+  "vectors": [
+    {
+      "id": "error_invalid_request",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "createInvitation",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "kind": "human",
+        "sub": "a",
+        "ttl_seconds": 0
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"invalid_request\"}"
+      },
+      "expect": {
+        "status": 400,
+        "code": "invalid_request"
+      }
+    },
+    {
+      "id": "error_invalid_credential",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "listConversations",
+      "args": {
+        "limit": 50
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"invalid_credential\"}"
+      },
+      "expect": {
+        "status": 401,
+        "code": "invalid_credential"
+      }
+    },
+    {
+      "id": "error_scope_denied",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "deleteGroup",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"scope_denied\"}"
+      },
+      "expect": {
+        "status": 403,
+        "code": "scope_denied"
+      }
+    },
+    {
+      "id": "error_forbidden",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "joinOpenGroup",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"forbidden\"}"
+      },
+      "expect": {
+        "status": 403,
+        "code": "forbidden"
+      }
+    },
+    {
+      "id": "error_unavailable",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "getHistory",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "after": 0,
+        "limit": 50
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"unavailable\"}"
+      },
+      "expect": {
+        "status": 404,
+        "code": "unavailable"
+      }
+    },
+    {
+      "id": "error_method_not_allowed",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "leaveGroup",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "response": {
+        "status": 405,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"method_not_allowed\"}"
+      },
+      "expect": {
+        "status": 405,
+        "code": "method_not_allowed"
+      }
+    },
+    {
+      "id": "error_key_conflict",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "provisionConversation",
+      "args": {
+        "kind": "group",
+        "members": [
+          {
+            "kind": "human",
+            "sub": "a"
+          }
+        ],
+        "visibility": "private",
+        "admission": "managed",
+        "client_key": "k1"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"key_conflict\"}"
+      },
+      "expect": {
+        "status": 409,
+        "code": "key_conflict"
+      }
+    },
+    {
+      "id": "error_last_manager",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "removeMember",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "kind": "human",
+        "sub": "a"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"last_manager\"}"
+      },
+      "expect": {
+        "status": 409,
+        "code": "last_manager"
+      }
+    },
+    {
+      "id": "error_already_member",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "addMember",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "kind": "human",
+        "sub": "a",
+        "role": "manager"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"already_member\"}"
+      },
+      "expect": {
+        "status": 409,
+        "code": "already_member"
+      }
+    },
+    {
+      "id": "error_invite_pending",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "createInvitation",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "kind": "human",
+        "sub": "a"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"invite_pending\"}"
+      },
+      "expect": {
+        "status": 409,
+        "code": "invite_pending"
+      }
+    },
+    {
+      "id": "error_invite_accepted",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "revokeInvitation",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "invite_id": "33333333-3333-4333-8333-333333333333"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"invite_accepted\"}"
+      },
+      "expect": {
+        "status": 409,
+        "code": "invite_accepted"
+      }
+    },
+    {
+      "id": "error_recall_window_expired",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "redactMessage",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "seq": 7
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"recall_window_expired\"}"
+      },
+      "expect": {
+        "status": 409,
+        "code": "recall_window_expired"
+      }
+    },
+    {
+      "id": "error_reply_target_not_found",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "sendMessage",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "client_key": "k1",
+        "text": "hi",
+        "reply_to_seq": 99
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"reply_target_not_found\"}"
+      },
+      "expect": {
+        "status": 409,
+        "code": "reply_target_not_found"
+      }
+    },
+    {
+      "id": "error_mention_not_member",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "sendMessage",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "client_key": "k1",
+        "text": "hi",
+        "mentions": [
+          {
+            "kind": "human",
+            "sub": "ghost"
+          }
+        ]
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"mention_not_member\"}"
+      },
+      "expect": {
+        "status": 409,
+        "code": "mention_not_member"
+      }
+    },
+    {
+      "id": "error_storage_unavailable",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "getHistory",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "after": 0,
+        "limit": 50
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"storage_unavailable\"}"
+      },
+      "expect": {
+        "status": 503,
+        "code": "storage_unavailable"
+      }
+    },
+    {
+      "id": "error_unknown_code_passthrough",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "leaveGroup",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "response": {
+        "status": 418,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"future_custom_code\"}"
+      },
+      "expect": {
+        "status": 418,
+        "code": "future_custom_code"
+      }
+    },
+    {
+      "id": "error_non_json_502_html",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "leaveGroup",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "response": {
+        "status": 502,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "<html><body>Bad Gateway</body></html>"
+      },
+      "expect": {
+        "status": 502,
+        "code": "http_error"
+      }
+    },
+    {
+      "id": "error_empty_502_body",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "leaveGroup",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "response": {
+        "status": 502,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": ""
+      },
+      "expect": {
+        "status": 502,
+        "code": "http_error"
+      }
+    },
+    {
+      "id": "error_json_missing_error_key",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "operation": "leaveGroup",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"message\":\"missing error\"}"
+      },
+      "expect": {
+        "status": 500,
+        "code": "http_error"
+      }
+    },
+    {
+      "id": "error_json_non_string_error_ts",
+      "sdks": [
+        "ts"
+      ],
+      "operation": "leaveGroup",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":42}"
+      },
+      "expect": {
+        "status": 500,
+        "code": "http_error"
+      }
+    }
+  ]
+}
