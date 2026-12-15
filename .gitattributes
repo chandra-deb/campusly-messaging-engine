@@ -1,1 +1,23 @@
-sdk/ts/dist/** linguist-generated=true eol=lf
+# Keep git archive / GitHub codeload tarballs slim for @campusly/messaging-sdk
+# npm git dependency installs (package.json, README.md, sdk/ts/dist/, sdk/ts/README.md).
+.gitattributes export-ignore
+.gitignore export-ignore
+.node-version export-ignore
+AGENTS.md export-ignore
+Makefile export-ignore
+compose.yaml export-ignore
+go.mod export-ignore
+go.sum export-ignore
+api/ export-ignore
+cmd/ export-ignore
+deployments/ export-ignore
+docs/ export-ignore
+internal/ export-ignore
+migrations/ export-ignore
+scripts/ export-ignore
+sdk/python/ export-ignore
+sdk/ts/src/ export-ignore
+sdk/ts/test/ export-ignore
+sdk/ts/tools/ export-ignore
+sdk/ts/tsconfig*.json export-ignore
+tests/ export-ignore
