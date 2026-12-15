@@ -1,0 +1,128 @@
+# Raw output of: E2E_SCREENSHOT_DIR=<artifact-dir>/e2e-screenshots node scripts/e2e_f72b_local.mjs
+# Only the local host screenshot artifact directory prefix was shortened to <artifact-dir>/e2e-screenshots/.
+
+==============================================================================
+0. Revision pinning and Docker preflight
+==============================================================================
+  · campusly-messaging: f7.2b/core-h5-integration @ 88e8a87171c1c2528434bb38cf239a25a89387e7 (clean)
+  · CAMS: f7.2b/messaging-adapter @ 7a61ced5a3066c11e0b645a6148b5883dc76782a (clean)
+  · cams-h5: f7.2b/messaging-sdk-integration @ cb83d0b1b80e278b845523f0c531fde94848d988 (clean)
+  [PASS] Pin worktree SHAs and verify clean trees — engine=88e8a87, CAMS=7a61ced, H5=cb83d0b
+  [PASS] Preflight Docker state (no conflicting local-cams stack or volume) — no conflicting local-cams or cams-f72b-e2e containers/volumes
+
+==============================================================================
+1. Stack bootstrap (Docker Compose only)
+==============================================================================
+  [PASS] Generate Ed25519 keypair via CAMS Docker Compose — kid=local-cams-k1
+  [PASS] Start campusly-messaging local-cams Compose stack — api/worker/edge ready on 28094-28097
+  · cams-f72b-e2e-backend-1 backend Up 13 seconds
+cams-f72b-e2e-db-1 db Up 19 seconds (healthy)
+cams-f72b-e2e-redis-1 redis Up 19 seconds
+  [PASS] Start isolated CAMS Compose project cams-f72b-e2e — backend + db + redis ready on 127.0.0.1:18000
+  [PASS] Seed 3 active synthetic CAMS users with Student + OrganizationRole — Alice Lin, Bob Wu, Charlie Gao
+  [PASS] Log all 3 users in via real POST /api/auth/login — real CAMS JWT access + refresh tokens
+
+==============================================================================
+2. Protocol, security, exact-origin CORS/WS, and invite race checks
+==============================================================================
+  [PASS] Human JWT structure, Ed25519 signature, TTL, scopes, and unique jti — alg=EdDSA typ=messaging+jwt kid=local-cams-k1 sub=c87f6807-6f05-4fda-959b-abe581dd5fc5 ttl=600s jti unique
+  [PASS] Create temporary Core group for negative Engine checks — cid=2f7dd491-b8b3-4afb-870f-ad879ac11847
+  [PASS] Negative Engine scope checks with Alice human JWT — provision/delete/members-add => 403 scope_denied; join => 404 unavailable
+  [PASS] Exact-origin CORS preflight allow and reject — 204/200 exact origin, 403 evil origin without ACAO
+  [PASS] WebSocket exact-origin upgrade reject and allow + ready frame — evil origin rejected (403); 127.0.0.1:5173 upgraded (101) + ready
+  [PASS] Invite max_uses=1 live redemption race + idempotent retry — Bob 200 (false) -> Charlie 409 -> Bob retry 200 (already_member=true), code=DM8MSQ5G849S
+  [PASS] Delete temporary precheck + race groups via Core before UI flow — both temp groups deleted; Alice Engine inbox empty
+
+==============================================================================
+3. Real headless Chrome UI E2E + screenshots (390x844 @ DPR 2)
+==============================================================================
+  [PASS] Start H5 Vite dev server and headless Chrome CDP — Vite on 127.0.0.1:5173, Chrome headless CDP connected
+  [PASS] Open Alice and Bob inboxes in isolated browser contexts — Alice + Bob isolated localStorage contexts at 390x844 DPR 2
+  · screenshot <artifact-dir>/e2e-screenshots/01-inbox-alice.png
+  [PASS] 01 inbox loads live from Engine + Core — empty inbox rendered from live Engine API
+  · DM search rows: ["BW Bob Wu Campusly E2E Club Message"]
+  · screenshot <artifact-dir>/e2e-screenshots/02-new-dm-sheet.png
+  [PASS] 02 New message sheet searches Bob with org and opens DM room — dmCid=1b691424-af0a-46be-b29d-493b6ebd1c4e, Bob Wu (Campusly E2E Club) shown
+  · screenshot <artifact-dir>/e2e-screenshots/03-dm-room-live.png
+  [PASS] 03 DM live send, Bob read clears unread, Alice recalls within 30s, Bob sees tombstone live — DM 1b691424-af0a-46be-b29d-493b6ebd1c4e live message + recall tombstone in Bob room, unread=0
+  · screenshot <artifact-dir>/e2e-screenshots/04-create-group.png
+  [PASS] 04 create-group page hides activity linking in api mode and creates live group — cid=3a460974-ffc1-47e6-a54b-ff44db4e1b5f, activity linking hidden
+  · invite preview API: 200 {"code":"QZSSVGDRRK99","conversation_id":null,"group_name":"F7.2b Live Study Group","description":"Live integration test group","member_count":1,"manager_names":["Alice Lin"],"already_member":false}
+  [PASS] 05a Group info read-only name/description and manager invite rotate max_uses=2 — invite QZSSVGDRRK99 max_uses=2, name/description read-only
+  · screenshot <artifact-dir>/e2e-screenshots/06-join-preview-redeem.png
+  [PASS] 06 Bob join preview page live + Join group lands in live room — preview + redeem -> room 3a460974-ffc1-47e6-a54b-ff44db4e1b5f
+  · screenshot <artifact-dir>/e2e-screenshots/05-group-info-manager.png
+  · screenshot <artifact-dir>/e2e-screenshots/05b-group-info-members.png
+  [PASS] 05b Promote Bob to leader in group-info and verify active invite shows 1 of 2 uses — Bob is Leader; members=2; invite 1 of 2 uses
+  · screenshot <artifact-dir>/e2e-screenshots/07-group-room-live-recall.png
+  [PASS] 07 Group room live messages, reply quote, @mention highlight, recall tombstone — reply quote + @mention + tombstone (anchor msg-d6ca11c6-0e70-4574-ba1d-84de0b96338a) in Bob room
+  [PASS] Read receipts settle to unread=0 for Alice and Bob before outage — markRead flushed for both members
+  · screenshot <artifact-dir>/e2e-screenshots/08b-core-outage-room.png
+  · Bob inbox rows during outage: ["FL F7.2b Live Study Group You: Offline final note from Bob · 3:24 PM 2 members","AL Alice Lin Message recalled · 3:24 PM Direct message"]
+  · screenshot <artifact-dir>/e2e-screenshots/08-core-outage-continuity.png
+  [PASS] 08 Core outage: stop CAMS, verify continuity in both tabs, navigate to cached inbox, restart CAMS — send/recv/recall/markRead + in-session cached inbox navigation work offline; CAMS token recovered
+  · Bob active group room WS requestId=1259103.601
+  · Bob terminal banner after group delete: "WebSocket closed: 4403 not authorized"
+  · screenshot <artifact-dir>/e2e-screenshots/09a-group-deleted-bob-inbox.png
+  [PASS] 09a Non-manager delete returns 403; manager Alice deletes group via Core; Bob live socket closes 4403 and room disappears from inbox — Charlie 403; Alice 204; Bob raw WS 4403 ("not authorized"); Bob exact browser WS closed + terminal banner; group gone from inboxes
+  · logout via http://127.0.0.1:5173/src/app/store/auth.store.ts
+  · login form inputs: [{"type":"text","value":""},{"type":"password","value":""}]
+  · screenshot <artifact-dir>/e2e-screenshots/09-group-delete-and-logout-isolation.png
+  [PASS] 09b Logout sweeps Alice messaging storage; Charlie login in same context sees zero Alice rooms/cursors/cache — swept 2 cursor key(s) + cache; Charlie inbox empty, no leaks
+
+==============================================================================
+4. Browser console/network audit
+==============================================================================
+  [PASS] Zero uncaught JS exceptions across all pages and phases — 2 page contexts watched
+  [PASS] Unexpected browser HTTP, console, and network errors audit — unexpected HTTP 0 (0 total), unexpected console/log errors 0 (0 warnings), unexpected network failures 0
+
+Cleaning up (Docker Compose projects, Vite, Chrome, temp files)...
+  · Teardown verified: zero leftover containers, volumes, or bridge networks
+
+==============================================================================
+F7.2b LOCAL E2E SUMMARY: 30 passed, 0 failed
+==============================================================================
+  PASS  Pin worktree SHAs and verify clean trees — engine=88e8a87, CAMS=7a61ced, H5=cb83d0b
+  PASS  Preflight Docker state (no conflicting local-cams stack or volume) — no conflicting local-cams or cams-f72b-e2e containers/volumes
+  PASS  Generate Ed25519 keypair via CAMS Docker Compose — kid=local-cams-k1
+  PASS  Start campusly-messaging local-cams Compose stack — api/worker/edge ready on 28094-28097
+  PASS  Start isolated CAMS Compose project cams-f72b-e2e — backend + db + redis ready on 127.0.0.1:18000
+  PASS  Seed 3 active synthetic CAMS users with Student + OrganizationRole — Alice Lin, Bob Wu, Charlie Gao
+  PASS  Log all 3 users in via real POST /api/auth/login — real CAMS JWT access + refresh tokens
+  PASS  Human JWT structure, Ed25519 signature, TTL, scopes, and unique jti — alg=EdDSA typ=messaging+jwt kid=local-cams-k1 sub=c87f6807-6f05-4fda-959b-abe581dd5fc5 ttl=600s jti unique
+  PASS  Create temporary Core group for negative Engine checks — cid=2f7dd491-b8b3-4afb-870f-ad879ac11847
+  PASS  Negative Engine scope checks with Alice human JWT — provision/delete/members-add => 403 scope_denied; join => 404 unavailable
+  PASS  Exact-origin CORS preflight allow and reject — 204/200 exact origin, 403 evil origin without ACAO
+  PASS  WebSocket exact-origin upgrade reject and allow + ready frame — evil origin rejected (403); 127.0.0.1:5173 upgraded (101) + ready
+  PASS  Invite max_uses=1 live redemption race + idempotent retry — Bob 200 (false) -> Charlie 409 -> Bob retry 200 (already_member=true), code=DM8MSQ5G849S
+  PASS  Delete temporary precheck + race groups via Core before UI flow — both temp groups deleted; Alice Engine inbox empty
+  PASS  Start H5 Vite dev server and headless Chrome CDP — Vite on 127.0.0.1:5173, Chrome headless CDP connected
+  PASS  Open Alice and Bob inboxes in isolated browser contexts — Alice + Bob isolated localStorage contexts at 390x844 DPR 2
+  PASS  01 inbox loads live from Engine + Core — empty inbox rendered from live Engine API
+  PASS  02 New message sheet searches Bob with org and opens DM room — dmCid=1b691424-af0a-46be-b29d-493b6ebd1c4e, Bob Wu (Campusly E2E Club) shown
+  PASS  03 DM live send, Bob read clears unread, Alice recalls within 30s, Bob sees tombstone live — DM 1b691424-af0a-46be-b29d-493b6ebd1c4e live message + recall tombstone in Bob room, unread=0
+  PASS  04 create-group page hides activity linking in api mode and creates live group — cid=3a460974-ffc1-47e6-a54b-ff44db4e1b5f, activity linking hidden
+  PASS  05a Group info read-only name/description and manager invite rotate max_uses=2 — invite QZSSVGDRRK99 max_uses=2, name/description read-only
+  PASS  06 Bob join preview page live + Join group lands in live room — preview + redeem -> room 3a460974-ffc1-47e6-a54b-ff44db4e1b5f
+  PASS  05b Promote Bob to leader in group-info and verify active invite shows 1 of 2 uses — Bob is Leader; members=2; invite 1 of 2 uses
+  PASS  07 Group room live messages, reply quote, @mention highlight, recall tombstone — reply quote + @mention + tombstone (anchor msg-d6ca11c6-0e70-4574-ba1d-84de0b96338a) in Bob room
+  PASS  Read receipts settle to unread=0 for Alice and Bob before outage — markRead flushed for both members
+  PASS  08 Core outage: stop CAMS, verify continuity in both tabs, navigate to cached inbox, restart CAMS — send/recv/recall/markRead + in-session cached inbox navigation work offline; CAMS token recovered
+  PASS  09a Non-manager delete returns 403; manager Alice deletes group via Core; Bob live socket closes 4403 and room disappears from inbox — Charlie 403; Alice 204; Bob raw WS 4403 ("not authorized"); Bob exact browser WS closed + terminal banner; group gone from inboxes
+  PASS  09b Logout sweeps Alice messaging storage; Charlie login in same context sees zero Alice rooms/cursors/cache — swept 2 cursor key(s) + cache; Charlie inbox empty, no leaks
+  PASS  Zero uncaught JS exceptions across all pages and phases — 2 page contexts watched
+  PASS  Unexpected browser HTTP, console, and network errors audit — unexpected HTTP 0 (0 total), unexpected console/log errors 0 (0 warnings), unexpected network failures 0
+
+Screenshots (12):
+  <artifact-dir>/e2e-screenshots/01-inbox-alice.png
+  <artifact-dir>/e2e-screenshots/02-new-dm-sheet.png
+  <artifact-dir>/e2e-screenshots/03-dm-room-live.png
+  <artifact-dir>/e2e-screenshots/04-create-group.png
+  <artifact-dir>/e2e-screenshots/06-join-preview-redeem.png
+  <artifact-dir>/e2e-screenshots/05-group-info-manager.png
+  <artifact-dir>/e2e-screenshots/05b-group-info-members.png
+  <artifact-dir>/e2e-screenshots/07-group-room-live-recall.png
+  <artifact-dir>/e2e-screenshots/08b-core-outage-room.png
+  <artifact-dir>/e2e-screenshots/08-core-outage-continuity.png
+  <artifact-dir>/e2e-screenshots/09a-group-deleted-bob-inbox.png
+  <artifact-dir>/e2e-screenshots/09-group-delete-and-logout-isolation.png
