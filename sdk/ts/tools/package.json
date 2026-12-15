@@ -1,0 +1,7 @@
+{
+  "name": "@campusly/messaging-sdk-tools",
+  "private": true,
+  "dependencies": {
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "name": "@campusly/messaging-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Generic v1 HTTP and WebSocket SDK for campusly-messaging (Schema v5)",
+  "sideEffects": false,
+  "main": "./sdk/ts/dist/cjs/index.js",
+  "module": "./sdk/ts/dist/esm/index.js",
+  "types": "./sdk/ts/dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./sdk/ts/dist/esm/index.d.ts",
+        "default": "./sdk/ts/dist/esm/index.js"
+      },
+      "require": {
+        "types": "./sdk/ts/dist/cjs/index.d.ts",
+        "default": "./sdk/ts/dist/cjs/index.js"
+      }
+    },
+    "./web": {
+      "import": {
+        "types": "./sdk/ts/dist/esm/web.d.ts",
+        "default": "./sdk/ts/dist/esm/web.js"
+      },
+      "require": {
+        "types": "./sdk/ts/dist/cjs/web.d.ts",
+        "default": "./sdk/ts/dist/cjs/web.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "sdk/ts/dist/",
+    "sdk/ts/README.md"
+  ]
+}
