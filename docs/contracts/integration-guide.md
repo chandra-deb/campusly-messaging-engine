@@ -736,17 +736,21 @@ tombstones before reopening traffic.
 
 ## 6. Downstream F7.2b Core/H5 handoff contract and status
 
-**Status (15 December 2026): implemented and locally verified on isolated task
-branches — `CAMS` `7a61ced` (`7a61ced5a3066c11e0b645a6148b5883dc76782a`),
-`cams-h5` `cb83d0b` (`cb83d0b1b80e278b845523f0c531fde94848d988`),
-`campusly-messaging` `88e8a87` (`88e8a87171c1c2528434bb38cf239a25a89387e7`),
-with the SDK pinned to `3251f9a` (`3251f9a98704974ab5641ca5c711c3425245246b`).**
-Owner acceptance, teach-back, local merge/tag, and any further remote action
-remain separate and pending. The sole authorized remote push was the
-`.gitattributes` `export-ignore` change on `campusly-messaging` `origin/main` at
-`3251f9a` (slim GitHub archive, zero engine/SDK source delta above
-`f7.2a-verified` `e73070d`); no other push, merge to Core/H5 base branches, tag,
-PR, package publish, or deployment was performed. Android `app-plus`
+**Status (15 December 2026): implemented, locally verified, accepted, and
+merged to `campusly-messaging` `main` at `681d21c` (tagged `f7.2b-verified`) —
+verified revisions `campusly-messaging` `88e8a87`
+(`88e8a87171c1c2528434bb38cf239a25a89387e7`), `CAMS` `7a61ced`
+(`7a61ced5a3066c11e0b645a6148b5883dc76782a`), and `cams-h5` `cb83d0b`
+(`cb83d0b1b80e278b845523f0c531fde94848d988`), with the SDK pinned to `3251f9a`
+(`3251f9a98704974ab5641ca5c711c3425245246b`).**
+`CAMS` (`f7.2b/messaging-adapter`) and `cams-h5`
+(`f7.2b/messaging-sdk-integration`) remain on their verified task branches;
+teach-back, Core/H5 base-branch merges, and any further remote action remain
+separate and pending. The sole authorized remote push was the `.gitattributes`
+`export-ignore` change on `campusly-messaging` `origin/main` at `3251f9a` (slim
+GitHub archive, zero engine/SDK source delta above `f7.2a-verified` `e73070d`);
+no other push, merge to Core/H5 base branches, PR, package publish, or
+deployment was performed. Android `app-plus`
 physical/emulator device execution is **deferred per owner direction** while
 static guardrails pass (`4/4`, 0 allowlist changes) and H5 Web was verified live.
 See [core-h5-integration.md](../decisions/core-h5-integration.md) for the frozen
@@ -879,4 +883,7 @@ stopped Core issuer. At `88e8a87` / `7a61ced` / `cb83d0b`, `CAMS` pytest passed
 42/42, `cams-h5` `npm test` passed 525/525 with clean type-check and H5 build,
 and the live multi-Compose headless Chrome E2E passed 30/30; full evidence is
 in [F7.2b evidence](../engineering/evidence/F7.2b.md) and the exit handoff is
-[F7.2b.md](../handoff/F7.2b.md). Owner acceptance remains pending.
+[F7.2b.md](../handoff/F7.2b.md). Accepted on 15 December 2026, locally merged to
+`campusly-messaging` `main` at `681d21c`, and tagged `f7.2b-verified`; Core/H5
+base-branch merges, teach-back, and further remote actions remain separate and
+pending.
