@@ -3,8 +3,8 @@
 This guide is the host-application contract for the generic messaging engine's
 TypeScript SDK (`@campusly/messaging-sdk`), shared `/v1` compatibility fixtures,
 and production deployment template. Sections 1–5 are generic and apply to any
-host application; section 6 records the separately authorized downstream F7.2b
-boundary.
+host application; section 6 records the downstream F7.2b Core/H5 integration
+contract and its locally verified status.
 
 The verified code and test baseline for this guide is `7d9da05`
 (`7d9da05633f21ae63cb3a14615e85dc3127acc02`) on branch `f7.2a/ts-sdk-readiness`.
@@ -734,13 +734,35 @@ a pre-upgrade backup discards writes committed after the backup and can
 resurrect deleted groups or recalled messages, so reconcile access and
 tombstones before reopening traffic.
 
-## 6. Downstream F7.2b Core/H5 handoff contract (separately authorized)
+## 6. Downstream F7.2b Core/H5 handoff contract and status
 
-F7.2a made **no edits** to `CAMS` or `cams-h5`. F7.2b requires explicit Core/H5
-write authorization after the F7.2a exit gate (owner acceptance, teach-back,
+**Status (15 December 2026): implemented and locally verified on isolated task
+branches — `CAMS` `7a61ced` (`7a61ced5a3066c11e0b645a6148b5883dc76782a`),
+`cams-h5` `cb83d0b` (`cb83d0b1b80e278b845523f0c531fde94848d988`),
+`campusly-messaging` `88e8a87` (`88e8a87171c1c2528434bb38cf239a25a89387e7`),
+with the SDK pinned to `3251f9a` (`3251f9a98704974ab5641ca5c711c3425245246b`).**
+Owner acceptance, teach-back, local merge/tag, and any further remote action
+remain separate and pending. The sole authorized remote push was the
+`.gitattributes` `export-ignore` change on `campusly-messaging` `origin/main` at
+`3251f9a` (slim GitHub archive, zero engine/SDK source delta above
+`f7.2a-verified` `e73070d`); no other push, merge to Core/H5 base branches, tag,
+PR, package publish, or deployment was performed. Android `app-plus`
+physical/emulator device execution is **deferred per owner direction** while
+static guardrails pass (`4/4`, 0 allowlist changes) and H5 Web was verified live.
+See [core-h5-integration.md](../decisions/core-h5-integration.md) for the frozen
+design, [F7.2b evidence](../engineering/evidence/F7.2b.md) for SHA-pinned gate
+outputs, pre-passing failures, and residual risks, [F7.2b.md](../handoff/F7.2b.md)
+for the exit handoff, and [Chapter 9](../learning/09-core-h5-adapter-integration.md)
+for the teaching pack.
+
+F7.2a made **no edits** to `CAMS` or `cams-h5`. F7.2b was separately authorized
+for Core/H5 write work after the F7.2a exit gate (owner acceptance, teach-back,
 local merge and local annotated tag; no remote push or npm publish in F7.2a).
-The following downstream baselines were verified read-only on 15 December
-2026 and pin the F7.2b integration contract.
+The downstream baselines below were verified read-only on 15 December 2026
+before the isolated F7.2b branches were created; the actual implemented
+credentials, routes, and verification outcomes are recorded in
+[core-h5-integration.md](../decisions/core-h5-integration.md) and
+[F7.2b evidence](../engineering/evidence/F7.2b.md).
 
 ### 6.1 Pinned downstream baselines
 
@@ -840,11 +862,21 @@ and any other non-engine affordances) on dummy data with explicit `TODO`
 comments for future work, and keep the Android `app-plus` guardrails intact.
 Do not automatically migrate abandoned historical chat branches.
 
-### 6.5 F7.2b verification expectations (separately authorized)
+### 6.5 F7.2b verification outcomes
 
-F7.2b must verify: `User.id` UUID4 subject mapping; all three `uni` adapters in
-both H5 Web and Android `app-plus`; H5 renewal, cursor and unread isolation;
-real browser CORS (exact origin preflight/error headers) and Android
-`app-plus` no-Origin behavior; `conversations:delete` withheld from `human`
-tokens and Core-routed deletion; and active messaging continuity through a
-temporarily unavailable Core issuer.
+F7.2b implemented and locally verified: `User.id` UUID4 subject mapping; the
+three `uni` adapters and static Android `app-plus` guardrails (`4/4`, 0
+allowlist changes, plus `uni-adapters.test.mjs`) in H5 Web; H5 renewal, cursor
+and unread isolation including synchronous logout storage sweeps; real browser
+exact-origin CORS preflight/allow/reject and WebSocket Origin upgrade checks
+(no-Origin HTTP/WS allowance is tested on the engine/adapter side while Android
+`app-plus` guardrails are verified statically and physical/emulator device
+execution is deferred per owner direction);
+`conversations:delete`, `provision`, and `members:write` withheld from `human`
+tokens, with live `403 scope_denied` checks and Core-routed deletion closing a
+live socket `4403`; and active messaging continuity through a temporarily
+stopped Core issuer. At `88e8a87` / `7a61ced` / `cb83d0b`, `CAMS` pytest passed
+42/42, `cams-h5` `npm test` passed 525/525 with clean type-check and H5 build,
+and the live multi-Compose headless Chrome E2E passed 30/30; full evidence is
+in [F7.2b evidence](../engineering/evidence/F7.2b.md) and the exit handoff is
+[F7.2b.md](../handoff/F7.2b.md). Owner acceptance remains pending.
