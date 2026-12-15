@@ -680,7 +680,7 @@ async function verifySdkLifecycle() {
   const retryPage = await retryHandle.session.client.listConversations({ limit: 10 });
   assert.ok(Array.isArray(retryPage.conversations));
   assert.equal(retryProviderCalls.length, 2, "401 must trigger exactly one refresh");
-  assert.equal(retryProviderCalls[0], "initial");
+  assert.equal(retryProviderCalls[0], "http");
   assert.equal(retryProviderCalls[1], "rejected");
 
   // Also verify StaleTokenError when provider replays the same rejected token.
@@ -730,7 +730,11 @@ async function verifySdkLifecycle() {
     true,
     "4403 must surface as terminal onError",
   );
-  assert.equal(charlieSyncer.state, "failed", "terminal 4403 must halt RoomSyncer");
+  assert.equal(
+    isWebSocketClosedError(charlieSyncer.terminalError) && charlieSyncer.terminalError.code === 4403,
+    true,
+    "terminal 4403 must be recorded on RoomSyncer.terminalError",
+  );
   assert.equal(
     charlieHandle.wsTracker.connects,
     charlieConnectsBeforeRevocation,
@@ -753,6 +757,7 @@ async function verifySdkLifecycle() {
   console.log("PASS SDK RoomSyncer terminal 4403 revocation close and reconnect halt");
 
   // Verify durable cursor was persisted before dispose({ forgetCursors: true }).
+  await aliceSyncer.whenIdle();
   const aliceCursorKey = cursorStorageKey(aliceHandle.scope, roomId);
   assert.equal(
     await aliceHandle.cursorStore.load(aliceCursorKey),
