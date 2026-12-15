@@ -16,6 +16,9 @@ check:
 	go test -race -count=1 ./...
 	(cd deployments/cluster/proxy && go vet ./... && go test -race -count=1 ./...)
 	python3 -B -m unittest tests/test_sdk.py
+	python3 -B -m unittest tests/test_sdk_fixtures.py
+	python3 -B deployments/production/verify_production.py
+	bash scripts/check_ts_sdk.sh
 	python3 -B docs/experiments/f3.1/analysis/test_analysis.py
 	python3 -B docs/experiments/f3.2/analysis/test_analysis.py
 	python3 -B docs/experiments/f3.2/analysis/test_telemetry_analysis.py

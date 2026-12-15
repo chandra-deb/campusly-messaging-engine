@@ -1,0 +1,121 @@
+{
+  "traces": [
+    {
+      "id": "cold_reload_tail_probe_heals_recent_tombstones",
+      "sdks": [
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "initial_cursor": 3,
+      "page_limit": 2,
+      "seed_messages": [],
+      "tokens": [
+        "token-a"
+      ],
+      "initial_history": [
+        {
+          "id": "aaaaaaaa-0000-4000-8000-000000000001",
+          "seq": 1,
+          "sender": "human:alice",
+          "created_at": "2026-12-15T05:00:00.000000Z",
+          "text": "old"
+        },
+        {
+          "id": "aaaaaaaa-0000-4000-8000-000000000002",
+          "seq": 2,
+          "sender": "human:alice",
+          "created_at": "2026-12-15T05:00:30.000000Z",
+          "redacted_at": "2026-12-15T05:00:55.000000Z"
+        },
+        {
+          "id": "aaaaaaaa-0000-4000-8000-000000000003",
+          "seq": 3,
+          "sender": "human:alice",
+          "created_at": "2026-12-15T05:01:00.000000Z",
+          "text": "three"
+        }
+      ],
+      "steps": [
+        {
+          "op": "start"
+        },
+        {
+          "op": "ws_open"
+        },
+        {
+          "op": "ws_ready"
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "stop"
+        }
+      ],
+      "expect": {
+        "cursor": 3,
+        "delivered_seqs": [],
+        "redacted_seqs": [
+          2
+        ],
+        "terminal_error": null,
+        "ws_connects_min": 1,
+        "http_history_calls_max": 3
+      }
+    },
+    {
+      "id": "cursor_ahead_of_server_halts_terminal",
+      "sdks": [
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "initial_cursor": 10,
+      "page_limit": 50,
+      "seed_messages": [],
+      "tokens": [
+        "token-a"
+      ],
+      "initial_history": [
+        {
+          "id": "aaaaaaaa-0000-4000-8000-000000000001",
+          "seq": 1,
+          "sender": "human:alice",
+          "created_at": "2026-12-15T05:00:01.000000Z",
+          "text": "message 1"
+        }
+      ],
+      "steps": [
+        {
+          "op": "server_reset_last_seq",
+          "last_seq": 1
+        },
+        {
+          "op": "start"
+        },
+        {
+          "op": "ws_open"
+        },
+        {
+          "op": "ws_ready"
+        },
+        {
+          "op": "settle"
+        },
+        {
+          "op": "stop"
+        }
+      ],
+      "expect": {
+        "cursor": 10,
+        "delivered_seqs": [],
+        "redacted_seqs": [],
+        "terminal_error": {
+          "type": "CursorAheadError",
+          "code": "cursor_ahead"
+        },
+        "ws_connects_min": 1,
+        "http_history_calls_max": 2
+      }
+    }
+  ]
+}

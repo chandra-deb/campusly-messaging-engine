@@ -1,0 +1,216 @@
+{
+  "vectors": [
+    {
+      "id": "timestamp_valid_0001_01_01T00_00_00_000000Z",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "0001-01-01T00:00:00.000000Z",
+      "expect": {
+        "ok": true,
+        "epoch_seconds": -62135596800,
+        "micros": 0
+      }
+    },
+    {
+      "id": "timestamp_valid_0099_12_31T23_59_59_999999Z",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "0099-12-31T23:59:59.999999Z",
+      "expect": {
+        "ok": true,
+        "epoch_seconds": -59011459201,
+        "micros": 999999
+      }
+    },
+    {
+      "id": "timestamp_valid_1970_01_01T00_00_00_000000Z",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "1970-01-01T00:00:00.000000Z",
+      "expect": {
+        "ok": true,
+        "epoch_seconds": 0,
+        "micros": 0
+      }
+    },
+    {
+      "id": "timestamp_valid_2000_02_29T00_00_00_000000Z",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "2000-02-29T00:00:00.000000Z",
+      "expect": {
+        "ok": true,
+        "epoch_seconds": 951782400,
+        "micros": 0
+      }
+    },
+    {
+      "id": "timestamp_valid_2024_02_29T12_34_56_789012Z",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "2024-02-29T12:34:56.789012Z",
+      "expect": {
+        "ok": true,
+        "epoch_seconds": 1709210096,
+        "micros": 789012
+      }
+    },
+    {
+      "id": "timestamp_valid_2026_12_15T05_00_00_123456Z",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "2026-12-15T05:00:00.123456Z",
+      "expect": {
+        "ok": true,
+        "epoch_seconds": 1797310800,
+        "micros": 123456
+      }
+    },
+    {
+      "id": "timestamp_valid_9999_12_31T23_59_59_999999Z",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "9999-12-31T23:59:59.999999Z",
+      "expect": {
+        "ok": true,
+        "epoch_seconds": 253402300799,
+        "micros": 999999
+      }
+    },
+    {
+      "id": "timestamp_invalid_1900_02_29T00_00_00_000000Z",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "1900-02-29T00:00:00.000000Z",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "timestamp_invalid_2026_02_30T00_00_00_000000Z",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "2026-02-30T00:00:00.000000Z",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "timestamp_invalid_2025_02_29T00_00_00_000000Z",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "2025-02-29T00:00:00.000000Z",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "timestamp_invalid_2026_13_01T00_00_00_000000Z",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "2026-13-01T00:00:00.000000Z",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "timestamp_invalid_2026_12_15T24_00_00_000000Z",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "2026-12-15T24:00:00.000000Z",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "timestamp_invalid_2026_12_15T05_00_00_000000_08_00",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "2026-12-15T05:00:00.000000+08:00",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "timestamp_invalid_2026_12_15T05_00_00_000000z",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "2026-12-15T05:00:00.000000z",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "timestamp_invalid_2026_12_15T05_00_00Z",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "2026-12-15T05:00:00Z",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "timestamp_invalid_2026_12_15T05_00_00_123Z",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "2026-12-15T05:00:00.123Z",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "timestamp_invalid_2026_12_15_05_00_00_000000Z",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "2026-12-15 05:00:00.000000Z",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "timestamp_invalid_empty",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "value": "",
+      "expect": {
+        "ok": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,330 @@
+{
+  "vectors": [
+    {
+      "id": "auth_retry_401_get_single_refresh",
+      "sdks": [
+        "ts"
+      ],
+      "operation": "getHistory",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "after": 0,
+        "limit": 50
+      },
+      "concurrent": 1,
+      "provider_tokens": [
+        {
+          "sub": "alice",
+          "iat": 1700000000,
+          "exp": 1700000600,
+          "sig": "sig-a"
+        },
+        {
+          "sub": "alice",
+          "iat": 1700000001,
+          "exp": 1700000601,
+          "sig": "sig-b"
+        }
+      ],
+      "responses": [
+        {
+          "status": 401,
+          "body_text": "{\"error\":\"invalid_credential\"}"
+        },
+        {
+          "status": 200,
+          "body_text": "{\"messages\":[{\"id\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"seq\":1,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:01.000000Z\",\"text\":\"hello\"}],\"last_seq\":1}"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "http_calls": 2,
+        "provider_calls": 2,
+        "token_sigs": [
+          "sig-a",
+          "sig-b"
+        ],
+        "identical_retry_body": true
+      }
+    },
+    {
+      "id": "auth_retry_401_send_message_mutation",
+      "sdks": [
+        "ts"
+      ],
+      "operation": "sendMessage",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "client_key": "key-7",
+        "text": "retry me"
+      },
+      "concurrent": 1,
+      "provider_tokens": [
+        {
+          "sub": "alice",
+          "iat": 1700000000,
+          "exp": 1700000600,
+          "sig": "sig-a"
+        },
+        {
+          "sub": "alice",
+          "iat": 1700000001,
+          "exp": 1700000601,
+          "sig": "sig-b"
+        }
+      ],
+      "responses": [
+        {
+          "status": 401,
+          "body_text": "{\"error\":\"invalid_credential\"}"
+        },
+        {
+          "status": 200,
+          "body_text": "{\"id\":\"aaaaaaaa-0000-4000-8000-000000000007\",\"seq\":7,\"sender\":\"human:alice\",\"created_at\":\"2026-12-15T05:00:07.000000Z\",\"text\":\"retry me\"}"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "http_calls": 2,
+        "provider_calls": 2,
+        "result_seq": 7,
+        "token_sigs": [
+          "sig-a",
+          "sig-b"
+        ],
+        "identical_retry_body": true
+      }
+    },
+    {
+      "id": "auth_retry_401_twice_stops",
+      "sdks": [
+        "ts"
+      ],
+      "operation": "getHistory",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "after": 0,
+        "limit": 50
+      },
+      "concurrent": 1,
+      "provider_tokens": [
+        {
+          "sub": "alice",
+          "iat": 1700000000,
+          "exp": 1700000600,
+          "sig": "sig-a"
+        },
+        {
+          "sub": "alice",
+          "iat": 1700000001,
+          "exp": 1700000601,
+          "sig": "sig-b"
+        }
+      ],
+      "responses": [
+        {
+          "status": 401,
+          "body_text": "{\"error\":\"invalid_credential\"}"
+        },
+        {
+          "status": 401,
+          "body_text": "{\"error\":\"invalid_credential\"}"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "http_calls": 2,
+        "provider_calls": 2,
+        "error_type": "MessagingError",
+        "status": 401,
+        "code": "invalid_credential",
+        "token_sigs": [
+          "sig-a",
+          "sig-b"
+        ],
+        "identical_retry_body": true
+      }
+    },
+    {
+      "id": "auth_retry_concurrent_401_cas_dedup",
+      "sdks": [
+        "ts"
+      ],
+      "operation": "listConversations",
+      "args": {
+        "limit": 50
+      },
+      "concurrent": 3,
+      "provider_tokens": [
+        {
+          "sub": "alice",
+          "iat": 1700000000,
+          "exp": 1700000600,
+          "sig": "sig-a"
+        },
+        {
+          "sub": "alice",
+          "iat": 1700000001,
+          "exp": 1700000601,
+          "sig": "sig-b"
+        }
+      ],
+      "responses": [
+        {
+          "status": 401,
+          "body_text": "{\"error\":\"invalid_credential\"}"
+        },
+        {
+          "status": 401,
+          "body_text": "{\"error\":\"invalid_credential\"}"
+        },
+        {
+          "status": 401,
+          "body_text": "{\"error\":\"invalid_credential\"}"
+        },
+        {
+          "status": 200,
+          "body_text": "{\"conversations\":[]}"
+        },
+        {
+          "status": 200,
+          "body_text": "{\"conversations\":[]}"
+        },
+        {
+          "status": 200,
+          "body_text": "{\"conversations\":[]}"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "http_calls": 6,
+        "provider_calls": 2,
+        "token_sigs": [
+          "sig-a",
+          "sig-a",
+          "sig-a",
+          "sig-b",
+          "sig-b",
+          "sig-b"
+        ],
+        "identical_retry_body": true
+      }
+    },
+    {
+      "id": "auth_retry_stale_token_no_retry",
+      "sdks": [
+        "ts"
+      ],
+      "operation": "getHistory",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "after": 0,
+        "limit": 50
+      },
+      "concurrent": 1,
+      "provider_tokens": [
+        {
+          "sub": "alice",
+          "iat": 1700000000,
+          "exp": 1700000600,
+          "sig": "sig-a"
+        },
+        {
+          "sub": "alice",
+          "iat": 1700000000,
+          "exp": 1700000600,
+          "sig": "sig-a"
+        }
+      ],
+      "responses": [
+        {
+          "status": 401,
+          "body_text": "{\"error\":\"invalid_credential\"}"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "http_calls": 1,
+        "provider_calls": 2,
+        "error_type": "StaleTokenError",
+        "token_sigs": [
+          "sig-a"
+        ]
+      }
+    },
+    {
+      "id": "auth_no_retry_403_scope_denied",
+      "sdks": [
+        "ts"
+      ],
+      "operation": "deleteGroup",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "concurrent": 1,
+      "provider_tokens": [
+        {
+          "sub": "alice",
+          "iat": 1700000000,
+          "exp": 1700000600,
+          "sig": "sig-a"
+        }
+      ],
+      "responses": [
+        {
+          "status": 403,
+          "body_text": "{\"error\":\"scope_denied\"}"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "http_calls": 1,
+        "provider_calls": 1,
+        "error_type": "MessagingError",
+        "status": 403,
+        "code": "scope_denied",
+        "token_sigs": [
+          "sig-a"
+        ]
+      }
+    },
+    {
+      "id": "auth_no_retry_503_storage_unavailable",
+      "sdks": [
+        "ts"
+      ],
+      "operation": "getHistory",
+      "args": {
+        "conversation_id": "11111111-1111-4111-8111-111111111111",
+        "after": 0,
+        "limit": 50
+      },
+      "concurrent": 1,
+      "provider_tokens": [
+        {
+          "sub": "alice",
+          "iat": 1700000000,
+          "exp": 1700000600,
+          "sig": "sig-a"
+        }
+      ],
+      "responses": [
+        {
+          "status": 503,
+          "body_text": "{\"error\":\"storage_unavailable\"}"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "http_calls": 1,
+        "provider_calls": 1,
+        "error_type": "MessagingError",
+        "status": 503,
+        "code": "storage_unavailable",
+        "token_sigs": [
+          "sig-a"
+        ]
+      }
+    }
+  ]
+}

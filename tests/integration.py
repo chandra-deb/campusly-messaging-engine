@@ -5420,6 +5420,57 @@ class CORSIntegrationTest(PostgresMessagingTests):
                     self.assertNotIn(leaked, res.stdout + res.stderr)
 
 
+class TypeScriptSDKLiveIntegrationTest(PostgresMessagingTests):
+    ALLOWED_ORIGIN = "https://app.example.com"
+    DISALLOWED_ORIGIN = "https://evil.example.com"
+
+    def test_typescript_sdk_and_origin_enforcement_live(self):
+        app = LiveEdgeIntegrationTest.new_app()
+        try:
+            with self.disposable_api(
+                app=app,
+                extra_env={"CORS_ALLOWED_ORIGINS": self.ALLOWED_ORIGIN},
+            ) as api_base, self.disposable_worker(
+                app=app,
+                extra_env={"OUTBOX_POLL_INTERVAL": "25ms"},
+            ), LiveEdgeIntegrationTest.disposable_edge(
+                LiveEdgeIntegrationTest,
+                app=app,
+                extra_env={"WS_ALLOWED_ORIGINS": self.ALLOWED_ORIGIN},
+            ) as (_, ws_url, _):
+                env = {
+                    **os.environ,
+                    "LIVE_API_URL": api_base,
+                    "LIVE_WS_URL": ws_url,
+                    "LIVE_ALLOWED_ORIGIN": self.ALLOWED_ORIGIN,
+                    "LIVE_DISALLOWED_ORIGIN": self.DISALLOWED_ORIGIN,
+                    "LIVE_APP_ID": app,
+                    "LIVE_ISSUER": "local-dev",
+                    "LIVE_SIGNING_KEY_FILE": str(ROOT / ".local/issuer/signing.key"),
+                    "LIVE_PUBLIC_KEYS_FILE": str(ROOT / ".local/issuer/public.json"),
+                }
+                result = subprocess.run(
+                    ["node", str(ROOT / "sdk/ts/test/live_verify.mjs")],
+                    cwd=str(ROOT),
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=90,
+                )
+                self.assertEqual(
+                    result.returncode,
+                    0,
+                    f"live_verify.mjs failed (rc={result.returncode}):\n"
+                    f"STDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}",
+                )
+                self.assertIn(
+                    "PASS TypeScript SDK and CORS/Origin live verification complete",
+                    result.stdout,
+                )
+        finally:
+            LiveEdgeIntegrationTest.cleanup_app(app)
+
+
 def tearDownModule():
     # Check fixture cleanup while the database still exists inside the verifier.
     leaked = sql("""

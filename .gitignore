@@ -3,3 +3,4 @@
 *.pem
 __pycache__/
 signing.key
+sdk/ts/node_modules/

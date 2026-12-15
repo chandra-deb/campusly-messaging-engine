@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "schema_version": 5,
+  "operations": [
+    "provisionConversation",
+    "listConversations",
+    "discoverConversations",
+    "joinOpenGroup",
+    "leaveGroup",
+    "deleteGroup",
+    "listMembers",
+    "addMember",
+    "removeMember",
+    "setMemberRole",
+    "markRead",
+    "sendMessage",
+    "getHistory",
+    "redactMessage",
+    "createInvitation",
+    "listRoomInvitations",
+    "revokeInvitation",
+    "listIncomingInvitations",
+    "acceptInvitation",
+    "declineInvitation"
+  ],
+  "files": [
+    "http/operations.json",
+    "http/errors.json",
+    "http/auth_retry.json",
+    "json/integers.json",
+    "json/metadata.json",
+    "json/text.json",
+    "json/timestamps.json",
+    "ws/frames.json",
+    "ws/close_codes.json",
+    "sync/basic_catchup.json",
+    "sync/sender_ack_and_dedup.json",
+    "sync/redaction_and_healing.json",
+    "sync/cold_reload_and_cursor_ahead.json",
+    "sync/reconnect_and_auth.json"
+  ]
+}

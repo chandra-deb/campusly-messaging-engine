@@ -1,0 +1,336 @@
+{
+  "auth_vectors": [
+    {
+      "id": "auth_frame_compact_jws",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "credential": "eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJodW1hbjphbGljZSJ9.c2ln",
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "expected_json": "{\"type\":\"auth\",\"credential\":\"eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJodW1hbjphbGljZSJ9.c2ln\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\"}"
+    },
+    {
+      "id": "auth_frame_escaped_credential",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "credential": "cred\"with\\escape",
+      "conversation_id": "abcdefab-1234-4abc-8def-0123456789ab",
+      "expected_json": "{\"type\":\"auth\",\"credential\":\"cred\\\"with\\\\escape\",\"conversation_id\":\"abcdefab-1234-4abc-8def-0123456789ab\"}"
+    }
+  ],
+  "ready_vectors": [
+    {
+      "id": "ready_valid",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "frame_text": "{\"type\":\"ready\"}",
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "ready_hint_before_ready",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":5,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "ready_extra_key",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "frame_text": "{\"type\":\"ready\",\"extra\":1}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "ready_duplicate_key",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "frame_text": "{\"type\":\"ready\",\"type\":\"ready\"}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "ready_non_object_array",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "frame_text": "[]",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "ready_non_object_string",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "frame_text": "\"ready\"",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "ready_bad_json",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "frame_text": "{not-json",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "ready_wrong_type",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "frame_text": "{\"type\":\"pong\"}",
+      "expect": {
+        "ok": false
+      }
+    }
+  ],
+  "hint_vectors": [
+    {
+      "id": "hint_created_valid",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":5,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect": {
+        "ok": true,
+        "event_type": "message.created.v1",
+        "seq": 5
+      }
+    },
+    {
+      "id": "hint_redacted_valid",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.redacted.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":5,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect": {
+        "ok": true,
+        "event_type": "message.redacted.v1",
+        "seq": 5
+      }
+    },
+    {
+      "id": "hint_uppercase_event_id_rejected",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"00000000-0000-4000-8000-00000000000A\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":5,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "hint_uppercase_conversation_id_rejected",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "abcdefab-1234-4abc-8def-0123456789ab",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"ABCDEFAB-1234-4ABC-8DEF-0123456789AB\",\"seq\":5,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "hint_mismatched_conversation_id_rejected",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"22222222-2222-4222-8222-222222222222\",\"seq\":5,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "hint_schema_version_2_rejected",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":2,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":5,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "hint_schema_version_bool_rejected",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":true,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":5,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "hint_unknown_event_type_rejected",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.deleted.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":5,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "hint_seq_bool_rejected",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":true,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "hint_seq_float_rejected",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":1.5,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "hint_seq_zero_rejected",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":0,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "hint_bad_created_at_rejected",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":5,\"created_at\":\"2026-02-30T00:00:00.000000Z\"}}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "hint_duplicate_outer_key_rejected",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":5,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "hint_duplicate_inner_key_rejected",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"schema_version\":1,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":5,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "hint_missing_field_rejected",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":5,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "hint_extra_inner_field_rejected",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":5,\"created_at\":\"2026-12-15T05:00:00.000000Z\",\"extra\":1}}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "hint_extra_outer_field_rejected",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"demo\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":5,\"created_at\":\"2026-12-15T05:00:00.000000Z\"},\"extra\":1}",
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "id": "hint_invalid_app_rejected",
+      "sdks": [
+        "python",
+        "ts"
+      ],
+      "conversation_id": "11111111-1111-4111-8111-111111111111",
+      "frame_text": "{\"type\":\"hint\",\"hint\":{\"schema_version\":1,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"event_type\":\"message.created.v1\",\"app\":\"bad app\",\"conversation_id\":\"11111111-1111-4111-8111-111111111111\",\"seq\":5,\"created_at\":\"2026-12-15T05:00:00.000000Z\"}}",
+      "expect": {
+        "ok": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+import type { Clock } from "./clock.js";
+import type { MessagingClient } from "./client.js";
+import type { ReadState } from "./types.js";
+export interface ReadSeqErrorInfo {
+    readonly terminal: boolean;
+}
+export interface ReadSeqSyncerOptions {
+    readonly client: MessagingClient;
+    readonly conversationId: string;
+    readonly clock?: Clock | undefined;
+    readonly debounceMs?: number | undefined;
+    readonly maxWaitMs?: number | undefined;
+    readonly retryBaseMs?: number | undefined;
+    readonly retryMaxMs?: number | undefined;
+    readonly stopTimeoutMs?: number | undefined;
+    readonly onAck?: ((state: ReadState) => void) | undefined;
+    readonly onReadState?: ((state: ReadState) => void) | undefined;
+    readonly onError?: ((error: unknown, info: ReadSeqErrorInfo) => void) | undefined;
+}
+export declare class ReadSeqSyncer {
+    private readonly client;
+    readonly conversationId: string;
+    private readonly clock;
+    private readonly debounceMs;
+    private readonly maxWaitMs;
+    private readonly retryBaseMs;
+    private readonly retryMaxMs;
+    private readonly stopTimeoutMs;
+    private readonly onAck;
+    private readonly onReadState;
+    private readonly onError;
+    private desired;
+    private acked;
+    private inFlight;
+    private timerArmed;
+    private timerHandle;
+    private retryArmed;
+    private retryHandle;
+    private retryAttempt;
+    private pendingSinceMono;
+    private lastMarkMono;
+    private lastAttemptSucceeded;
+    private lastFailureKind;
+    private lastAttemptError;
+    private lastResponseState;
+    private terminalFlag;
+    private terminalErrorValue;
+    private stoppedFlag;
+    private stoppingFlag;
+    private stopPromise;
+    private readonly stopFinishedPromise;
+    private readonly resolveStopFinished;
+    constructor(options: ReadSeqSyncerOptions);
+    get desiredSeq(): number;
+    get ackedSeq(): number;
+    get terminal(): boolean;
+    get terminalError(): unknown;
+    get stopped(): boolean;
+    private emitError;
+    private emitAck;
+    private clearDebounceTimer;
+    private clearRetryTimer;
+    private nextRetryDelay;
+    private scheduleRetry;
+    private scheduleDebounce;
+    markRead(seq: number): void;
+    noteServerReadSeq(seq: number): void;
+    private performSend;
+    private handleFailure;
+    private sendOnce;
+    private throwIfTerminal;
+    flush(): Promise<ReadState | null>;
+    stop(): Promise<void>;
+    dispose(): Promise<void>;
+}
