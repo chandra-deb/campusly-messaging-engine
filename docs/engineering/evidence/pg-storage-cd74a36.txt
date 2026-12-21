@@ -1,0 +1,42 @@
+=== RUN   TestConsumerValidationAndNilDB
+=== RUN   TestConsumerValidationAndNilDB/create/bad_name_chars
+=== RUN   TestConsumerValidationAndNilDB/create/app_scope_rejected_in_F8
+=== RUN   TestConsumerValidationAndNilDB/create/unknown_scope
+=== RUN   TestConsumerValidationAndNilDB/create/explicit_empty_event_types
+=== RUN   TestConsumerValidationAndNilDB/create/unknown_event_type
+=== RUN   TestConsumerValidationAndNilDB/create/duplicate_event_type
+=== RUN   TestConsumerValidationAndNilDB/create/bad_start_mode
+=== RUN   TestConsumerValidationAndNilDB/create/max_attempts_low
+=== RUN   TestConsumerValidationAndNilDB/create/max_attempts_high
+=== RUN   TestConsumerValidationAndNilDB/create/visibility_low
+=== RUN   TestConsumerValidationAndNilDB/create/visibility_high
+--- PASS: TestConsumerValidationAndNilDB (0.01s)
+    --- PASS: TestConsumerValidationAndNilDB/create/bad_name_chars (0.00s)
+    --- PASS: TestConsumerValidationAndNilDB/create/app_scope_rejected_in_F8 (0.00s)
+    --- PASS: TestConsumerValidationAndNilDB/create/unknown_scope (0.00s)
+    --- PASS: TestConsumerValidationAndNilDB/create/explicit_empty_event_types (0.00s)
+    --- PASS: TestConsumerValidationAndNilDB/create/unknown_event_type (0.00s)
+    --- PASS: TestConsumerValidationAndNilDB/create/duplicate_event_type (0.00s)
+    --- PASS: TestConsumerValidationAndNilDB/create/bad_start_mode (0.00s)
+    --- PASS: TestConsumerValidationAndNilDB/create/max_attempts_low (0.00s)
+    --- PASS: TestConsumerValidationAndNilDB/create/max_attempts_high (0.00s)
+    --- PASS: TestConsumerValidationAndNilDB/create/visibility_low (0.00s)
+    --- PASS: TestConsumerValidationAndNilDB/create/visibility_high (0.00s)
+=== RUN   TestConsumerJSONTags
+--- PASS: TestConsumerJSONTags (0.00s)
+=== RUN   TestConsumerStatsScripted
+--- PASS: TestConsumerStatsScripted (0.00s)
+=== RUN   TestPGScenario1_OutOfOrderCommitSequencerAndColdAppRace
+--- PASS: TestPGScenario1_OutOfOrderCommitSequencerAndColdAppRace (0.97s)
+=== RUN   TestPGScenario2_SparseRoomNoisyNeighborFIFOAndRequeue
+--- PASS: TestPGScenario2_SparseRoomNoisyNeighborFIFOAndRequeue (1.88s)
+=== RUN   TestPGScenario3_EPQSafeConcurrentAcks
+--- PASS: TestPGScenario3_EPQSafeConcurrentAcks (0.34s)
+=== RUN   TestPGScenario4_SweepPrefixCursorExpiredResetAndTerminalSweep
+--- PASS: TestPGScenario4_SweepPrefixCursorExpiredResetAndTerminalSweep (0.52s)
+=== RUN   TestPGScenario5_RevocationRejoinFloorTombstoneAndDeleteGroup
+--- PASS: TestPGScenario5_RevocationRejoinFloorTombstoneAndDeleteGroup (1.22s)
+=== RUN   TestPGSchemaV6Constraints
+--- PASS: TestPGSchemaV6Constraints (0.11s)
+PASS
+ok  	campusly.dev/messaging/internal/storage	6.080s
