@@ -530,14 +530,14 @@ func TestSubscriptionRouteHappyPathsAndBodyValidation(t *testing.T) {
 		h := api.Handler()
 		base := `"event_id":"` + testEventID + `","lease_token":"` + testLeaseToken + `"`
 		rec := serve(t, h, http.MethodPost, "/v1/subscriptions/"+testSubscriptionID+"/extend", tok, `{`+base+`}`)
-		if rec.Code != http.StatusOK || getCalls != 1 || gotInput.VisibilityMs != 45000 {
+		if rec.Code != http.StatusOK || getCalls != 0 || gotInput.VisibilityMs != 0 {
 			t.Fatalf("default extend status=%d getCalls=%d input=%+v body=%s", rec.Code, getCalls, gotInput, rec.Body.String())
 		}
 		if !strings.Contains(rec.Body.String(), `"leased_until":"2026-12-04T00:00:45.000000Z"`) {
 			t.Fatalf("extend response = %s", rec.Body.String())
 		}
 		rec = serve(t, h, http.MethodPost, "/v1/subscriptions/"+testSubscriptionID+"/extend", tok, `{`+base+`,"visibility_ms":7000}`)
-		if rec.Code != http.StatusOK || getCalls != 1 || gotInput.VisibilityMs != 7000 {
+		if rec.Code != http.StatusOK || getCalls != 0 || gotInput.VisibilityMs != 7000 {
 			t.Fatalf("explicit extend status=%d getCalls=%d input=%+v", rec.Code, getCalls, gotInput)
 		}
 		for _, bad := range []string{

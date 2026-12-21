@@ -363,12 +363,6 @@ func (s Store) DeleteGroup(ctx context.Context, app, id string, actor identity.P
 	if err != nil {
 		return hidden(err)
 	}
-	if key.Valid {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO retired_provision_keys(app,provision_creator,client_key,provision_hash)
- VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, app, creator.String, key.String, hash.String); err != nil {
-			return err
-		}
-	}
 	var insertOrder int64
 	if err := tx.QueryRowContext(ctx, `INSERT INTO durable_events(app,event_type,conversation,conversation_kind,seq,created_at)
  VALUES ($1,'conversation.deleted.v1',$2,'group',$3,statement_timestamp()) RETURNING insert_order`,
@@ -379,6 +373,12 @@ func (s Store) DeleteGroup(ctx context.Context, app, id string, actor identity.P
 		if _, err := tx.ExecContext(ctx, `INSERT INTO durable_event_targets(insert_order,app,principal)
  SELECT $1,$2,p FROM unnest($3::text[]) AS t(p)`,
 			insertOrder, app, pq.Array(principals)); err != nil {
+			return err
+		}
+	}
+	if key.Valid {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO retired_provision_keys(app,provision_creator,client_key,provision_hash)
+ VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, app, creator.String, key.String, hash.String); err != nil {
 			return err
 		}
 	}

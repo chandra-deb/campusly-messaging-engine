@@ -110,6 +110,8 @@ def dedupe_deliveries(deliveries, is_seen):
     seen_here = set()
     for delivery in deliveries:
         event_id = delivery.get("event_id")
+        if not isinstance(event_id, str) or not event_id:
+            raise ValueError("delivery missing valid event_id")
         if event_id in seen_here or is_seen(event_id):
             duplicate.append(delivery)
         else:
@@ -411,33 +413,53 @@ def _parse_disposition(value):
 
 
 def _resolve_dispositions(result, known):
+    known_ids = {delivery["event_id"] for delivery in known}
     if result is None:
         return {delivery["event_id"]: "ack" for delivery in known}
     if isinstance(result, dict):
-        known_ids = {delivery["event_id"] for delivery in known}
         if (result and not any(key in known_ids for key in result)
                 and set(result) <= {"action", "retry_after_ms", "error_code"}):
             return {delivery["event_id"]: result for delivery in known}
+        unknown_keys = [key for key in result if key not in known_ids]
+        if unknown_keys:
+            raise ValueError(
+                f"unknown event_id in dispositions: {unknown_keys[0]}")
         return result
     if isinstance(result, (list, tuple)):
         entries = list(result)
-        known_ids = {delivery["event_id"] for delivery in known}
         if entries and all(isinstance(entry, dict) and "event_id" in entry
                            for entry in entries):
             mapping = {}
             for entry in entries:
+                event_id = entry["event_id"]
+                if event_id not in known_ids:
+                    raise ValueError(
+                        f"unknown event_id in dispositions: {event_id}")
+                if event_id in mapping:
+                    raise ValueError(
+                        f"duplicate event_id in dispositions: {event_id}")
                 if "disposition" in entry:
-                    mapping[entry["event_id"]] = entry["disposition"]
+                    mapping[event_id] = entry["disposition"]
                 else:
                     item = dict(entry)
-                    event_id = item.pop("event_id")
+                    item.pop("event_id")
                     mapping[event_id] = item
             return mapping
         if entries and all(
                 isinstance(entry, (tuple, list)) and len(entry) == 2
-                and isinstance(entry[0], str) and entry[0] in known_ids
+                and isinstance(entry[0], str)
+                and entry[0] not in ("ack", "retry", "quarantine")
                 for entry in entries):
-            return {entry[0]: entry[1] for entry in entries}
+            mapping = {}
+            for event_id, disp in entries:
+                if event_id not in known_ids:
+                    raise ValueError(
+                        f"unknown event_id in dispositions: {event_id}")
+                if event_id in mapping:
+                    raise ValueError(
+                        f"duplicate event_id in dispositions: {event_id}")
+                mapping[event_id] = disp
+            return mapping
         if len(entries) != len(known):
             raise ValueError("disposition list length does not match batch")
         return {delivery["event_id"]: value
@@ -458,11 +480,14 @@ class DurableConsumer:
     swallows `CursorExpiredError`. `run_forever()` propagates
     `CursorExpiredError` fail-closed (it never auto-resets a subscription) and
     wakes immediately from its poll wait on `stop()`.
+    `token_provider()` is called for each outbound operation (`lease`,
+    `extend`, `ack`, `nack`) so short-lived credentials can rotate mid-batch;
+    `token_provider` must be thread-safe when `heartbeat_interval` is enabled.
     """
 
     def __init__(self, client, subscription_id, token_provider, on_batch, *,
                  limit=10, visibility_ms=None, poll_interval=0.5,
-                 heartbeat_interval=None,
+                 heartbeat_interval=None, ack_retry_delay=0.05,
                  known_event_types=KNOWN_DURABLE_EVENT_TYPES,
                  on_unknown_event=None, on_error=None):
         self.client = client
@@ -474,6 +499,7 @@ class DurableConsumer:
         self.poll_interval = float(poll_interval)
         self.heartbeat_interval = (
             None if heartbeat_interval is None else float(heartbeat_interval))
+        self.ack_retry_delay = float(ack_retry_delay)
         self.known_event_types = frozenset(known_event_types)
         self.on_unknown_event = on_unknown_event
         self.on_error = on_error
@@ -495,46 +521,54 @@ class DurableConsumer:
             return error.status == 503
         return isinstance(error, OSError)
 
-    def _ack_with_retry(self, token, items):
+    def _ack_with_retry(self, items):
         attempts = 0
         while True:
             try:
                 return self.client.ack_deliveries(
-                    token, self.subscription_id, items)
+                    self.token_provider(), self.subscription_id, items)
             except Exception as error:
                 if attempts >= 2 or not self._is_transient_ack_error(error):
                     raise
+                if self.ack_retry_delay > 0:
+                    delay = self.ack_retry_delay * (2 ** attempts)
+                    self._stop_event.wait(delay)
                 attempts += 1
 
-    def _heartbeat_loop(self, token, deliveries, stop_event):
-        while not stop_event.wait(self.heartbeat_interval):
-            for delivery in deliveries:
+    def _heartbeat_loop(self, targets, stop_event):
+        active = list(targets)
+        while active and not stop_event.wait(self.heartbeat_interval):
+            remaining = []
+            for event_id, lease_token in active:
                 if stop_event.is_set():
                     return
                 try:
                     self.client.extend_delivery(
-                        token, self.subscription_id,
-                        delivery["event_id"], delivery["lease_token"],
+                        self.token_provider(), self.subscription_id,
+                        event_id, lease_token,
                         visibility_ms=self.visibility_ms)
-                except Exception:
-                    # Heartbeats are best-effort; lease expiry/reclaim is the
-                    # correctness backstop.
+                    remaining.append((event_id, lease_token))
+                except LeaseLostError:
+                    # Drop leases already lost instead of hammering 409.
                     continue
+                except Exception:
+                    # Keep transient failures active for the next tick.
+                    remaining.append((event_id, lease_token))
+            active = remaining
 
-    def _nack_known(self, token, known, action="retry"):
+    def _nack_known(self, known, action="retry"):
         for delivery in known:
             try:
                 self.client.nack_delivery(
-                    token, self.subscription_id,
+                    self.token_provider(), self.subscription_id,
                     delivery["event_id"], delivery["lease_token"],
                     action=action)
             except Exception:
                 pass
 
     def run_once(self):
-        token = self.token_provider()
         lease = self.client.lease_deliveries(
-            token, self.subscription_id,
+            self.token_provider(), self.subscription_id,
             limit=self.limit, visibility_ms=self.visibility_ms)
         deliveries = list(lease.get("deliveries") or [])
         known = []
@@ -548,27 +582,31 @@ class DurableConsumer:
         dispositions = None
         heartbeat_stop = threading.Event()
         heartbeat_thread = None
+        heartbeat_targets = tuple(
+            (delivery["event_id"], delivery["lease_token"])
+            for delivery in known
+        )
         try:
             for delivery in unknown:
                 if self.on_unknown_event is not None:
                     self.on_unknown_event(delivery)
-            if (known and self.heartbeat_interval is not None
+            if (heartbeat_targets and self.heartbeat_interval is not None
                     and self.heartbeat_interval > 0):
                 heartbeat_thread = threading.Thread(
                     target=self._heartbeat_loop,
-                    args=(token, known, heartbeat_stop),
+                    args=(heartbeat_targets, heartbeat_stop),
                     name="durable-consumer-heartbeat",
                     daemon=True)
                 heartbeat_thread.start()
             try:
                 if known:
-                    dispositions = self.on_batch(known)
+                    dispositions = self.on_batch(list(known))
             finally:
                 heartbeat_stop.set()
                 if heartbeat_thread is not None:
                     heartbeat_thread.join()
         except BaseException:
-            self._nack_known(token, known, action="retry")
+            self._nack_known(known, action="retry")
             raise
 
         try:
@@ -585,7 +623,7 @@ class DurableConsumer:
                 else:
                     nack_specs.append((delivery, action, kwargs))
         except BaseException:
-            self._nack_known(token, known, action="retry")
+            self._nack_known(known, action="retry")
             raise
 
         ack_items = [
@@ -597,15 +635,20 @@ class DurableConsumer:
         ]
         ack_seq = lease.get("ack_seq")
         acked_count = 0
+        lease_lost_count = 0
         if ack_items:
-            ack_response = self._ack_with_retry(token, ack_items)
+            ack_response = self._ack_with_retry(ack_items)
             if isinstance(ack_response, dict):
                 results = ack_response.get("results")
                 if isinstance(results, list):
-                    acked_count = sum(
-                        1 for item in results
-                        if isinstance(item, dict)
-                        and item.get("status") in ("acked", "already_acked"))
+                    for item in results:
+                        if not isinstance(item, dict):
+                            continue
+                        status = item.get("status")
+                        if status in ("acked", "already_acked"):
+                            acked_count += 1
+                        elif status == "lease_lost":
+                            lease_lost_count += 1
                 else:
                     acked_count = len(ack_items)
                 if "ack_seq" in ack_response:
@@ -617,10 +660,11 @@ class DurableConsumer:
         for delivery, action, kwargs in nack_specs:
             try:
                 response = self.client.nack_delivery(
-                    token, self.subscription_id,
+                    self.token_provider(), self.subscription_id,
                     delivery["event_id"], delivery["lease_token"],
                     action=action, **kwargs)
             except LeaseLostError:
+                lease_lost_count += 1
                 continue
             nacked_count += 1
             if isinstance(response, dict) and "ack_seq" in response:
@@ -630,6 +674,7 @@ class DurableConsumer:
             "leased": len(deliveries),
             "acked": acked_count,
             "nacked": nacked_count,
+            "lease_lost": lease_lost_count,
             "unknown": len(unknown),
             "has_more": bool(lease.get("has_more")),
             "ack_seq": ack_seq,

@@ -99,16 +99,20 @@ func TestConsumerValidationAndNilDB(t *testing.T) {
 		}
 	}
 
-	// CreateSubscription normalization errors.
+	// CreateSubscription normalization defaults & errors.
+	if norm, err := (SubscriptionCreate{}).normalize(); err != nil {
+		t.Fatalf("empty SubscriptionCreate normalize = %v, want defaults", err)
+	} else if norm.name != "default" || norm.scopeKind != "member" || norm.startMode != "head" || len(norm.eventTypes) != 5 {
+		t.Fatalf("empty SubscriptionCreate defaults = %+v", norm)
+	}
 	for _, tc := range []struct {
 		name string
 		in   SubscriptionCreate
 	}{
-		{"empty name", SubscriptionCreate{Name: "", EventTypes: []string{"message.created.v1"}, StartMode: "head"}},
 		{"bad name chars", SubscriptionCreate{Name: "bad name", EventTypes: []string{"message.created.v1"}, StartMode: "head"}},
 		{"app scope rejected in F8", SubscriptionCreate{Name: "svc", ScopeKind: "app", EventTypes: []string{"message.created.v1"}, StartMode: "head"}},
 		{"unknown scope", SubscriptionCreate{Name: "svc", ScopeKind: "global", EventTypes: []string{"message.created.v1"}, StartMode: "head"}},
-		{"empty event types", SubscriptionCreate{Name: "sub", EventTypes: nil, StartMode: "head"}},
+		{"explicit empty event types", SubscriptionCreate{Name: "sub", EventTypes: []string{}, StartMode: "head"}},
 		{"unknown event type", SubscriptionCreate{Name: "sub", EventTypes: []string{"message.unknown.v1"}, StartMode: "head"}},
 		{"duplicate event type", SubscriptionCreate{Name: "sub", EventTypes: []string{"message.created.v1", "message.created.v1"}, StartMode: "head"}},
 		{"bad start mode", SubscriptionCreate{Name: "sub", EventTypes: []string{"message.created.v1"}, StartMode: "earliest"}},
@@ -127,7 +131,7 @@ func TestConsumerValidationAndNilDB(t *testing.T) {
 	// LeaseOptions validation.
 	for _, opts := range []LeaseOptions{
 		{MaxEvents: -1},
-		{MaxEvents: 101},
+		{MaxEvents: 51},
 		{VisibilityMs: 999},
 		{VisibilityMs: 300001},
 	} {
@@ -169,8 +173,8 @@ func TestConsumerValidationAndNilDB(t *testing.T) {
 		}
 	}
 
-	// ExtendDelivery validation.
-	for _, vis := range []int{0, 999, 300001} {
+	// ExtendDelivery validation (0 means use subscription default).
+	for _, vis := range []int{-1, 999, 300001} {
 		if _, err := s.ExtendDelivery(t.Context(), "demo", testSubID, agentActor, ExtendInput{EventID: testEventID, LeaseToken: testToken1, VisibilityMs: vis}); !errors.Is(err, ErrInvalid) {
 			t.Errorf("ExtendDelivery(vis=%d) = %v, want ErrInvalid", vis, err)
 		}

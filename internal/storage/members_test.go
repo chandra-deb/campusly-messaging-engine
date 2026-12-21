@@ -87,10 +87,6 @@ func deleteGroupWrites(creator, key, hash driver.Value) []sqlStep {
 	}
 	steps = append(steps, queryStep("DELETE FROM conversations WHERE app=$1 AND id=$2 RETURNING provision_creator, client_key, provision_hash",
 		args, creator, key, hash))
-	if key != nil {
-		steps = append(steps, sqlStep{op: "exec", statement: `INSERT INTO retired_provision_keys(app,provision_creator,client_key,provision_hash)
- VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, args: []driver.Value{"demo", creator, key, hash}, affected: 1})
-	}
 	steps = append(steps,
 		queryStep(`INSERT INTO durable_events(app,event_type,conversation,conversation_kind,seq,created_at)
  VALUES ($1,'conversation.deleted.v1',$2,'group',$3,statement_timestamp()) RETURNING insert_order`,
@@ -99,6 +95,10 @@ func deleteGroupWrites(creator, key, hash driver.Value) []sqlStep {
  SELECT $1,$2,p FROM unnest($3::text[]) AS t(p)`,
 			args: []driver.Value{int64(9), "demo", `{"agent:b","human:a"}`}, affected: 2},
 	)
+	if key != nil {
+		steps = append(steps, sqlStep{op: "exec", statement: `INSERT INTO retired_provision_keys(app,provision_creator,client_key,provision_hash)
+ VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, args: []driver.Value{"demo", creator, key, hash}, affected: 1})
+	}
 	return steps
 }
 

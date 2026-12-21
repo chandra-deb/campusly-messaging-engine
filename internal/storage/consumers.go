@@ -30,7 +30,7 @@ const (
 	minConsumerVisibilityMs         = 1000
 	maxConsumerVisibilityMs         = 300000
 	defaultConsumerLeaseLimit       = 10
-	maxConsumerLeaseLimit           = 100
+	maxConsumerLeaseLimit           = 50
 	maxConsumerAckBatch             = 100
 	maxConsumerRetryAfterMs         = 300000
 	defaultConsumerRetryBackoffBase = 500 * time.Millisecond
@@ -89,7 +89,7 @@ type Subscription struct {
 }
 
 type LeaseOptions struct {
-	MaxEvents    int `json:"max_events,omitempty"`
+	MaxEvents    int `json:"limit,omitempty"`
 	VisibilityMs int `json:"visibility_ms,omitempty"`
 }
 
@@ -207,7 +207,11 @@ type normalizedSubscriptionCreate struct {
 
 func (in SubscriptionCreate) normalize() (normalizedSubscriptionCreate, error) {
 	var out normalizedSubscriptionCreate
-	if !consumerNamePattern.MatchString(in.Name) {
+	name := in.Name
+	if name == "" {
+		name = "default"
+	}
+	if !consumerNamePattern.MatchString(name) {
 		return out, ErrInvalid
 	}
 	scopeKind := in.ScopeKind
@@ -217,14 +221,28 @@ func (in SubscriptionCreate) normalize() (normalizedSubscriptionCreate, error) {
 	if scopeKind != "member" {
 		return out, ErrInvalid
 	}
-	if in.StartMode != "head" && in.StartMode != "join_floor" {
+	startMode := in.StartMode
+	if startMode == "" {
+		startMode = "head"
+	}
+	if startMode != "head" && startMode != "join_floor" {
 		return out, ErrInvalid
 	}
-	if len(in.EventTypes) < 1 || len(in.EventTypes) > 16 {
+	rawTypes := in.EventTypes
+	if rawTypes == nil {
+		rawTypes = []string{
+			"conversation.deleted.v1",
+			"member.added.v1",
+			"member.removed.v1",
+			"message.created.v1",
+			"message.redacted.v1",
+		}
+	}
+	if len(rawTypes) < 1 || len(rawTypes) > 16 {
 		return out, ErrInvalid
 	}
-	eventTypes := make([]string, len(in.EventTypes))
-	copy(eventTypes, in.EventTypes)
+	eventTypes := make([]string, len(rawTypes))
+	copy(eventTypes, rawTypes)
 	for _, et := range eventTypes {
 		if !supportedDurableEventType[et] {
 			return out, ErrInvalid
@@ -251,10 +269,10 @@ func (in SubscriptionCreate) normalize() (normalizedSubscriptionCreate, error) {
 		return out, ErrInvalid
 	}
 	return normalizedSubscriptionCreate{
-		name:                in.Name,
+		name:                name,
 		scopeKind:           scopeKind,
 		eventTypes:          eventTypes,
-		startMode:           in.StartMode,
+		startMode:           startMode,
 		maxAttempts:         maxAttempts,
 		defaultVisibilityMs: visibilityMs,
 	}, nil
@@ -430,19 +448,16 @@ func lockAndDrainAppStream(ctx context.Context, tx *sql.Tx, app string, batchLim
 	).Scan(&lastEventSeq, &trimSeq); err != nil {
 		return 0, 0, err
 	}
-	var total int64
-	for total < maxSequenceDrainTotal {
-		limit := batchLimit
-		if remaining := int(maxSequenceDrainTotal - total); limit > remaining {
-			limit = remaining
+	for {
+		if err = ctx.Err(); err != nil {
+			return 0, 0, err
 		}
-		assigned, err := assignUnsequencedTx(ctx, tx, app, lastEventSeq, limit)
+		assigned, err := assignUnsequencedTx(ctx, tx, app, lastEventSeq, batchLimit)
 		if err != nil {
 			return 0, 0, err
 		}
 		if assigned > 0 {
 			lastEventSeq += assigned
-			total += assigned
 			if _, err = tx.ExecContext(ctx,
 				"UPDATE app_event_streams SET last_event_seq=$2, updated_at=statement_timestamp() WHERE app=$1",
 				app, lastEventSeq,
@@ -450,7 +465,7 @@ func lockAndDrainAppStream(ctx context.Context, tx *sql.Tx, app string, batchLim
 				return 0, 0, err
 			}
 		}
-		if assigned < int64(limit) {
+		if assigned < int64(batchLimit) {
 			break
 		}
 	}
@@ -855,7 +870,7 @@ SELECT COUNT(*)::bigint, COALESCE(MAX(event_seq), 0)::bigint FROM matched`,
 		}
 		if matchedCount >= consumerMaterializeBatchLimit {
 			result.ScanSeq = maxMatchedSeq
-			result.HasMore = true
+			result.HasMore = result.ScanSeq < lastEventSeq
 		} else {
 			result.ScanSeq = lastEventSeq
 		}
@@ -1125,17 +1140,23 @@ ORDER BY r.event_seq ASC`, sub.id, remaining, app, sub.principal)
 
 	if !result.HasMore && (len(result.Deliveries) == maxEvents || round == maxConsumerReselectRounds) {
 		var more bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
-  SELECT 1 FROM consumer_deliveries d
-  WHERE d.subscription_id = $1
-    AND d.state = 'pending'
-    AND d.next_attempt_at <= statement_timestamp()
-    AND NOT EXISTS (
-      SELECT 1 FROM consumer_deliveries b
-      WHERE b.subscription_id = $1
-        AND b.state = 'leased'
-        AND b.conversation = d.conversation
-    )
+		if err := tx.QueryRowContext(ctx, `WITH busy_rooms AS (
+  SELECT DISTINCT conversation
+  FROM consumer_deliveries
+  WHERE subscription_id = $1 AND state = 'leased'
+),
+room_heads AS (
+  SELECT DISTINCT ON (conversation)
+    state, next_attempt_at
+  FROM consumer_deliveries
+  WHERE subscription_id = $1
+    AND state IN ('pending', 'leased')
+    AND conversation NOT IN (SELECT conversation FROM busy_rooms)
+  ORDER BY conversation, event_seq ASC
+)
+SELECT EXISTS (
+  SELECT 1 FROM room_heads
+  WHERE state = 'pending' AND next_attempt_at <= statement_timestamp()
 )`, sub.id).Scan(&more); err != nil {
 			return empty, err
 		}
@@ -1276,11 +1297,15 @@ func (s Store) NackDelivery(ctx context.Context, app, subID string, actor identi
 		!uuidPattern.MatchString(input.EventID) || !uuidPattern.MatchString(input.LeaseToken) {
 		return NackResult{}, ErrInvalid
 	}
-	if input.Action != "retry" && input.Action != "quarantine" {
+	action := input.Action
+	if action == "" {
+		action = "retry"
+	}
+	if action != "retry" && action != "quarantine" {
 		return NackResult{}, ErrInvalid
 	}
 	if input.RetryAfterMs != nil {
-		if input.Action != "retry" || *input.RetryAfterMs < 0 || *input.RetryAfterMs > maxConsumerRetryAfterMs {
+		if action != "retry" || *input.RetryAfterMs < 0 || *input.RetryAfterMs > maxConsumerRetryAfterMs {
 			return NackResult{}, ErrInvalid
 		}
 	}
@@ -1315,7 +1340,7 @@ func (s Store) NackDelivery(ctx context.Context, app, subID string, actor identi
 
 	errCode := sql.NullString{String: input.ErrorCode, Valid: input.ErrorCode != ""}
 	out := NackResult{EventID: input.EventID}
-	if input.Action == "quarantine" || attemptCount >= sub.maxAttempts {
+	if action == "quarantine" || attemptCount >= sub.maxAttempts {
 		res, err := tx.ExecContext(ctx, `UPDATE consumer_deliveries
  SET state='quarantined',
      next_attempt_at=NULL,
@@ -1380,7 +1405,7 @@ func (s Store) NackDelivery(ctx context.Context, app, subID string, actor identi
 func (s Store) ExtendDelivery(ctx context.Context, app, subID string, actor identity.Principal, input ExtendInput) (ExtendResult, error) {
 	if !validAgentCall(s, app, actor) || !uuidPattern.MatchString(subID) ||
 		!uuidPattern.MatchString(input.EventID) || !uuidPattern.MatchString(input.LeaseToken) ||
-		input.VisibilityMs < minConsumerVisibilityMs || input.VisibilityMs > maxConsumerVisibilityMs {
+		(input.VisibilityMs != 0 && (input.VisibilityMs < minConsumerVisibilityMs || input.VisibilityMs > maxConsumerVisibilityMs)) {
 		return ExtendResult{}, ErrInvalid
 	}
 
@@ -1395,13 +1420,18 @@ func (s Store) ExtendDelivery(ctx context.Context, app, subID string, actor iden
 		return ExtendResult{}, err
 	}
 
+	visibilityMs := input.VisibilityMs
+	if visibilityMs == 0 {
+		visibilityMs = sub.defaultVisibilityMs
+	}
+
 	var leasedUntil time.Time
 	err = tx.QueryRowContext(ctx, `UPDATE consumer_deliveries
  SET leased_until=GREATEST(leased_until, statement_timestamp() + ($4 * interval '1 microsecond')),
      updated_at=statement_timestamp()
  WHERE subscription_id=$1 AND event_id=$2::uuid AND state='leased' AND lease_token=$3::uuid
  RETURNING leased_until`,
-		sub.id, input.EventID, input.LeaseToken, int64(input.VisibilityMs)*1000,
+		sub.id, input.EventID, input.LeaseToken, int64(visibilityMs)*1000,
 	).Scan(&leasedUntil)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ExtendResult{}, ErrLeaseLost

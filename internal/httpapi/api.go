@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"mime"
 	"net/http"
 	"net/url"
@@ -784,7 +785,11 @@ func writeConsumerMetrics(out io.Writer, a *API, s storage.ConsumerStats) {
 	gauge("subscriptions", "Durable consumer subscriptions.", s.Subscriptions)
 	gauge("unsequenced_events", "Durable events awaiting sequencing.", s.UnsequencedEvents)
 	gauge("lag_events", "Total durable consumer lag in events.", s.LagEvents)
-	gauge("oldest_pending_age_seconds", "Age of the oldest pending delivery in seconds.", s.OldestPendingAgeSeconds)
+	age := s.OldestPendingAgeSeconds
+	if math.IsNaN(age) || math.IsInf(age, 0) || age < 0 {
+		age = 0
+	}
+	gauge("oldest_pending_age_seconds", "Age of the oldest pending delivery in seconds.", strconv.FormatFloat(age, 'f', -1, 64))
 	gauge("active_leases", "Active durable consumer leases.", s.ActiveLeases)
 	gauge("quarantined_events", "Quarantined durable deliveries.", s.QuarantinedEvents)
 	gauge("expired_subscriptions", "Subscriptions with an expired cursor.", s.ExpiredSubscriptions)

@@ -1321,8 +1321,8 @@ components:
         target_principal:
           allOf: [{ $ref: '#/components/schemas/PrincipalString' }]
           description: >-
-            Target principal for lifecycle events captured in `durable_event_targets`; omitted for
-            content events.
+            Target principal for `member.added.v1` and `member.removed.v1`; omitted for content
+            events and `conversation.deleted.v1`.
         message:
           allOf: [{ $ref: '#/components/schemas/Message' }]
           description: >-

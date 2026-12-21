@@ -17,7 +17,10 @@ import struct
 import sys
 import threading
 import time
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:
+    tomllib = None
 import unittest
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -2893,6 +2896,7 @@ class DurableConsumerTest(unittest.TestCase):
             "leased": 2,
             "acked": 2,
             "nacked": 0,
+            "lease_lost": 0,
             "unknown": 0,
             "has_more": False,
             "ack_seq": 10,
@@ -2980,6 +2984,7 @@ class DurableConsumerTest(unittest.TestCase):
             "leased": 5,
             "acked": 1,
             "nacked": 4,
+            "lease_lost": 0,
             "unknown": 0,
             "has_more": False,
             "ack_seq": 11,
@@ -3038,6 +3043,7 @@ class DurableConsumerTest(unittest.TestCase):
             "leased": 2,
             "acked": 2,
             "nacked": 0,
+            "lease_lost": 0,
             "unknown": 1,
             "has_more": False,
             "ack_seq": 10,
@@ -3362,11 +3368,14 @@ class DurableConsumerHTTPServerTest(unittest.TestCase):
 
         with ScriptedSubscriptionHTTPServer(handler) as server:
             client = Client(server.base, lambda: "unused-provider-token")
+            token_lock = threading.Lock()
             token_calls = []
 
             def token_provider():
-                token_calls.append("agent-token")
-                return "agent-token"
+                with token_lock:
+                    tok = f"agent-token-{len(token_calls) + 1}"
+                    token_calls.append(tok)
+                    return tok
 
             def on_batch(deliveries):
                 self.assertEqual(
@@ -3374,22 +3383,26 @@ class DurableConsumerHTTPServerTest(unittest.TestCase):
                 self.assertTrue(
                     extend_seen.wait(timeout=2.0),
                     "heartbeat extend request did not reach server")
+                # Mutating the list passed to on_batch must not affect heartbeat or ACK.
+                deliveries.clear()
                 return None
 
             consumer = DurableConsumer(
                 client, SUBSCRIPTION_ID, token_provider, on_batch,
-                heartbeat_interval=0.01, visibility_ms=40000)
+                heartbeat_interval=0.01, visibility_ms=40000,
+                ack_retry_delay=0)
             summary = consumer.run_once()
             self.assertTrue(ack_seen.is_set())
             self.assertEqual(summary, {
                 "leased": 1,
                 "acked": 1,
                 "nacked": 0,
+                "lease_lost": 0,
                 "unknown": 0,
                 "has_more": False,
                 "ack_seq": 5,
             })
-            self.assertEqual(token_calls, ["agent-token"])
+            self.assertGreaterEqual(len(token_calls), 3)
             paths = [request["path"] for request in server.requests]
             self.assertEqual(
                 paths[0],
@@ -3399,9 +3412,14 @@ class DurableConsumerHTTPServerTest(unittest.TestCase):
                 f"/v1/subscriptions/{SUBSCRIPTION_ID}/ack")
             self.assertTrue(
                 any(path.endswith("/extend") for path in paths[1:-1]))
-            for request in server.requests:
-                self.assertEqual(
-                    request["authorization"], "Bearer agent-token")
+            # Every outbound request received a freshly provisioned token.
+            self.assertEqual(server.requests[0]["authorization"], "Bearer agent-token-1")
+            self.assertNotEqual(
+                server.requests[1]["authorization"],
+                server.requests[0]["authorization"])
+            self.assertNotEqual(
+                server.requests[-1]["authorization"],
+                server.requests[0]["authorization"])
             self.assertEqual(
                 server.requests[0]["body"],
                 {"limit": 10, "visibility_ms": 40000})
@@ -3411,6 +3429,76 @@ class DurableConsumerHTTPServerTest(unittest.TestCase):
                     "event_id": DURABLE_EVENT_ID,
                     "lease_token": DURABLE_LEASE_TOKEN,
                 }]})
+
+    def test_unknown_or_duplicate_dispositions_fail_closed_and_nack_all(self):
+        deliveries = [
+            durable_delivery("e1", "lease-e1"),
+            durable_delivery("e2", "lease-e2"),
+        ]
+        for bad_return in [
+            {"e1_typo": "retry"},
+            [{"event_id": "e1", "action": "ack"}, {"event_id": "e1", "action": "retry"}],
+            [("e1", "ack"), ("e_unknown", "retry")],
+        ]:
+            client = ScriptedDurableClient([lease_response(deliveries)])
+            with self.assertRaises(ValueError):
+                DurableConsumer(
+                    client, SUBSCRIPTION_ID, lambda: "agent-token",
+                    lambda _b, ret=bad_return: ret, ack_retry_delay=0
+                ).run_once()
+            self.assertEqual(client.ack_calls, [])
+            self.assertEqual(
+                [c["event_id"] for c in client.nack_calls], ["e1", "e2"])
+
+    def test_dedupe_deliveries_empty_and_invalid_event_id(self):
+        self.assertEqual(dedupe_deliveries([], lambda _id: False), ([], []))
+        for bad in ({}, {"event_id": None}, {"event_id": ""}, {"event_id": 123}):
+            with self.assertRaises(ValueError):
+                dedupe_deliveries([bad], lambda _id: False)
+
+    def test_partial_lease_lost_counted_in_summary_and_heartbeat_drops_lost(self):
+        deliveries = [
+            durable_delivery("e1", "lease-e1"),
+            durable_delivery("e2", "lease-e2"),
+        ]
+        client = ScriptedDurableClient([lease_response(deliveries)])
+        client.ack_responses.append({
+            "results": [
+                {"event_id": "e1", "status": "acked"},
+                {"event_id": "e2", "status": "lease_lost"},
+            ],
+            "ack_seq": 9,
+        })
+        summary = DurableConsumer(
+            client, SUBSCRIPTION_ID, lambda: "agent-token",
+            lambda _b: None, ack_retry_delay=0
+        ).run_once()
+        self.assertEqual(summary["acked"], 1)
+        self.assertEqual(summary["lease_lost"], 1)
+
+        # Heartbeat drops a delivery after LeaseLostError instead of hammering 409.
+        extend_attempts = []
+        done = threading.Event()
+
+        class DropOnLostClient:
+            def extend_delivery(self, token, sub_id, event_id, lease_token, visibility_ms=None):
+                extend_attempts.append(event_id)
+                if len(extend_attempts) >= 2:
+                    done.set()
+                raise LeaseLostError(409, "lease_lost")
+
+        consumer = DurableConsumer(
+            DropOnLostClient(), SUBSCRIPTION_ID, lambda: "tok", lambda _b: None,
+            heartbeat_interval=0.005)
+        stop = threading.Event()
+        thread = threading.Thread(
+            target=consumer._heartbeat_loop,
+            args=((("e1", "t1"), ("e2", "t2")), stop))
+        thread.start()
+        self.assertTrue(done.wait(timeout=2.0))
+        thread.join(timeout=2.0)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(extend_attempts, ["e1", "e2"])
 
     def test_in_process_http_server_cursor_expired_fails_closed(self):
         def handler(record):
@@ -3436,6 +3524,7 @@ class DurableConsumerHTTPServerTest(unittest.TestCase):
 
 
 class PythonPackagingTest(unittest.TestCase):
+    @unittest.skipIf(tomllib is None, "tomllib requires Python 3.11+")
     def test_pyproject_zero_dependencies_and_module(self):
         with (ROOT / "sdk" / "python" / "pyproject.toml").open("rb") as handle:
             config = tomllib.load(handle)

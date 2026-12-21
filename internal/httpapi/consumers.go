@@ -32,9 +32,8 @@ var supportedConsumerEventTypes = map[string]bool{
 	"member.removed.v1":       true,
 }
 
-func requireNoQuery(rawQuery string) error {
-	q, err := url.ParseQuery(rawQuery)
-	if err != nil || len(q) != 0 {
+func requireNoQuery(u *url.URL) error {
+	if u.ForceQuery || u.RawQuery != "" {
 		return storage.ErrInvalid
 	}
 	return nil
@@ -129,7 +128,7 @@ func (a *API) createSubscription(w http.ResponseWriter, r *http.Request, c *iden
 }
 
 func (a *API) listSubscriptions(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
-	if err := requireNoQuery(r.URL.RawQuery); err != nil {
+	if err := requireNoQuery(r.URL); err != nil {
 		return 0, err
 	}
 	if a.Store == nil {
@@ -152,7 +151,7 @@ func (a *API) listSubscriptions(w http.ResponseWriter, r *http.Request, c *ident
 }
 
 func (a *API) getSubscription(w http.ResponseWriter, r *http.Request, c *identity.Claims) (int, error) {
-	if err := requireNoQuery(r.URL.RawQuery); err != nil {
+	if err := requireNoQuery(r.URL); err != nil {
 		return 0, err
 	}
 	if a.Store == nil {
@@ -347,12 +346,6 @@ func (a *API) extendDelivery(w http.ResponseWriter, r *http.Request, c *identity
 	visibilityMs := 0
 	if req.VisibilityMs != nil {
 		visibilityMs = *req.VisibilityMs
-	} else {
-		sub, err := a.Store.GetSubscription(r.Context(), c.App, r.PathValue("sub_id"), c.Principal())
-		if err != nil {
-			return 0, err
-		}
-		visibilityMs = sub.DefaultVisibilityMs
 	}
 	result, err := a.Store.ExtendDelivery(r.Context(), c.App, r.PathValue("sub_id"), c.Principal(), storage.ExtendInput{
 		EventID:      req.EventID,

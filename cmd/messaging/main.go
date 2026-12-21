@@ -645,16 +645,31 @@ func runWorker(ctx context.Context, db *sql.DB, getenv func(string) string) erro
 	slog.Info("messaging worker listening", "address", wcfg.listenAddr)
 
 	waitLoops := func() error {
-		drained, workerErr := waitWorker(workerDone, wcfg.outbox.DrainTimeout+time.Second)
-		trimmed, retentionErr := waitWorker(retentionDone, 2*time.Second)
-		if !drained {
-			return &opError{reason: "worker drain timed out", err: context.DeadlineExceeded}
+		budget := wcfg.outbox.DrainTimeout + time.Second
+		if budget < 2*time.Second {
+			budget = 2 * time.Second
+		}
+		timer := time.NewTimer(budget)
+		defer timer.Stop()
+		var workerErr, retentionErr error
+		var workerFinished, retentionFinished bool
+		for !workerFinished || !retentionFinished {
+			select {
+			case err := <-workerDone:
+				workerErr = err
+				workerFinished = true
+			case err := <-retentionDone:
+				retentionErr = err
+				retentionFinished = true
+			case <-timer.C:
+				if !workerFinished {
+					return &opError{reason: "worker drain timed out", err: context.DeadlineExceeded}
+				}
+				return &opError{reason: "retention drain timed out", err: context.DeadlineExceeded}
+			}
 		}
 		if workerErr != nil {
 			return &opError{reason: "worker loop failed", err: workerErr}
-		}
-		if !trimmed {
-			return &opError{reason: "retention drain timed out", err: context.DeadlineExceeded}
 		}
 		if retentionErr != nil {
 			return &opError{reason: "retention loop failed", err: retentionErr}
@@ -667,11 +682,15 @@ func runWorker(ctx context.Context, db *sql.DB, getenv func(string) string) erro
 		workerCancel()
 		drain, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		if err := srv.Shutdown(drain); err != nil {
+		shutErr := srv.Shutdown(drain)
+		if shutErr != nil {
 			_ = srv.Close()
-			return &opError{reason: "worker shutdown failed", err: err}
 		}
-		return waitLoops()
+		loopErr := waitLoops()
+		if shutErr != nil {
+			return &opError{reason: "worker shutdown failed", err: shutErr}
+		}
+		return loopErr
 	case err = <-srvDone:
 		workerCancel()
 		loopErr := waitLoops()
@@ -821,9 +840,12 @@ func runEdge(ctx context.Context, db *sql.DB, getenv func(string) string) error 
 
 func runSweepBatches(ctx context.Context, cfg sweepConfig, store sweepStore, out io.Writer) error {
 	summary := sweepSummary{}
+	const batchTimeout = 30 * time.Second
 	if cfg.eventTTL > 0 {
 		for batch := 0; batch < cfg.maxBatches; batch++ {
-			deleted, trimSeq, err := store.SweepDurableEvents(ctx, cfg.app, cfg.eventTTL, cfg.batchSize)
+			bctx, cancel := context.WithTimeout(ctx, batchTimeout)
+			deleted, trimSeq, err := store.SweepDurableEvents(bctx, cfg.app, cfg.eventTTL, cfg.batchSize)
+			cancel()
 			if err != nil {
 				return &opError{reason: "event retention sweep failed", err: err}
 			}
@@ -836,7 +858,9 @@ func runSweepBatches(ctx context.Context, cfg sweepConfig, store sweepStore, out
 	}
 	if cfg.deliveryTTL > 0 {
 		for batch := 0; batch < cfg.maxBatches; batch++ {
-			deleted, err := store.SweepTerminalDeliveries(ctx, cfg.app, cfg.deliveryTTL, cfg.batchSize)
+			bctx, cancel := context.WithTimeout(ctx, batchTimeout)
+			deleted, err := store.SweepTerminalDeliveries(bctx, cfg.app, cfg.deliveryTTL, cfg.batchSize)
+			cancel()
 			if err != nil {
 				return &opError{reason: "delivery retention sweep failed", err: err}
 			}

@@ -141,7 +141,10 @@ func (w *Worker) sweepRetention(parent context.Context) {
 			}
 		}
 	}
-	if w.retention.DeliveryTTL > 0 && parent.Err() == nil {
+	if w.retention.DeliveryTTL > 0 {
+		if parent.Err() != nil {
+			return
+		}
 		deleted, err := w.retentionStore.SweepTerminalDeliveries(ctx, w.retention.App, w.retention.DeliveryTTL, w.retention.BatchSize)
 		if err != nil {
 			if parent.Err() != nil {
