@@ -24,8 +24,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from smoke import BASE, client, ready
 from messaging import (
-    Client, LiveSubscription, MessagingError, RoomSyncer, WebSocketClosed,
-    WebSocketConnection, WebSocketError,
+    Client, CursorExpiredError, DurableConsumer, LeaseLostError, LiveSubscription,
+    MessagingError, NotQuarantinedError, RoomSyncer, WebSocketClosed,
+    WebSocketConnection, WebSocketError, dedupe_deliveries,
 )
 
 
@@ -76,13 +77,16 @@ CONVERSATION_LOCK_WAIT = ("wait_event IN ('transactionid','tuple') "
                           "AND query LIKE 'SELECT % FROM conversations % FOR UPDATE'")
 MIGRATION_FILES = (
     "001_foundation.sql", "002_group_manager_lookup.sql", "003_invitations_discovery_provisioning.sql",
-    "004_outbox_worker_lease.sql", "005_engine_readiness.sql",
+    "004_outbox_worker_lease.sql", "005_engine_readiness.sql", "006_durable_consumers.sql",
 )
 PUBLIC_TABLES = (
-    "conversations", "invitations", "members", "messages", "outbox",
+    "app_event_streams", "consumer_deliveries", "consumer_subscriptions", "conversations",
+    "durable_event_targets", "durable_events", "invitations", "members", "messages", "outbox",
     "retired_provision_keys", "schema_versions",
 )
-# Tables that hold rows belonging to one conversation.
+# Tables that hold rows belonging to one conversation. durable_events is
+# deliberately absent: it has no foreign key to conversations and survives
+# DeleteGroup so conversation.deleted.v1 can be delivered.
 ROOM_TABLES = ("conversations", "members", "invitations", "messages", "outbox")
 TIMESTAMP_PATTERN = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$"
 OUTBOX_METRICS = (
@@ -611,7 +615,7 @@ class Foundation(MessagingTests):
                     res = run.result()
                     self.assertEqual(res.returncode, 0, res.stderr)
 
-            self.assert_schema_v5(scratch_db)
+            self.assert_schema_v6(scratch_db)
 
             self.assertEqual(sql("""
                 SELECT column_name, data_type, is_nullable, coalesce(column_default, '')
@@ -917,12 +921,147 @@ class Foundation(MessagingTests):
 
             self.assertEqual(sql("SELECT * FROM schema_versions WHERE version < 5 ORDER BY version;",
                                  database=scratch_db), old_registry)
-            self.assert_schema_v5(scratch_db)
+            self.assert_schema_v6(scratch_db)
             state = self.database_snapshot(scratch_db)
             res = subprocess.run(migrate, env=env, capture_output=True, text=True, timeout=45)
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertEqual(self.database_snapshot(scratch_db), state)
-            self.assert_schema_v5(scratch_db)
+            self.assert_schema_v6(scratch_db)
+        finally:
+            sql(f"DROP DATABASE IF EXISTS {scratch_db} WITH (FORCE);", database="postgres")
+
+    def test_v5_to_v6_upgrade(self):
+        scratch_db = f"scratch_{uuid.uuid4().hex[:12]}"
+        main, other_room = (str(uuid.uuid4()) for _ in range(2))
+        migrations = [(MIGRATION_DIR / name).read_text(encoding="utf-8")
+                      for name in MIGRATION_FILES[:5]]
+        versions = ", ".join(f"({i}, '{hashlib.sha256(ddl.encode()).hexdigest()}')"
+                             for i, ddl in enumerate(migrations, start=1))
+        sql(f"CREATE DATABASE {scratch_db} OWNER messaging;", database="postgres")
+        try:
+            sql(f"""
+                BEGIN;
+                SET LOCAL ROLE messaging;
+                {''.join(migrations)}
+                CREATE TABLE schema_versions (
+                    version integer PRIMARY KEY, checksum text, applied_at timestamptz NOT NULL DEFAULT now()
+                );
+                INSERT INTO schema_versions(version,checksum) VALUES {versions};
+                INSERT INTO conversations(app,id,kind,visibility,admission,last_seq,created_at,last_activity_at) VALUES
+                    ('demo','{main}','group','private','managed',3,
+                     '2026-01-01 00:00:00+00','2026-01-02 03:04:08.123456+00'),
+                    ('other','{other_room}','group','private','managed',1,
+                     '2026-01-01 00:00:00+00','2026-01-02 03:04:09.123456+00');
+                INSERT INTO members(app,conversation,principal,role,read_seq,joined_at) VALUES
+                    ('demo','{main}','human:a','manager',3,'2026-01-01 00:00:00+00'),
+                    ('demo','{main}','human:b','member',1,'2026-01-01 00:00:00+00'),
+                    ('demo','{main}','agent:c','member',0,'2026-01-01 00:00:00+00'),
+                    ('other','{other_room}','human:a','manager',1,'2026-01-01 00:00:00+00');
+                INSERT INTO messages(app,conversation,seq,sender,client_key,body,created_at,redacted_at,reply_to_seq,mentions,metadata,send_hash) VALUES
+                    ('demo','{main}',1,'human:a','v5-redacted',NULL,
+                     '2026-01-02 03:04:05.123456+00','2026-01-02 03:04:06.123456+00',
+                     NULL,'{{}}'::text[],NULL,repeat('a',64)),
+                    ('demo','{main}',2,'human:b','v5-reply','v5 reply body',
+                     '2026-01-02 03:04:07.123456+00',NULL,
+                     1,'{{human:a,agent:c}}'::text[],'{{"source":"v5","n":9007199254740991}}'::jsonb,repeat('b',64)),
+                    ('demo','{main}',3,'human:a','v5-plain','v5 final',
+                     '2026-01-02 03:04:08.123456+00',NULL,NULL,'{{}}'::text[],NULL,repeat('c',64)),
+                    ('other','{other_room}',1,'human:a','v5-other','other app message',
+                     '2026-01-02 03:04:09.123456+00',NULL,NULL,'{{}}'::text[],NULL,repeat('d',64));
+                INSERT INTO outbox(app,conversation,seq,event_type,created_at,published_at,next_attempt_at) VALUES
+                    ('demo','{main}',1,'message.created.v1',
+                     '2026-01-02 03:04:05.123456+00','2026-01-02 03:04:05.500000+00',NULL),
+                    ('demo','{main}',1,'message.redacted.v1',
+                     '2026-01-02 03:04:06.123456+00',NULL,'2026-01-02 03:04:06.123456+00'),
+                    ('demo','{main}',2,'message.created.v1',
+                     '2026-01-02 03:04:07.123456+00',NULL,'2026-01-02 03:04:07.123456+00'),
+                    ('demo','{main}',3,'message.created.v1',
+                     '2026-01-02 03:04:08.123456+00',NULL,'2026-01-02 03:04:08.123456+00'),
+                    ('other','{other_room}',1,'message.created.v1',
+                     '2026-01-02 03:04:09.123456+00',NULL,'2026-01-02 03:04:09.123456+00');
+                COMMIT;
+            """, database=scratch_db)
+            old_registry = sql("SELECT * FROM schema_versions ORDER BY version;", database=scratch_db)
+            before = self.legacy_rows(scratch_db)
+            self.assertEqual([len(rows) for rows in before.values()], [2, 4, 4, 5])
+            self.assert_rejects_schema(scratch_db, 5, ("api", "worker", "edge", "sweep"))
+
+            env = {**os.environ, "DATABASE_URL": scratch_database_url(scratch_db)}
+            migrate = COMPOSE + ["run", "--rm", "--no-deps", "-T", "-e", "DATABASE_URL", "migrate"]
+            res = subprocess.run(migrate, env=env, capture_output=True, text=True, timeout=45)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assert_schema_v6(scratch_db)
+            self.assertEqual(self.legacy_rows(scratch_db), before)
+            self.assertEqual(sql("SELECT count(*) FROM members WHERE joined_seq <> 0;",
+                                 database=scratch_db), "0")
+            self.assertEqual(sql("""
+                SELECT app, last_event_seq, trim_seq FROM app_event_streams ORDER BY app COLLATE "C";
+            """, database=scratch_db).splitlines(), ["demo|0|0", "other|0|0"])
+            self.assertEqual(sql("SELECT count(*) FROM durable_events;", database=scratch_db), "0")
+
+            with self.disposable_api(database=scratch_db, app="demo") as base:
+                alice = self.app_client(base, "demo", "human", "a", "send history")
+                page = alice.history_page(main)
+                self.assertEqual(page["last_seq"], 3)
+                self.assertEqual([message["seq"] for message in page["messages"]], [1, 2, 3])
+                tombstone, reply, plain = page["messages"]
+                self.assertEqual(set(tombstone), {"id", "seq", "sender", "created_at", "redacted_at"})
+                self.assertEqual(
+                    (tombstone["seq"], tombstone["sender"], tombstone["created_at"],
+                     tombstone["redacted_at"]),
+                    (1, "human:a", "2026-01-02T03:04:05.123456Z", "2026-01-02T03:04:06.123456Z"),
+                )
+                self.assertEqual(
+                    (reply["seq"], reply["sender"], reply["text"], reply["reply_to_seq"],
+                     reply["mentions"], reply["metadata"], reply["created_at"]),
+                    (2, "human:b", "v5 reply body", 1, ["human:a", "agent:c"],
+                     {"source": "v5", "n": 9007199254740991}, "2026-01-02T03:04:07.123456Z"),
+                )
+                self.assertEqual(
+                    (plain["seq"], plain["sender"], plain["text"]),
+                    (3, "human:a", "v5 final"),
+                )
+
+                agent = self.app_client(base, "demo", "agent", "c", "events:consume send history")
+                sent = alice.send(main, "v6-first", "after upgrade")
+                self.assertEqual((sent["seq"], sent["sender"], sent["text"]),
+                                 (4, "human:a", "after upgrade"))
+                self.assertEqual(sql("SELECT count(*) FROM durable_events;", database=scratch_db), "1")
+                status, subscription = self.http_response(
+                    agent, "POST", "/v1/subscriptions",
+                    json.dumps({"name": "upgrade-sub", "start_mode": "join_floor"}).encode(),
+                )
+                self.assertEqual(status, 201, subscription)
+                self.assertEqual(
+                    (subscription["principal"], subscription["start_mode"], subscription["start_seq"],
+                     subscription["trim_seq"], subscription["created_head_seq"],
+                     subscription["scan_seq"], subscription["ack_seq"],
+                     subscription["last_event_seq"]),
+                    ("agent:c", "join_floor", 0, 0, 1, 0, 0, 1),
+                )
+                lease = agent.lease_deliveries(agent.token(), subscription["id"], limit=10)
+                self.assertEqual(len(lease["deliveries"]), 1, lease)
+                delivered = lease["deliveries"][0]
+                outbox_id = sql(f"""
+                    SELECT id FROM outbox WHERE app='demo' AND conversation='{main}'
+                      AND seq=4 AND event_type='message.created.v1';
+                """, database=scratch_db)
+                self.assertEqual(delivered["event_type"], "message.created.v1")
+                self.assertEqual(delivered["event_id"], outbox_id.lower())
+                self.assertEqual((delivered["conversation_id"], delivered["seq"]), (main, 4))
+                self.assertEqual(delivered["message"], sent)
+
+            self.assertEqual(
+                sql("SELECT * FROM schema_versions WHERE version < 6 ORDER BY version;",
+                    database=scratch_db),
+                old_registry,
+            )
+            self.assert_schema_v6(scratch_db)
+            state = self.database_snapshot(scratch_db)
+            res = subprocess.run(migrate, env=env, capture_output=True, text=True, timeout=45)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(self.database_snapshot(scratch_db), state)
+            self.assert_schema_v6(scratch_db)
         finally:
             sql(f"DROP DATABASE IF EXISTS {scratch_db} WITH (FORCE);", database="postgres")
 
@@ -936,7 +1075,8 @@ class Foundation(MessagingTests):
         run = COMPOSE + ["run", "--rm", "--no-deps", "-T",
                          "-e", "DATABASE_URL", "-e", "APP_ID", "-e", "REDIS_URL"]
         for service in services:
-            rejected = subprocess.run(run + [service], env=env, capture_output=True, text=True, timeout=45)
+            args = ["api", "sweep"] if service == "sweep" else [service]
+            rejected = subprocess.run(run + args, env=env, capture_output=True, text=True, timeout=45)
             self.assertNotEqual(rejected.returncode, 0, f"{service} accepted an incompatible schema")
             self.assertTrue(
                 any(entry.get("reason") == "database compatibility check failed"
@@ -980,14 +1120,14 @@ class Foundation(MessagingTests):
             self.assertEqual(send_hash, legacy_send_hash(message_id, bytes.fromhex(body)), message_id)
 
     def assert_upgrade(self, database, source_version, before):
-        self.assert_rejects_schema(database, source_version, ("api", "worker", "edge"))
+        self.assert_rejects_schema(database, source_version, ("api", "worker", "edge", "sweep"))
         env = {**os.environ, "DATABASE_URL": scratch_database_url(database)}
         migrate = COMPOSE + ["run", "--rm", "--no-deps", "-T", "-e", "DATABASE_URL", "migrate"]
         first_upgrade = None
         for _ in range(2):
             res = subprocess.run(migrate, env=env, capture_output=True, text=True, timeout=45)
             self.assertEqual(res.returncode, 0, res.stderr)
-            self.assert_schema_v5(database)
+            self.assert_schema_v6(database)
             self.assert_v5_backfill(database)
             self.assertEqual(self.legacy_rows(database), before)
             self.assertEqual(sql("""
@@ -1025,7 +1165,7 @@ class Foundation(MessagingTests):
             else:
                 self.assertEqual(upgraded, first_upgrade)
 
-    def assert_schema_v5(self, database):
+    def assert_schema_v6(self, database):
         def rows(query):
             return sql(query, database=database).splitlines()
 
@@ -1035,7 +1175,8 @@ class Foundation(MessagingTests):
              for version, name in enumerate(MIGRATION_FILES, start=1)],
         )
         self.assertEqual(rows("""
-            SELECT table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY table_name;
+            SELECT table_name FROM information_schema.tables
+            WHERE table_schema='public' ORDER BY table_name::text COLLATE "C";
         """), list(PUBLIC_TABLES))
         self.assertEqual(rows("""
             SELECT column_name, data_type, is_nullable, coalesce(column_default, '')
@@ -1055,6 +1196,7 @@ class Foundation(MessagingTests):
             FROM information_schema.columns
             WHERE table_schema='public' AND (table_name = 'retired_provision_keys' OR (table_name, column_name) IN (
                 ('conversations','last_activity_at'), ('members','read_seq'), ('members','joined_at'),
+                ('members','joined_seq'),
                 ('messages','body'), ('messages','created_at'), ('messages','redacted_at'),
                 ('messages','reply_to_seq'), ('messages','mentions'), ('messages','metadata'),
                 ('messages','send_hash')))
@@ -1062,6 +1204,7 @@ class Foundation(MessagingTests):
         """), [
             "conversations|last_activity_at|timestamptz|NO|now()|",
             "members|joined_at|timestamptz|NO|now()|",
+            "members|joined_seq|int8|NO|0|",
             "members|read_seq|int8|NO|0|",
             "messages|body|text|YES||",
             "messages|created_at|timestamptz|NO|now()|",
@@ -1076,6 +1219,81 @@ class Foundation(MessagingTests):
             "retired_provision_keys|provision_hash|text|NO||C",
             "retired_provision_keys|retired_at|timestamptz|NO|now()|",
         ])
+        self.assertEqual(rows("""
+            SELECT table_name, column_name, udt_name, is_nullable, coalesce(column_default, ''),
+                   coalesce(collation_name, '')
+            FROM information_schema.columns
+            WHERE table_schema='public' AND table_name IN (
+                'app_event_streams', 'durable_events', 'durable_event_targets',
+                'consumer_subscriptions', 'consumer_deliveries')
+            ORDER BY table_name::text COLLATE "C", ordinal_position;
+        """), [
+            "app_event_streams|app|text|NO||C",
+            "app_event_streams|last_event_seq|int8|NO|0|",
+            "app_event_streams|trim_seq|int8|NO|0|",
+            "app_event_streams|trimmed_at|timestamptz|YES||",
+            "app_event_streams|updated_at|timestamptz|NO|now()|",
+            "consumer_deliveries|subscription_id|uuid|NO||",
+            "consumer_deliveries|app|text|NO||C",
+            "consumer_deliveries|event_seq|int8|NO||",
+            "consumer_deliveries|event_id|uuid|NO||",
+            "consumer_deliveries|event_type|text|NO||C",
+            "consumer_deliveries|conversation|uuid|NO||",
+            "consumer_deliveries|conversation_kind|text|NO||C",
+            "consumer_deliveries|seq|int8|NO||",
+            "consumer_deliveries|message_id|uuid|YES||",
+            "consumer_deliveries|sender|text|YES||C",
+            "consumer_deliveries|reply_to_seq|int8|YES||",
+            "consumer_deliveries|mentions|_text|NO|'{}'::text[]|C",
+            "consumer_deliveries|event_created_at|timestamptz|NO||",
+            "consumer_deliveries|state|text|NO||C",
+            "consumer_deliveries|attempt_count|int4|NO|0|",
+            "consumer_deliveries|requeue_count|int4|NO|0|",
+            "consumer_deliveries|requeued_from_terminal|bool|NO|false|",
+            "consumer_deliveries|next_attempt_at|timestamptz|YES||",
+            "consumer_deliveries|leased_until|timestamptz|YES||",
+            "consumer_deliveries|lease_token|uuid|YES||",
+            "consumer_deliveries|acked_lease_token|uuid|YES||",
+            "consumer_deliveries|last_error_code|text|YES||C",
+            "consumer_deliveries|created_at|timestamptz|NO|now()|",
+            "consumer_deliveries|updated_at|timestamptz|NO|now()|",
+            "consumer_deliveries|terminal_at|timestamptz|YES||",
+            "consumer_subscriptions|id|uuid|NO|gen_random_uuid()|",
+            "consumer_subscriptions|app|text|NO||C",
+            "consumer_subscriptions|name|text|NO||C",
+            "consumer_subscriptions|principal|text|YES||C",
+            "consumer_subscriptions|scope_kind|text|NO||C",
+            "consumer_subscriptions|event_types|_text|NO||C",
+            "consumer_subscriptions|start_mode|text|NO||C",
+            "consumer_subscriptions|start_seq|int8|NO||",
+            "consumer_subscriptions|created_head_seq|int8|NO||",
+            "consumer_subscriptions|scan_seq|int8|NO||",
+            "consumer_subscriptions|ack_seq|int8|NO||",
+            "consumer_subscriptions|max_attempts|int4|NO|5|",
+            "consumer_subscriptions|default_visibility_ms|int4|NO|30000|",
+            "consumer_subscriptions|created_at|timestamptz|NO|now()|",
+            "consumer_subscriptions|updated_at|timestamptz|NO|now()|",
+            "durable_event_targets|insert_order|int8|NO||",
+            "durable_event_targets|app|text|NO||C",
+            "durable_event_targets|principal|text|NO||C",
+            "durable_events|insert_order|int8|NO||",
+            "durable_events|event_id|uuid|NO|gen_random_uuid()|",
+            "durable_events|app|text|NO||C",
+            "durable_events|event_seq|int8|YES||",
+            "durable_events|event_type|text|NO||C",
+            "durable_events|conversation|uuid|NO||",
+            "durable_events|conversation_kind|text|NO||C",
+            "durable_events|seq|int8|NO||",
+            "durable_events|message_id|uuid|YES||",
+            "durable_events|sender|text|YES||C",
+            "durable_events|reply_to_seq|int8|YES||",
+            "durable_events|mentions|_text|NO|'{}'::text[]|C",
+            "durable_events|created_at|timestamptz|NO|now()|",
+        ])
+        self.assertEqual(rows("""
+            SELECT is_identity, identity_generation FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='durable_events' AND column_name='insert_order';
+        """), ["YES|ALWAYS"])
 
         constraints = {}
         for line in rows("""
@@ -1115,6 +1333,7 @@ class Foundation(MessagingTests):
                 "isfinite(last_activity_at)", "last_activity_at >= created_at")),
             ("members", "members_read_seq_nonnegative", ("read_seq >= 0",)),
             ("members", "members_joined_at_finite", ("isfinite(joined_at)",)),
+            ("members", "members_joined_seq_nonnegative", ("joined_seq >= 0",)),
         ):
             with self.subTest(constraint=name):
                 kind, _, _, definition = constraints[table][name]
@@ -1149,6 +1368,202 @@ class Foundation(MessagingTests):
             for fragment in fragments:
                 self.assertIn(fragment, checks[name], name)
 
+        self.assertEqual(set(constraints["app_event_streams"]), {
+            "app_event_streams_app_check", "app_event_streams_check",
+            "app_event_streams_last_event_seq_check", "app_event_streams_pkey",
+            "app_event_streams_trimmed_at_check", "app_event_streams_updated_at_check",
+        })
+        self.assertEqual(constraints["app_event_streams"]["app_event_streams_pkey"][3],
+                         "PRIMARY KEY (app)")
+        self.assertEqual(set(constraints["durable_events"]), {
+            "durable_events_app_check", "durable_events_check",
+            "durable_events_conversation_kind_check", "durable_events_created_at_check",
+            "durable_events_event_id_key", "durable_events_event_seq_check",
+            "durable_events_event_type_check", "durable_events_mentions_check",
+            "durable_events_pkey", "durable_events_sender_check",
+            "durable_events_seq_check", "durable_events_shape",
+        })
+        self.assertEqual(constraints["durable_events"]["durable_events_pkey"][3],
+                         "PRIMARY KEY (insert_order)")
+        self.assertEqual(constraints["durable_events"]["durable_events_event_id_key"][3],
+                         "UNIQUE (event_id)")
+        self.assertEqual(rows("""
+            SELECT count(*) FROM pg_constraint
+            WHERE conrelid='public.durable_events'::regclass AND contype='f';
+        """), ["0"])
+        self.assertFalse(any(kind == "f" for kind, *_ in constraints["durable_events"].values()))
+        self.assertEqual(set(constraints["durable_event_targets"]), {
+            "durable_event_targets_app_check", "durable_event_targets_insert_order_fkey",
+            "durable_event_targets_pkey", "durable_event_targets_principal_check",
+        })
+        self.assertEqual(constraints["durable_event_targets"]["durable_event_targets_pkey"][3],
+                         "PRIMARY KEY (insert_order, principal)")
+        self.assertEqual(constraints["durable_event_targets"]
+                         ["durable_event_targets_insert_order_fkey"][:3], ("f", "c", "f"))
+        self.assertIn("REFERENCES durable_events(insert_order) ON DELETE CASCADE",
+                      constraints["durable_event_targets"]
+                      ["durable_event_targets_insert_order_fkey"][3])
+        self.assertEqual(set(constraints["consumer_subscriptions"]), {
+            "consumer_subscriptions_app_check", "consumer_subscriptions_check",
+            "consumer_subscriptions_check1", "consumer_subscriptions_check2",
+            "consumer_subscriptions_created_at_check",
+            "consumer_subscriptions_default_visibility_ms_check",
+            "consumer_subscriptions_event_types_check", "consumer_subscriptions_max_attempts_check",
+            "consumer_subscriptions_name_check", "consumer_subscriptions_pkey",
+            "consumer_subscriptions_scope_kind_check",
+            "consumer_subscriptions_scope_principal", "consumer_subscriptions_start_mode_check",
+            "consumer_subscriptions_start_seq_check", "consumer_subscriptions_updated_at_check",
+        })
+        self.assertEqual(constraints["consumer_subscriptions"]["consumer_subscriptions_pkey"][3],
+                         "PRIMARY KEY (id)")
+        self.assertEqual(set(constraints["consumer_deliveries"]), {
+            "consumer_deliveries_app_check", "consumer_deliveries_attempt_count_check",
+            "consumer_deliveries_check",
+            "consumer_deliveries_conversation_kind_check", "consumer_deliveries_created_at_check",
+            "consumer_deliveries_event_created_at_check", "consumer_deliveries_event_seq_check",
+            "consumer_deliveries_event_type_check", "consumer_deliveries_last_error_code_check",
+            "consumer_deliveries_leased_until_check", "consumer_deliveries_mentions_check",
+            "consumer_deliveries_next_attempt_at_check", "consumer_deliveries_pkey",
+            "consumer_deliveries_requeue_count_check",
+            "consumer_deliveries_sender_check", "consumer_deliveries_seq_check",
+            "consumer_deliveries_state_check", "consumer_deliveries_state_machine",
+            "consumer_deliveries_subscription_id_event_id_key",
+            "consumer_deliveries_subscription_id_fkey", "consumer_deliveries_terminal_at_check",
+            "consumer_deliveries_updated_at_check",
+        })
+        self.assertEqual(constraints["consumer_deliveries"]["consumer_deliveries_pkey"][3],
+                         "PRIMARY KEY (subscription_id, event_seq)")
+        self.assertEqual(constraints["consumer_deliveries"]
+                         ["consumer_deliveries_subscription_id_event_id_key"][3],
+                         "UNIQUE (subscription_id, event_id)")
+        self.assertEqual(constraints["consumer_deliveries"]
+                         ["consumer_deliveries_subscription_id_fkey"][:3], ("f", "c", "f"))
+        self.assertIn("REFERENCES consumer_subscriptions(id) ON DELETE CASCADE",
+                      constraints["consumer_deliveries"]
+                      ["consumer_deliveries_subscription_id_fkey"][3])
+        for table, name, fragments in (
+            ("app_event_streams", "app_event_streams_app_check",
+             ("^[A-Za-z0-9._-]{1,128}$",)),
+            ("app_event_streams", "app_event_streams_last_event_seq_check",
+             ("last_event_seq >= 0",)),
+            ("app_event_streams", "app_event_streams_check",
+             ("trim_seq >= 0", "trim_seq <= last_event_seq")),
+            ("app_event_streams", "app_event_streams_trimmed_at_check",
+             ("trimmed_at IS NULL", "isfinite(trimmed_at)")),
+            ("app_event_streams", "app_event_streams_updated_at_check",
+             ("isfinite(updated_at)",)),
+            ("durable_events", "durable_events_app_check",
+             ("^[A-Za-z0-9._-]{1,128}$",)),
+            ("durable_events", "durable_events_event_seq_check",
+             ("event_seq IS NULL", "event_seq > 0")),
+            ("durable_events", "durable_events_event_type_check",
+             ("conversation.deleted.v1", "member.added.v1", "member.removed.v1",
+              "message.created.v1", "message.redacted.v1")),
+            ("durable_events", "durable_events_conversation_kind_check",
+             ("'direct'", "'group'")),
+            ("durable_events", "durable_events_seq_check", ("seq >= 0",)),
+            ("durable_events", "durable_events_sender_check",
+             ("sender IS NULL", "human|agent|service")),
+            ("durable_events", "durable_events_check",
+             ("reply_to_seq IS NULL", "reply_to_seq > 0", "reply_to_seq < seq")),
+            ("durable_events", "durable_events_mentions_check",
+             ("cardinality(mentions) <= 32", "array_position(mentions, NULL::text) IS NULL",
+              "array_ndims(mentions)")),
+            ("durable_events", "durable_events_created_at_check",
+             ("isfinite(created_at)",)),
+            ("durable_events", "durable_events_shape",
+             ("message.created.v1", "message.redacted.v1", "member.added.v1",
+              "member.removed.v1", "conversation.deleted.v1", "seq > 0",
+              "message_id IS NOT NULL", "message_id IS NULL",
+              "sender IS NOT NULL", "sender IS NULL",
+              "cardinality(mentions) = 0", "reply_to_seq IS NULL",
+              "conversation_kind = 'group'")),
+            ("durable_event_targets", "durable_event_targets_app_check",
+             ("^[A-Za-z0-9._-]{1,128}$",)),
+            ("durable_event_targets", "durable_event_targets_principal_check",
+             ("human|agent|service",)),
+            ("consumer_subscriptions", "consumer_subscriptions_app_check",
+             ("^[A-Za-z0-9._-]{1,128}$",)),
+            ("consumer_subscriptions", "consumer_subscriptions_name_check",
+             ("^[A-Za-z0-9._-]{1,128}$",)),
+            ("consumer_subscriptions", "consumer_subscriptions_scope_kind_check",
+             ("'member'", "'app'")),
+            ("consumer_subscriptions", "consumer_subscriptions_event_types_check",
+             ("cardinality(event_types) >= 1", "cardinality(event_types) <= 16",
+              "array_position(event_types, NULL::text) IS NULL",
+              "array_ndims(event_types)")),
+            ("consumer_subscriptions", "consumer_subscriptions_start_mode_check",
+             ("'head'", "'join_floor'")),
+            ("consumer_subscriptions", "consumer_subscriptions_start_seq_check",
+             ("start_seq >= 0",)),
+            ("consumer_subscriptions", "consumer_subscriptions_check",
+             ("created_head_seq >= start_seq",)),
+            ("consumer_subscriptions", "consumer_subscriptions_check1",
+             ("scan_seq >= start_seq",)),
+            ("consumer_subscriptions", "consumer_subscriptions_check2",
+             ("ack_seq >= start_seq", "ack_seq <= scan_seq")),
+            ("consumer_subscriptions", "consumer_subscriptions_max_attempts_check",
+             ("max_attempts >= 1", "max_attempts <= 20")),
+            ("consumer_subscriptions", "consumer_subscriptions_default_visibility_ms_check",
+             ("default_visibility_ms >= 1000", "default_visibility_ms <= 300000")),
+            ("consumer_subscriptions", "consumer_subscriptions_created_at_check",
+             ("isfinite(created_at)",)),
+            ("consumer_subscriptions", "consumer_subscriptions_updated_at_check",
+             ("isfinite(updated_at)",)),
+            ("consumer_subscriptions", "consumer_subscriptions_scope_principal",
+             ("scope_kind = 'member'", "principal IS NOT NULL",
+              "^agent:[A-Za-z0-9._-]{1,128}$", "scope_kind = 'app'", "principal IS NULL")),
+            ("consumer_deliveries", "consumer_deliveries_app_check",
+             ("^[A-Za-z0-9._-]{1,128}$",)),
+            ("consumer_deliveries", "consumer_deliveries_event_seq_check", ("event_seq > 0",)),
+            ("consumer_deliveries", "consumer_deliveries_event_type_check",
+             ("conversation.deleted.v1", "member.added.v1", "member.removed.v1",
+              "message.created.v1", "message.redacted.v1")),
+            ("consumer_deliveries", "consumer_deliveries_conversation_kind_check",
+             ("'direct'", "'group'")),
+            ("consumer_deliveries", "consumer_deliveries_seq_check", ("seq >= 0",)),
+            ("consumer_deliveries", "consumer_deliveries_sender_check",
+             ("sender IS NULL", "human|agent|service")),
+            ("consumer_deliveries", "consumer_deliveries_check",
+             ("reply_to_seq IS NULL", "reply_to_seq > 0", "reply_to_seq < seq")),
+            ("consumer_deliveries", "consumer_deliveries_mentions_check",
+             ("cardinality(mentions) <= 32", "array_position(mentions, NULL::text) IS NULL",
+              "array_ndims(mentions)")),
+            ("consumer_deliveries", "consumer_deliveries_event_created_at_check",
+             ("isfinite(event_created_at)",)),
+            ("consumer_deliveries", "consumer_deliveries_state_check",
+             ("'pending'", "'leased'", "'acked'", "'quarantined'", "'revoked'", "'deleted'")),
+            ("consumer_deliveries", "consumer_deliveries_attempt_count_check",
+             ("attempt_count >= 0",)),
+            ("consumer_deliveries", "consumer_deliveries_requeue_count_check",
+             ("requeue_count >= 0",)),
+            ("consumer_deliveries", "consumer_deliveries_next_attempt_at_check",
+             ("next_attempt_at IS NULL", "isfinite(next_attempt_at)")),
+            ("consumer_deliveries", "consumer_deliveries_leased_until_check",
+             ("leased_until IS NULL", "isfinite(leased_until)")),
+            ("consumer_deliveries", "consumer_deliveries_last_error_code_check",
+             ("^[a-z0-9_.-]{1,64}$",)),
+            ("consumer_deliveries", "consumer_deliveries_created_at_check",
+             ("isfinite(created_at)",)),
+            ("consumer_deliveries", "consumer_deliveries_updated_at_check",
+             ("isfinite(updated_at)",)),
+            ("consumer_deliveries", "consumer_deliveries_terminal_at_check",
+             ("terminal_at IS NULL", "isfinite(terminal_at)")),
+            ("consumer_deliveries", "consumer_deliveries_state_machine",
+             ("state = 'pending'::text", "state = 'leased'::text", "state = 'acked'::text",
+              "state = ANY (ARRAY['quarantined'::text, 'revoked'::text, 'deleted'::text])",
+              "next_attempt_at IS NOT NULL", "next_attempt_at IS NULL",
+              "lease_token IS NOT NULL", "lease_token IS NULL",
+              "leased_until IS NOT NULL", "leased_until IS NULL",
+              "acked_lease_token IS NULL", "acked_lease_token IS NOT NULL",
+              "terminal_at IS NULL", "terminal_at IS NOT NULL", "attempt_count > 0")),
+        ):
+            with self.subTest(constraint=name):
+                kind, _, _, definition = constraints[table][name]
+                self.assertEqual(kind, "c")
+                for fragment in fragments:
+                    self.assertIn(fragment, definition)
+
         indexes = dict(line.split("|", 1) for line in rows(
             "SELECT indexname, indexdef FROM pg_indexes WHERE schemaname='public';"))
         for name, definition in (
@@ -1174,6 +1589,53 @@ class Foundation(MessagingTests):
         ):
             with self.subTest(index=name):
                 self.assertEqual(indexes.get(name), definition)
+        for name, definition in (
+            ("durable_events_app_seq",
+             "CREATE UNIQUE INDEX durable_events_app_seq ON public.durable_events USING btree "
+             "(app, event_seq) WHERE (event_seq IS NOT NULL)"),
+            ("durable_events_unsequenced",
+             "CREATE INDEX durable_events_unsequenced ON public.durable_events USING btree "
+             "(app, insert_order) WHERE (event_seq IS NULL)"),
+            ("durable_events_room_stream",
+             "CREATE INDEX durable_events_room_stream ON public.durable_events USING btree "
+             "(app, conversation, event_seq) WHERE ((event_seq IS NOT NULL) AND "
+             "(event_type = ANY (ARRAY['message.created.v1'::text, 'message.redacted.v1'::text])))"),
+            ("durable_events_retention",
+             "CREATE INDEX durable_events_retention ON public.durable_events USING btree "
+             "(app, created_at, event_seq) WHERE (event_seq IS NOT NULL)"),
+            ("durable_event_targets_principal",
+             "CREATE INDEX durable_event_targets_principal ON public.durable_event_targets "
+             "USING btree (app, principal, insert_order)"),
+            ("consumer_subscriptions_member_unique",
+             "CREATE UNIQUE INDEX consumer_subscriptions_member_unique ON public.consumer_subscriptions "
+             "USING btree (app, principal) WHERE (scope_kind = 'member'::text)"),
+            ("consumer_subscriptions_app_unique",
+             "CREATE UNIQUE INDEX consumer_subscriptions_app_unique ON public.consumer_subscriptions "
+             "USING btree (app, name) WHERE (scope_kind = 'app'::text)"),
+            ("consumer_deliveries_one_active_lease",
+             "CREATE UNIQUE INDEX consumer_deliveries_one_active_lease ON public.consumer_deliveries "
+             "USING btree (subscription_id, conversation) WHERE (state = 'leased'::text)"),
+            ("consumer_deliveries_fifo_head",
+             "CREATE INDEX consumer_deliveries_fifo_head ON public.consumer_deliveries USING btree "
+             "(subscription_id, conversation, event_seq) WHERE "
+             "(state = ANY (ARRAY['pending'::text, 'leased'::text]))"),
+            ("consumer_deliveries_active_leases",
+             "CREATE INDEX consumer_deliveries_active_leases ON public.consumer_deliveries USING btree "
+             "(subscription_id, leased_until) WHERE (state = 'leased'::text)"),
+            ("consumer_deliveries_quarantine_page",
+             "CREATE INDEX consumer_deliveries_quarantine_page ON public.consumer_deliveries USING btree "
+             "(subscription_id, terminal_at DESC, event_seq DESC) WHERE (state = 'quarantined'::text)"),
+            ("consumer_deliveries_terminal_sweep",
+             "CREATE INDEX consumer_deliveries_terminal_sweep ON public.consumer_deliveries USING btree "
+             "(app, terminal_at) WHERE (state = ANY "
+             "(ARRAY['acked'::text, 'quarantined'::text, 'revoked'::text, 'deleted'::text]))"),
+            ("consumer_deliveries_app_stats",
+             "CREATE INDEX consumer_deliveries_app_stats ON public.consumer_deliveries USING btree "
+             "(app, state) WHERE (state = ANY "
+             "(ARRAY['pending'::text, 'leased'::text, 'quarantined'::text]))"),
+        ):
+            with self.subTest(v6_index=name):
+                self.assertEqual(indexes.get(name), definition)
 
         # HOT-update invariant: no index may mention the columns every send and
         # read receipt rewrites, as key, expression or predicate.
@@ -1193,7 +1655,7 @@ class Foundation(MessagingTests):
         added = {
             "conversations": ("created_at", "provision_creator", "client_key", "provision_hash",
                               "last_activity_at"),
-            "members": ("read_seq", "joined_at"),
+            "members": ("read_seq", "joined_at", "joined_seq"),
             "messages": ("created_at", "redacted_at", "reply_to_seq", "mentions", "metadata", "send_hash"),
             "outbox": ("attempt_count", "next_attempt_at", "leased_until", "lease_token"),
         }
@@ -5032,6 +5494,19 @@ class EngineReadinessTest(V5MessagingTests):
         self.assertEqual(retired_count(), retired + 2)  # a keyless group leaves no row
         for room in (keyed, service_room, keyless):
             self.assert_room_gone(room)
+            room_wire = uuid.UUID(room)
+            self.assertEqual(sql(f"""
+                SELECT event_type, conversation_kind, seq FROM durable_events
+                WHERE app='demo' AND conversation='{room_wire}'
+                  AND event_type='conversation.deleted.v1';
+            """), "conversation.deleted.v1|group|2")
+            self.assertEqual(sql(f"""
+                SELECT string_agg(t.principal, ',' ORDER BY t.principal)
+                FROM durable_event_targets t
+                JOIN durable_events e ON e.insert_order = t.insert_order
+                WHERE e.app='demo' AND e.conversation='{room_wire}'
+                  AND e.event_type='conversation.deleted.v1';
+            """), ",".join(sorted([manager.principal, member.principal])))
             for actor in (manager, self.management):
                 self.assertEqual(self.response(actor, room, "delete"), self.UNAVAILABLE)
             self.denied(404, member.history, room, code="unavailable")
@@ -5238,6 +5713,1197 @@ class EngineReadinessRacesTest(V5MessagingTests):
         self.assertEqual(marked, (200, {"read_seq": 1, "last_seq": 3, "unread_count": 2}))
         self.assertEqual((status, sent["seq"]), (200, 4))
         self.assertEqual(self.member_state(room, reader)[0], 4)
+
+
+class DurableConsumersIntegrationTest(PostgresMessagingTests):
+    SUBSCRIPTION_ROUTES = (
+        ("POST", "/v1/subscriptions", b"{bad-json"),
+        ("GET", "/v1/subscriptions", None),
+        ("GET", "/v1/subscriptions/not-a-uuid", None),
+        ("POST", "/v1/subscriptions/not-a-uuid/delete", b"{bad-json"),
+        ("POST", "/v1/subscriptions/not-a-uuid/lease", b"{bad-json"),
+        ("POST", "/v1/subscriptions/not-a-uuid/ack", b"{bad-json"),
+        ("POST", "/v1/subscriptions/not-a-uuid/nack", b"{bad-json"),
+        ("POST", "/v1/subscriptions/not-a-uuid/extend", b"{bad-json"),
+        ("GET", "/v1/subscriptions/not-a-uuid/quarantine", None),
+        ("POST", "/v1/subscriptions/not-a-uuid/quarantine/not-a-uuid/requeue", b"{bad-json"),
+        ("POST", "/v1/subscriptions/not-a-uuid/reset", b"{bad-json"),
+    )
+    DURABLE_ROUTES = frozenset({
+        "create_subscription", "list_subscriptions", "get_subscription",
+        "delete_subscription", "lease_deliveries", "ack_deliveries",
+        "nack_delivery", "extend_delivery", "list_quarantine",
+        "requeue_delivery", "reset_subscription",
+    })
+    API_ROUTES = frozenset({
+        "provision", "join", "leave", "remove_member", "set_member_role", "send",
+        "history", "discover", "create_invitation", "list_room_invitations",
+        "revoke_invitation", "list_invitations", "accept_invitation", "decline_invitation",
+        "list_conversations", "delete_group", "list_members", "add_member", "mark_read",
+        "redact_message", "create_subscription", "list_subscriptions", "get_subscription",
+        "delete_subscription", "lease_deliveries", "ack_deliveries", "nack_delivery",
+        "extend_delivery", "list_quarantine", "requeue_delivery", "reset_subscription",
+        "not_found", "method_not_allowed", "cors_preflight", "cors_rejected",
+    })
+    CONSUMER_COUNTERS = (
+        "messaging_consumer_leases_total",
+        "messaging_consumer_acks_total",
+        "messaging_consumer_nacks_total",
+        "messaging_consumer_extends_total",
+        "messaging_consumer_reclaimed_retry_total",
+        "messaging_consumer_reclaimed_quarantined_total",
+        "messaging_consumer_revoked_total",
+        "messaging_consumer_deleted_total",
+        "messaging_consumer_requeued_total",
+        "messaging_consumer_resets_total",
+        "messaging_consumer_cursor_expired_total",
+    )
+    CONSUMER_GAUGES = (
+        "messaging_consumer_subscriptions",
+        "messaging_consumer_unsequenced_events",
+        "messaging_consumer_lag_events",
+        "messaging_consumer_oldest_pending_age_seconds",
+        "messaging_consumer_active_leases",
+        "messaging_consumer_quarantined_events",
+        "messaging_consumer_expired_subscriptions",
+    )
+    RETENTION_METRICS = (
+        "messaging_retention_events_deleted_total",
+        "messaging_retention_deliveries_deleted_total",
+        "messaging_retention_sweep_errors_total",
+    )
+
+    @staticmethod
+    def new_app():
+        return f"durable-{uuid.uuid4().hex[:8]}"
+
+    def raw(self, actor, method, path, payload=None):
+        if payload is None:
+            body = None
+        elif isinstance(payload, bytes):
+            body = payload
+        else:
+            body = json.dumps(payload).encode()
+        return self.http_response(actor, method, path, body)
+
+    def ack_batch(self, actor, token, sub_id, deliveries):
+        result = actor.ack_deliveries(token, sub_id, [
+            {"event_id": delivery["event_id"], "lease_token": delivery["lease_token"]}
+            for delivery in deliveries
+        ])
+        self.assertEqual(
+            [(item["event_id"], item["status"]) for item in result["results"]],
+            [(delivery["event_id"], "acked") for delivery in deliveries],
+        )
+        return result
+
+    def run_sweep(self, app, event_ttl="168h", delivery_ttl="168h"):
+        env = {
+            **os.environ,
+            "DATABASE_URL": scratch_database_url("messaging"),
+            "APP_ID": app,
+            "EVENT_RETENTION_TTL": event_ttl,
+            "DELIVERY_RETENTION_TTL": delivery_ttl,
+        }
+        command = COMPOSE + [
+            "run", "--rm", "--no-deps", "-T",
+            "-e", "DATABASE_URL", "-e", "APP_ID",
+            "-e", "EVENT_RETENTION_TTL", "-e", "DELIVERY_RETENTION_TTL",
+            "api", "sweep",
+        ]
+        res = subprocess.run(command, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        lines = [line for line in res.stdout.splitlines() if line.strip()]
+        self.assertTrue(lines, f"sweep produced no JSON output: {res.stderr}")
+        return json.loads(lines[-1])
+
+    def metrics_with_body(self, base):
+        with urlopen(base + "/metrics", timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+            body = response.read().decode("utf-8")
+        metrics = {}
+        for line in body.splitlines():
+            if not line or line.startswith("#"):
+                continue
+            name, _, value = line.partition(" ")
+            try:
+                metrics[name] = float(value.split()[0])
+            except (IndexError, ValueError):
+                continue
+        return metrics, body
+
+    def assert_tombstone_delivery(self, delivery, tombstone, secret_text):
+        message = delivery["message"]
+        self.assertEqual(set(message), {"id", "seq", "sender", "created_at", "redacted_at"})
+        self.assertEqual(message["id"], tombstone["id"])
+        self.assertEqual((message["seq"], message["sender"]), (2, "human:a"))
+        self.assertGreaterEqual(message["redacted_at"], message["created_at"])
+        for field in ("text", "reply_to_seq", "mentions", "metadata"):
+            self.assertNotIn(field, message)
+        raw = json.dumps(delivery)
+        for hidden in (secret_text, "secret-meta", "human:b", '"text"', '"reply_to_seq"',
+                       '"mentions"', '"metadata"'):
+            self.assertNotIn(hidden, raw)
+
+    def test_agent_only_scope_and_service_delegation_denial(self):
+        app = self.new_app()
+        with self.disposable_api(app=app) as base:
+            service = self.app_client(
+                base, app, "service", "adapter",
+                "events:consume provision members:write send history",
+            )
+            human = self.app_client(base, app, "human", "a", "events:consume send history")
+            agent_plain = self.app_client(base, app, "agent", "plain", "send history")
+            agent_a = self.app_client(base, app, "agent", "a", "events:consume send history")
+            agent_b = self.app_client(base, app, "agent", "b", "events:consume send history")
+            self.assertEqual(len(self.SUBSCRIPTION_ROUTES), 11)
+            for label, actor in (("service", service), ("human", human), ("agent", agent_plain)):
+                for method, path, body in self.SUBSCRIPTION_ROUTES:
+                    with self.subTest(actor=label, method=method, path=path):
+                        self.assertEqual(
+                            self.http_response(actor, method, path, body),
+                            (403, {"error": "scope_denied"}),
+                        )
+            for payload in (
+                {"principal": "agent:other"},
+                {"principal": "agent:a", "name": "delegated"},
+                {"scope_kind": "app"},
+                {"name": "app-scope", "scope_kind": "app"},
+            ):
+                with self.subTest(payload=payload):
+                    self.assertEqual(
+                        self.raw(agent_a, "POST", "/v1/subscriptions", payload),
+                        (400, {"error": "invalid_request"}),
+                    )
+            status, sub_a = self.raw(agent_a, "POST", "/v1/subscriptions",
+                                     {"name": "agent-a-sub", "start_mode": "head"})
+            self.assertEqual(status, 201, sub_a)
+            status, sub_b = self.raw(agent_b, "POST", "/v1/subscriptions",
+                                     {"name": "agent-b-sub", "start_mode": "head"})
+            self.assertEqual(status, 201, sub_b)
+            event_id, lease_token = str(uuid.uuid4()), str(uuid.uuid4())
+            hidden_requests = (
+                ("GET", f"/v1/subscriptions/{sub_a['id']}", None),
+                ("POST", f"/v1/subscriptions/{sub_a['id']}/delete", None),
+                ("POST", f"/v1/subscriptions/{sub_a['id']}/lease", {}),
+                ("POST", f"/v1/subscriptions/{sub_a['id']}/ack",
+                 {"items": [{"event_id": event_id, "lease_token": lease_token}]}),
+                ("POST", f"/v1/subscriptions/{sub_a['id']}/nack",
+                 {"event_id": event_id, "lease_token": lease_token, "action": "retry"}),
+                ("POST", f"/v1/subscriptions/{sub_a['id']}/extend",
+                 {"event_id": event_id, "lease_token": lease_token}),
+                ("GET", f"/v1/subscriptions/{sub_a['id']}/quarantine", None),
+                ("POST", f"/v1/subscriptions/{sub_a['id']}/quarantine/{event_id}/requeue", None),
+                ("POST", f"/v1/subscriptions/{sub_a['id']}/reset", {"start_mode": "head"}),
+            )
+            self.assertEqual(len(hidden_requests), 9)
+            for method, path, payload in hidden_requests:
+                with self.subTest(method=method, path=path):
+                    self.assertEqual(
+                        self.raw(agent_b, method, path, payload),
+                        (404, {"error": "unavailable"}),
+                    )
+            self.assertEqual(agent_b.list_subscriptions(agent_b.token()),
+                             {"subscriptions": [sub_b]})
+            self.assertEqual(agent_a.get_subscription(agent_a.token(), sub_a["id"]), sub_a)
+            room = service.provision("group", [
+                {"kind": "human", "sub": "a"}, {"kind": "agent", "sub": "a"},
+            ])
+            agent_message = agent_a.send(room, "agent-attribution", "from the agent")
+            self.assertEqual(agent_message["sender"], "agent:a")
+            human_message = human.send(room, "human-attribution", "from the human")
+            self.assertEqual(human_message["sender"], "human:a")
+            self.assertEqual(sql(f"""
+                SELECT sender FROM durable_events
+                WHERE app='{app}' AND message_id='{agent_message["id"]}';
+            """), "agent:a")
+            self.denied(404, service.send, room, "service-send", "must deny", code="unavailable")
+            self.assertEqual(agent_a.history(room), [agent_message, human_message])
+
+    def test_subscription_lifecycle_idempotency_and_join_floor(self):
+        app = self.new_app()
+        with self.disposable_api(app=app) as base:
+            service = self.app_client(base, app, "service", "adapter",
+                                      "provision members:write send history")
+            human = self.app_client(base, app, "human", "a", "send history")
+            bot = self.app_client(base, app, "agent", "bot", "events:consume send history")
+            head_bot = self.app_client(base, app, "agent", "head-bot",
+                                       "events:consume send history")
+            r1 = service.provision("group", [
+                {"kind": "human", "sub": "a"}, {"kind": "agent", "sub": "bot"},
+            ])
+            self.assertEqual(human.send(r1, "r1-1", "r1 one")["seq"], 1)
+            self.assertEqual(human.send(r1, "r1-2", "r1 two")["seq"], 2)
+            r2 = service.provision("group", [{"kind": "human", "sub": "a"}])
+            self.assertEqual(human.send(r2, "r2-1", "r2 one")["seq"], 1)
+            self.assertEqual(human.send(r2, "r2-2", "r2 two")["seq"], 2)
+            self.assertIsNone(service.add_member(r2, kind="agent", sub="bot"))
+            self.assertEqual(sql(f"""
+                SELECT joined_seq FROM members
+                WHERE app='{app}' AND conversation='{uuid.UUID(r2)}' AND principal='agent:bot';
+            """), "2")
+            self.assertEqual(human.send(r2, "r2-3", "r2 three")["seq"], 3)
+            payload = {"name": "bot-inbox", "start_mode": "join_floor"}
+            status, created = self.raw(bot, "POST", "/v1/subscriptions", payload)
+            self.assertEqual(status, 201, created)
+            self.assertEqual(set(created), {
+                "id", "name", "principal", "scope_kind", "event_types", "start_mode",
+                "start_seq", "created_head_seq", "scan_seq", "ack_seq", "trim_seq",
+                "last_event_seq", "cursor_expired", "lag_events", "pending_count",
+                "active_leases", "quarantined_count", "max_attempts",
+                "default_visibility_ms", "created_at", "updated_at",
+            })
+            self.assertEqual(
+                (created["principal"], created["scope_kind"], created["start_mode"],
+                 created["event_types"], created["start_seq"], created["trim_seq"],
+                 created["created_head_seq"], created["scan_seq"], created["ack_seq"],
+                 created["last_event_seq"], created["cursor_expired"], created["lag_events"],
+                 created["pending_count"], created["active_leases"], created["quarantined_count"],
+                 created["max_attempts"], created["default_visibility_ms"]),
+                ("agent:bot", "member", "join_floor",
+                 ["conversation.deleted.v1", "member.added.v1", "member.removed.v1",
+                  "message.created.v1", "message.redacted.v1"],
+                 0, 0, 9, 0, 0, 9, False, 9, 0, 0, 0, 5, 30000),
+            )
+            status, repeated = self.raw(bot, "POST", "/v1/subscriptions", payload)
+            self.assertEqual((status, repeated), (200, created))
+            self.assertEqual(
+                self.raw(bot, "POST", "/v1/subscriptions",
+                         {"name": "bot-inbox", "start_mode": "head"}),
+                (409, {"error": "key_conflict"}),
+            )
+            self.assertEqual(bot.list_subscriptions(bot.token()), {"subscriptions": [created]})
+            self.assertEqual(bot.get_subscription(bot.token(), created["id"]), created)
+            sub_id = created["id"]
+            first = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(
+                sorted((delivery["event_type"], delivery["conversation_id"], delivery["seq"])
+                       for delivery in first["deliveries"]),
+                sorted([("message.created.v1", r1, 1), ("message.created.v1", r2, 3)]),
+            )
+            self.assertEqual(first["scan_seq"], 9)
+            self.ack_batch(bot, bot.token(), sub_id, first["deliveries"])
+            second = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(
+                [(delivery["event_type"], delivery["conversation_id"], delivery["seq"])
+                 for delivery in second["deliveries"]],
+                [("message.created.v1", r1, 2)],
+            )
+            self.assertEqual(second["deliveries"][0]["message"]["text"], "r1 two")
+            self.ack_batch(bot, bot.token(), sub_id, second["deliveries"])
+            self.assertEqual(bot.lease_deliveries(bot.token(), sub_id, limit=10)["deliveries"], [])
+            drained = bot.get_subscription(bot.token(), sub_id)
+            self.assertEqual(
+                (drained["scan_seq"], drained["ack_seq"], drained["last_event_seq"],
+                 drained["trim_seq"], drained["cursor_expired"], drained["lag_events"],
+                 drained["pending_count"], drained["active_leases"], drained["quarantined_count"]),
+                (9, 9, 9, 0, False, 0, 0, 0, 0),
+            )
+            r3 = service.provision("group", [{"kind": "human", "sub": "a"}])
+            self.assertEqual(human.send(r3, "r3-1", "r3 before join")["seq"], 1)
+            self.assertIsNone(service.add_member(r3, kind="agent", sub="bot"))
+            self.assertEqual(sql(f"""
+                SELECT joined_seq FROM members
+                WHERE app='{app}' AND conversation='{uuid.UUID(r3)}' AND principal='agent:bot';
+            """), "1")
+            self.assertEqual(human.send(r3, "r3-2", "r3 after join")["seq"], 2)
+            added = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(len(added["deliveries"]), 1)
+            event = added["deliveries"][0]
+            self.assertEqual(
+                (event["event_type"], event["conversation_id"], event["conversation_kind"],
+                 event["seq"], event["target_principal"]),
+                ("member.added.v1", r3, "group", 1, "agent:bot"),
+            )
+            self.assertNotIn("message", event)
+            self.ack_batch(bot, bot.token(), sub_id, added["deliveries"])
+            after = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(
+                [(delivery["event_type"], delivery["conversation_id"], delivery["seq"])
+                 for delivery in after["deliveries"]],
+                [("message.created.v1", r3, 2)],
+            )
+            self.assertEqual(after["deliveries"][0]["message"]["text"], "r3 after join")
+            self.ack_batch(bot, bot.token(), sub_id, after["deliveries"])
+            r4 = service.provision("group", [
+                {"kind": "human", "sub": "a"}, {"kind": "agent", "sub": "head-bot"},
+            ])
+            self.assertEqual(human.send(r4, "r4-1", "r4 before head")["seq"], 1)
+            status, head_sub = self.raw(head_bot, "POST", "/v1/subscriptions",
+                                        {"name": "head-sub", "start_mode": "head"})
+            self.assertEqual(status, 201, head_sub)
+            head = head_sub["created_head_seq"]
+            self.assertEqual(
+                (head_sub["principal"], head_sub["start_mode"], head_sub["start_seq"],
+                 head_sub["scan_seq"], head_sub["ack_seq"], head_sub["last_event_seq"],
+                 head_sub["lag_events"], head_sub["pending_count"], head_sub["active_leases"]),
+                ("agent:head-bot", "head", head, head, head, head, 0, 0, 0),
+            )
+            self.assertEqual(human.send(r4, "r4-2", "r4 after head")["seq"], 2)
+            head_lease = head_bot.lease_deliveries(head_bot.token(), head_sub["id"], limit=10)
+            self.assertEqual(
+                [(delivery["event_type"], delivery["conversation_id"], delivery["seq"])
+                 for delivery in head_lease["deliveries"]],
+                [("message.created.v1", r4, 2)],
+            )
+            self.assertEqual(head_lease["deliveries"][0]["message"]["text"], "r4 after head")
+            self.ack_batch(head_bot, head_bot.token(), head_sub["id"], head_lease["deliveries"])
+            self.assertEqual(
+                self.raw(head_bot, "POST", f"/v1/subscriptions/{head_sub['id']}/delete"),
+                (204, None),
+            )
+            self.assertEqual(
+                self.raw(head_bot, "POST", f"/v1/subscriptions/{head_sub['id']}/delete"),
+                (404, {"error": "unavailable"}),
+            )
+            self.assertEqual(head_bot.list_subscriptions(head_bot.token()), {"subscriptions": []})
+            self.assertEqual(bot.list_subscriptions(bot.token())["subscriptions"][0]["id"], sub_id)
+
+    def test_crash_replay_dedupe_fencing_extend_nack_fifo_and_quarantine(self):
+        app = self.new_app()
+        with self.disposable_api(app=app) as base:
+            service = self.app_client(base, app, "service", "adapter", "provision")
+            human = self.app_client(base, app, "human", "a", "send history")
+            bot = self.app_client(base, app, "agent", "worker",
+                                  "events:consume send history")
+            members = [{"kind": "human", "sub": "a"}, {"kind": "agent", "sub": "worker"}]
+            g1 = service.provision("group", members)
+            human.send(g1, "m1", "first g1")
+            human.send(g1, "m2", "second g1")
+            g2 = service.provision("group", members)
+            human.send(g2, "m3", "first g2")
+            status, subscription = self.raw(
+                bot, "POST", "/v1/subscriptions",
+                {"name": "worker-inbox", "start_mode": "join_floor",
+                 "max_attempts": 2, "default_visibility_ms": 120000},
+            )
+            self.assertEqual(status, 201, subscription)
+            self.assertEqual((subscription["max_attempts"],
+                              subscription["default_visibility_ms"]), (2, 120000))
+            sub_id = subscription["id"]
+            lease1 = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            by_room_seq = {
+                (delivery["conversation_id"], delivery["seq"]): delivery
+                for delivery in lease1["deliveries"]
+            }
+            self.assertEqual(set(by_room_seq), {(g1, 1), (g2, 1)})
+            m1 = by_room_seq[(g1, 1)]
+            m3 = by_room_seq[(g2, 1)]
+            self.assertEqual((m1["event_type"], m1["message"]["text"]),
+                             ("message.created.v1", "first g1"))
+            self.assertEqual((m3["event_type"], m3["message"]["text"]),
+                             ("message.created.v1", "first g2"))
+            self.assertNotIn((g1, 2), by_room_seq)
+            sql(f"""
+                UPDATE consumer_deliveries SET leased_until = statement_timestamp() + interval '1 second'
+                WHERE subscription_id='{sub_id}' AND event_id='{m1["event_id"]}';
+            """)
+            before_default = sql(f"""
+                SELECT {sql_timestamp('leased_until')} FROM consumer_deliveries
+                WHERE subscription_id='{sub_id}' AND event_id='{m1["event_id"]}';
+            """)
+            extended_default = bot.extend_delivery(
+                bot.token(), sub_id, m1["event_id"], m1["lease_token"])
+            self.assertEqual(extended_default["event_id"], m1["event_id"])
+            self.assertGreater(extended_default["leased_until"], before_default)
+            extended_explicit = bot.extend_delivery(
+                bot.token(), sub_id, m1["event_id"], m1["lease_token"], visibility_ms=300000)
+            self.assertGreater(extended_explicit["leased_until"],
+                               extended_default["leased_until"])
+            sql(f"""
+                UPDATE consumer_deliveries SET leased_until = statement_timestamp() - interval '1 second'
+                WHERE subscription_id='{sub_id}' AND event_id='{m1["event_id"]}';
+            """)
+            reclaimed = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(reclaimed["deliveries"], [])
+            self.assertEqual(sql(f"""
+                SELECT state, attempt_count, lease_token IS NULL, last_error_code,
+                       next_attempt_at > updated_at
+                FROM consumer_deliveries
+                WHERE subscription_id='{sub_id}' AND event_id='{m1["event_id"]}';
+            """), "pending|1|t|lease_timeout|t")
+            sql(f"""
+                UPDATE consumer_deliveries SET next_attempt_at = statement_timestamp() - interval '1 second'
+                WHERE subscription_id='{sub_id}' AND event_id='{m1["event_id"]}';
+            """)
+            redelivery_lease = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(len(redelivery_lease["deliveries"]), 1)
+            m1_redelivery = redelivery_lease["deliveries"][0]
+            self.assertEqual(
+                (m1_redelivery["event_id"], m1_redelivery["attempt_count"],
+                 m1_redelivery["lease_token"] != m1["lease_token"],
+                 m1_redelivery["message"]["text"]),
+                (m1["event_id"], 2, True, "first g1"),
+            )
+            for action in ("nack", "extend"):
+                with self.subTest(stale=action):
+                    with self.assertRaises(LeaseLostError) as lost:
+                        if action == "nack":
+                            bot.nack_delivery(bot.token(), sub_id, m1["event_id"],
+                                              m1["lease_token"], action="retry")
+                        else:
+                            bot.extend_delivery(bot.token(), sub_id, m1["event_id"],
+                                                m1["lease_token"], visibility_ms=120000)
+                    self.assertEqual((lost.exception.status, lost.exception.code),
+                                     (409, "lease_lost"))
+            stale_ack = bot.ack_deliveries(
+                bot.token(), sub_id,
+                [{"event_id": m1["event_id"], "lease_token": m1["lease_token"]}],
+            )
+            self.assertEqual(stale_ack["results"],
+                             [{"event_id": m1["event_id"], "status": "lease_lost"}])
+            processed = {m1["event_id"]}
+            fresh, duplicate = dedupe_deliveries(
+                [m1_redelivery], lambda event_id: event_id in processed)
+            self.assertEqual(fresh, [])
+            self.assertEqual(duplicate, [m1_redelivery])
+            first_ack = bot.ack_deliveries(
+                bot.token(), sub_id,
+                [{"event_id": m1["event_id"],
+                  "lease_token": m1_redelivery["lease_token"]}],
+            )
+            self.assertEqual(first_ack["results"],
+                             [{"event_id": m1["event_id"], "status": "acked"}])
+            self.assertEqual(first_ack["ack_seq"], m1["event_seq"])
+            repeat_ack = bot.ack_deliveries(
+                bot.token(), sub_id,
+                [{"event_id": m1["event_id"],
+                  "lease_token": m1_redelivery["lease_token"]}],
+            )
+            self.assertEqual(repeat_ack["results"],
+                             [{"event_id": m1["event_id"], "status": "already_acked"}])
+            self.assertEqual(repeat_ack["ack_seq"], first_ack["ack_seq"])
+            m3_ack = self.ack_batch(bot, bot.token(), sub_id, [m3])
+            self.assertEqual(m3_ack["ack_seq"], first_ack["ack_seq"])
+            m2_lease = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(len(m2_lease["deliveries"]), 1)
+            m2 = m2_lease["deliveries"][0]
+            self.assertEqual(
+                (m2["conversation_id"], m2["seq"], m2["attempt_count"],
+                 m2["message"]["text"]),
+                (g1, 2, 1, "second g1"),
+            )
+            retry = bot.nack_delivery(
+                bot.token(), sub_id, m2["event_id"], m2["lease_token"],
+                action="retry", retry_after_ms=60000, error_code="temp_err")
+            self.assertEqual((retry["event_id"], retry["state"]),
+                             (m2["event_id"], "pending"))
+            self.assertEqual(retry["ack_seq"], first_ack["ack_seq"])
+            self.assertEqual(sql(f"""
+                SELECT state, attempt_count, last_error_code,
+                       next_attempt_at > updated_at + interval '59 seconds'
+                FROM consumer_deliveries
+                WHERE subscription_id='{sub_id}' AND event_id='{m2["event_id"]}';
+            """), "pending|1|temp_err|t")
+            self.assertEqual(human.send(g1, "m2-next", "blocked behind retry")["seq"], 3)
+            self.assertEqual(human.send(g2, "m4", "parallel room message")["seq"], 2)
+            parallel = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(len(parallel["deliveries"]), 1)
+            m4 = parallel["deliveries"][0]
+            self.assertEqual(
+                (m4["conversation_id"], m4["seq"], m4["event_type"],
+                 m4["message"]["text"]),
+                (g2, 2, "message.created.v1", "parallel room message"),
+            )
+            self.assertEqual(sql(f"""
+                SELECT state FROM consumer_deliveries
+                WHERE subscription_id='{sub_id}' AND conversation='{uuid.UUID(g1)}'
+                  AND seq=3 AND event_type='message.created.v1';
+            """), "pending")
+            self.ack_batch(bot, bot.token(), sub_id, [m4])
+            sql(f"""
+                UPDATE consumer_deliveries SET next_attempt_at = statement_timestamp() - interval '1 second'
+                WHERE subscription_id='{sub_id}' AND event_id='{m2["event_id"]}';
+            """)
+            m2_second_lease = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(len(m2_second_lease["deliveries"]), 1)
+            m2_second = m2_second_lease["deliveries"][0]
+            self.assertEqual(
+                (m2_second["event_id"], m2_second["attempt_count"],
+                 m2_second["conversation_id"], m2_second["seq"]),
+                (m2["event_id"], 2, g1, 2),
+            )
+            quarantined = bot.nack_delivery(
+                bot.token(), sub_id, m2["event_id"], m2_second["lease_token"],
+                action="quarantine", error_code="poison_msg")
+            self.assertEqual((quarantined["event_id"], quarantined["state"]),
+                             (m2["event_id"], "quarantined"))
+            self.assertGreater(quarantined["ack_seq"], m2_second["event_seq"])
+            self.assertGreater(quarantined["ack_seq"], first_ack["ack_seq"])
+            self.assertEqual(sql(f"""
+                SELECT state, attempt_count, last_error_code, terminal_at IS NOT NULL
+                FROM consumer_deliveries
+                WHERE subscription_id='{sub_id}' AND event_id='{m2["event_id"]}';
+            """), "quarantined|2|poison_msg|t")
+            m2_next_lease = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(len(m2_next_lease["deliveries"]), 1)
+            m2_next = m2_next_lease["deliveries"][0]
+            self.assertEqual(
+                (m2_next["conversation_id"], m2_next["seq"], m2_next["attempt_count"],
+                 m2_next["message"]["text"]),
+                (g1, 3, 1, "blocked behind retry"),
+            )
+            sql(f"""
+                UPDATE consumer_deliveries SET leased_until = statement_timestamp() - interval '1 second'
+                WHERE subscription_id='{sub_id}' AND event_id='{m2_next["event_id"]}';
+            """)
+            self.assertEqual(bot.lease_deliveries(bot.token(), sub_id, limit=10)["deliveries"], [])
+            self.assertEqual(sql(f"""
+                SELECT state, attempt_count, last_error_code,
+                       next_attempt_at > updated_at
+                FROM consumer_deliveries
+                WHERE subscription_id='{sub_id}' AND event_id='{m2_next["event_id"]}';
+            """), "pending|1|lease_timeout|t")
+            sql(f"""
+                UPDATE consumer_deliveries SET next_attempt_at = statement_timestamp() - interval '1 second'
+                WHERE subscription_id='{sub_id}' AND event_id='{m2_next["event_id"]}';
+            """)
+            attempt_two = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(len(attempt_two["deliveries"]), 1)
+            m2_next_second = attempt_two["deliveries"][0]
+            self.assertEqual((m2_next_second["event_id"], m2_next_second["attempt_count"]),
+                             (m2_next["event_id"], 2))
+            sql(f"""
+                UPDATE consumer_deliveries SET leased_until = statement_timestamp() - interval '1 second'
+                WHERE subscription_id='{sub_id}' AND event_id='{m2_next["event_id"]}';
+            """)
+            exhausted = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(exhausted["deliveries"], [])
+            self.assertGreaterEqual(exhausted["ack_seq"], m2_next_second["event_seq"])
+            self.assertEqual(sql(f"""
+                SELECT state, attempt_count, last_error_code, terminal_at IS NOT NULL
+                FROM consumer_deliveries
+                WHERE subscription_id='{sub_id}' AND event_id='{m2_next["event_id"]}';
+            """), "quarantined|2|lease_timeout_exhausted|t")
+            subscription_state = bot.get_subscription(bot.token(), sub_id)
+            self.assertEqual(
+                (subscription_state["pending_count"], subscription_state["active_leases"],
+                 subscription_state["quarantined_count"], subscription_state["cursor_expired"]),
+                (0, 0, 2, False),
+            )
+            self.assertEqual(subscription_state["ack_seq"], subscription_state["scan_seq"])
+            self.assertEqual(subscription_state["scan_seq"], subscription_state["last_event_seq"])
+            page1 = bot.list_quarantine(bot.token(), sub_id, limit=1)
+            self.assertEqual(len(page1["items"]), 1)
+            self.assertIn("next_cursor", page1)
+            first_item = page1["items"][0]
+            self.assertEqual(set(first_item), {
+                "event_id", "event_seq", "event_type", "conversation_id", "conversation_kind",
+                "seq", "attempt_count", "requeue_count", "last_error_code",
+                "event_created_at", "quarantined_at",
+            })
+            self.assertEqual(
+                (first_item["event_id"], first_item["event_type"], first_item["last_error_code"],
+                 first_item["attempt_count"]),
+                (m2_next["event_id"], "message.created.v1", "lease_timeout_exhausted", 2),
+            )
+            self.assertNotIn("blocked behind retry", json.dumps(page1))
+            page2 = bot.list_quarantine(bot.token(), sub_id, limit=1,
+                                        cursor=page1["next_cursor"])
+            self.assertEqual(len(page2["items"]), 1)
+            self.assertNotIn("next_cursor", page2)
+            second_item = page2["items"][0]
+            self.assertEqual(
+                (second_item["event_id"], second_item["last_error_code"],
+                 second_item["attempt_count"]),
+                (m2["event_id"], "poison_msg", 2),
+            )
+            self.assertNotIn("second g1", json.dumps(page2))
+            with self.assertRaises(NotQuarantinedError) as not_quarantined:
+                bot.requeue_delivery(bot.token(), sub_id, m4["event_id"])
+            self.assertEqual((not_quarantined.exception.status,
+                              not_quarantined.exception.code), (409, "not_quarantined"))
+            before_requeue = bot.get_subscription(bot.token(), sub_id)
+            self.assertIsNone(bot.requeue_delivery(bot.token(), sub_id, m2["event_id"]))
+            after_requeue = bot.get_subscription(bot.token(), sub_id)
+            self.assertEqual(after_requeue["ack_seq"], before_requeue["ack_seq"])
+            self.assertEqual((after_requeue["pending_count"],
+                              after_requeue["quarantined_count"]), (1, 1))
+            self.assertEqual(sql(f"""
+                SELECT state, attempt_count, requeue_count, requeued_from_terminal,
+                       next_attempt_at IS NOT NULL, terminal_at IS NULL, last_error_code IS NULL
+                FROM consumer_deliveries
+                WHERE subscription_id='{sub_id}' AND event_id='{m2["event_id"]}';
+            """), "pending|0|1|t|t|t|t")
+            redelivered = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(len(redelivered["deliveries"]), 1)
+            m2_redelivered = redelivered["deliveries"][0]
+            self.assertEqual(
+                (m2_redelivered["event_id"], m2_redelivered["conversation_id"],
+                 m2_redelivered["seq"], m2_redelivered["attempt_count"],
+                 m2_redelivered["message"]["text"]),
+                (m2["event_id"], g1, 2, 1, "second g1"),
+            )
+            self.assertEqual(redelivered["ack_seq"], before_requeue["ack_seq"])
+            ack_redelivered = self.ack_batch(bot, bot.token(), sub_id, [m2_redelivered])
+            self.assertEqual(ack_redelivered["ack_seq"], before_requeue["ack_seq"])
+
+    def test_live_revocation_rejoin_redaction_tombstone_and_group_delete(self):
+        app = self.new_app()
+        with self.disposable_api(app=app) as base:
+            service = self.app_client(
+                base, app, "service", "adapter",
+                "provision members:write conversations:delete send history",
+            )
+            human = self.app_client(base, app, "human", "a", "send history")
+            bot = self.app_client(base, app, "agent", "bot", "events:consume send history")
+            members = [{"kind": "human", "sub": "a"}, {"kind": "agent", "sub": "bot"}]
+            room_t = service.provision("group", members + [{"kind": "human", "sub": "b"}])
+            room_g1 = service.provision("group", members)
+            room_g2 = service.provision("group", members)
+            room_ga = service.provision("group", members)
+            status, subscription = self.raw(
+                bot, "POST", "/v1/subscriptions",
+                {"name": "bot-stream", "start_mode": "join_floor"},
+            )
+            self.assertEqual(status, 201, subscription)
+            sub_id = subscription["id"]
+            self.assertEqual(subscription["created_head_seq"], 9)
+            root = human.send(room_t, "t-root", "root")
+            self.assertEqual(root["seq"], 1)
+            secret_text = "secret body never leaked"
+            secret = human.send(
+                room_t, "t-secret", secret_text, reply_to_seq=1,
+                mentions=[{"kind": "human", "sub": "b"}, {"kind": "agent", "sub": "bot"}],
+                metadata={"tag": "secret-meta"},
+            )
+            self.assertEqual(secret["seq"], 2)
+            tombstone = human.redact_message(room_t, 2)
+            self.assertEqual(set(tombstone), {"id", "seq", "sender", "created_at", "redacted_at"})
+            created_outbox_id, redacted_outbox_id = sql(f"""
+                SELECT
+                  (SELECT id FROM outbox WHERE app='{app}' AND conversation='{uuid.UUID(room_t)}'
+                     AND seq=2 AND event_type='message.created.v1'),
+                  (SELECT id FROM outbox WHERE app='{app}' AND conversation='{uuid.UUID(room_t)}'
+                     AND seq=2 AND event_type='message.redacted.v1');
+            """).split("|")
+            first = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(len(first["deliveries"]), 1)
+            root_delivery = first["deliveries"][0]
+            self.assertEqual((root_delivery["event_type"], root_delivery["seq"]),
+                             ("message.created.v1", 1))
+            self.assertEqual(root_delivery["message"]["text"], "root")
+            self.ack_batch(bot, bot.token(), sub_id, [root_delivery])
+            created_lease = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(len(created_lease["deliveries"]), 1)
+            created_delivery = created_lease["deliveries"][0]
+            self.assertEqual(
+                (created_delivery["event_type"], created_delivery["seq"],
+                 created_delivery["event_id"]),
+                ("message.created.v1", 2, created_outbox_id.lower()),
+            )
+            self.assert_tombstone_delivery(created_delivery, tombstone, secret_text)
+            self.ack_batch(bot, bot.token(), sub_id, [created_delivery])
+            redacted_lease = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(len(redacted_lease["deliveries"]), 1)
+            redacted_delivery = redacted_lease["deliveries"][0]
+            self.assertEqual(
+                (redacted_delivery["event_type"], redacted_delivery["seq"],
+                 redacted_delivery["event_id"]),
+                ("message.redacted.v1", 2, redacted_outbox_id.lower()),
+            )
+            self.assert_tombstone_delivery(redacted_delivery, tombstone, secret_text)
+            self.ack_batch(bot, bot.token(), sub_id, [redacted_delivery])
+            g1_hold = human.send(room_g1, "g1-hold", "visible before removal")
+            g1_secret = human.send(room_g1, "g1-secret", "must never leak")
+            self.assertEqual((g1_hold["seq"], g1_secret["seq"]), (1, 2))
+            g1_secret_event_id = sql(f"""
+                SELECT event_id FROM durable_events
+                WHERE app='{app}' AND message_id='{g1_secret["id"]}';
+            """)
+            g1_hold_lease = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(len(g1_hold_lease["deliveries"]), 1)
+            hold_delivery = g1_hold_lease["deliveries"][0]
+            self.assertEqual(
+                (hold_delivery["event_type"], hold_delivery["conversation_id"],
+                 hold_delivery["seq"], hold_delivery["message"]["text"]),
+                ("message.created.v1", room_g1, 1, "visible before removal"),
+            )
+            self.assertEqual(sql(f"""
+                SELECT state FROM consumer_deliveries
+                WHERE subscription_id='{sub_id}' AND event_id='{g1_secret_event_id}';
+            """), "pending")
+            self.assertIsNone(service.remove_member(room_g1, kind="agent", sub="bot"))
+            self.ack_batch(bot, bot.token(), sub_id, [hold_delivery])
+            revoked_lease = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(len(revoked_lease["deliveries"]), 1)
+            removed_delivery = revoked_lease["deliveries"][0]
+            self.assertEqual(
+                (removed_delivery["event_type"], removed_delivery["conversation_id"],
+                 removed_delivery["conversation_kind"], removed_delivery["seq"],
+                 removed_delivery["target_principal"]),
+                ("member.removed.v1", room_g1, "group", 2, "agent:bot"),
+            )
+            self.assertNotIn("message", removed_delivery)
+            self.assertNotIn("must never leak", json.dumps(revoked_lease))
+            self.assertEqual(sql(f"""
+                SELECT state, terminal_at IS NOT NULL FROM consumer_deliveries
+                WHERE subscription_id='{sub_id}' AND event_id='{g1_secret_event_id}';
+            """), "revoked|t")
+            self.ack_batch(bot, bot.token(), sub_id, [removed_delivery])
+            away = human.send(room_g1, "g1-away", "while away")
+            self.assertEqual(away["seq"], 3)
+            self.assertIsNone(service.add_member(room_g1, kind="agent", sub="bot"))
+            self.assertEqual(sql(f"""
+                SELECT joined_seq FROM members
+                WHERE app='{app}' AND conversation='{uuid.UUID(room_g1)}' AND principal='agent:bot';
+            """), "3")
+            rejoined = human.send(room_g1, "g1-after", "after rejoin")
+            self.assertEqual(rejoined["seq"], 4)
+            readd_lease = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(len(readd_lease["deliveries"]), 1)
+            readd_delivery = readd_lease["deliveries"][0]
+            self.assertEqual(
+                (readd_delivery["event_type"], readd_delivery["conversation_id"],
+                 readd_delivery["conversation_kind"], readd_delivery["seq"],
+                 readd_delivery["target_principal"]),
+                ("member.added.v1", room_g1, "group", 3, "agent:bot"),
+            )
+            self.assertNotIn("message", readd_delivery)
+            self.ack_batch(bot, bot.token(), sub_id, [readd_delivery])
+            after_lease = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(len(after_lease["deliveries"]), 1)
+            after_delivery = after_lease["deliveries"][0]
+            self.assertEqual(
+                (after_delivery["event_type"], after_delivery["conversation_id"],
+                 after_delivery["seq"], after_delivery["message"]["text"]),
+                ("message.created.v1", room_g1, 4, "after rejoin"),
+            )
+            self.assertNotIn("while away", json.dumps(after_lease))
+            self.ack_batch(bot, bot.token(), sub_id, [after_delivery])
+            self.assertEqual(human.send(room_ga, "ga-anchor", "anchor")["seq"], 1)
+            g2_secret_text = "group secret must never leak"
+            self.assertEqual(human.send(room_g2, "g2-secret", g2_secret_text)["seq"], 1)
+            anchor_lease = bot.lease_deliveries(bot.token(), sub_id, limit=1)
+            self.assertEqual(len(anchor_lease["deliveries"]), 1)
+            anchor_delivery = anchor_lease["deliveries"][0]
+            self.assertEqual((anchor_delivery["conversation_id"], anchor_delivery["seq"]),
+                             (room_ga, 1))
+            self.assertTrue(anchor_lease["has_more"])
+            self.assertEqual(sql(f"""
+                SELECT state FROM consumer_deliveries
+                WHERE subscription_id='{sub_id}' AND conversation='{uuid.UUID(room_g2)}'
+                  AND event_type='message.created.v1';
+            """), "pending")
+            self.assertIsNone(service.delete_group(room_g2))
+            self.ack_batch(bot, bot.token(), sub_id, [anchor_delivery])
+            deleted_lease = bot.lease_deliveries(bot.token(), sub_id, limit=10)
+            self.assertEqual(len(deleted_lease["deliveries"]), 1)
+            deleted_delivery = deleted_lease["deliveries"][0]
+            self.assertEqual(
+                (deleted_delivery["event_type"], deleted_delivery["conversation_id"],
+                 deleted_delivery["conversation_kind"], deleted_delivery["seq"]),
+                ("conversation.deleted.v1", room_g2, "group", 1),
+            )
+            self.assertNotIn("target_principal", deleted_delivery)
+            self.assertNotIn("message", deleted_delivery)
+            self.assertNotIn(g2_secret_text, json.dumps(deleted_lease))
+            self.assertEqual(sql(f"""
+                SELECT state, terminal_at IS NOT NULL FROM consumer_deliveries
+                WHERE subscription_id='{sub_id}' AND conversation='{uuid.UUID(room_g2)}'
+                  AND event_type='message.created.v1';
+            """), "deleted|t")
+            self.assertEqual(sql(f"""
+                SELECT event_type, conversation_kind, seq FROM durable_events
+                WHERE app='{app}' AND conversation='{uuid.UUID(room_g2)}'
+                  AND event_type='conversation.deleted.v1';
+            """), "conversation.deleted.v1|group|1")
+            self.assertEqual(sql(f"""
+                SELECT string_agg(t.principal, ',' ORDER BY t.principal)
+                FROM durable_event_targets t
+                JOIN durable_events e ON e.insert_order = t.insert_order
+                WHERE e.app='{app}' AND e.conversation='{uuid.UUID(room_g2)}'
+                  AND e.event_type='conversation.deleted.v1';
+            """), "agent:bot,human:a")
+            self.ack_batch(bot, bot.token(), sub_id, [deleted_delivery])
+
+    def test_retention_sweep_cli_cursor_expired_and_reset(self):
+        app = self.new_app()
+        with self.disposable_api(app=app) as base:
+            service = self.app_client(base, app, "service", "adapter", "provision")
+            human = self.app_client(base, app, "human", "a", "send history")
+            lag = self.app_client(base, app, "agent", "lag", "events:consume send history")
+            fresh = self.app_client(base, app, "agent", "fresh", "events:consume send history")
+            room = service.provision("group", [
+                {"kind": "human", "sub": "a"},
+                {"kind": "agent", "sub": "lag"},
+                {"kind": "agent", "sub": "fresh"},
+            ])
+            sql(f"""
+                DELETE FROM app_event_streams WHERE app='{app}';
+                DELETE FROM durable_events WHERE app='{app}';
+            """)
+            status, lag_sub = self.raw(
+                lag, "POST", "/v1/subscriptions",
+                {"name": "lag-sub", "start_mode": "head", "default_visibility_ms": 300000},
+            )
+            self.assertEqual(status, 201, lag_sub)
+            status, fresh_sub = self.raw(
+                fresh, "POST", "/v1/subscriptions",
+                {"name": "fresh-sub", "start_mode": "head",
+                 "default_visibility_ms": 300000},
+            )
+            self.assertEqual(status, 201, fresh_sub)
+            self.assertEqual((lag_sub["scan_seq"], lag_sub["ack_seq"],
+                              lag_sub["last_event_seq"], lag_sub["trim_seq"]),
+                             (0, 0, 0, 0))
+            self.assertEqual((fresh_sub["scan_seq"], fresh_sub["ack_seq"],
+                              fresh_sub["last_event_seq"], fresh_sub["trim_seq"]),
+                             (0, 0, 0, 0))
+            for index in (1, 2):
+                self.assertEqual(human.send(room, f"e{index}", f"event {index}")["seq"], index)
+            lag_lease = lag.lease_deliveries(lag.token(), lag_sub["id"], limit=10)
+            self.assertEqual(
+                [(delivery["seq"], delivery["message"]["text"])
+                 for delivery in lag_lease["deliveries"]],
+                [(1, "event 1")],
+            )
+            lag_inflight = lag_lease["deliveries"][0]
+            lag_state = lag.get_subscription(lag.token(), lag_sub["id"])
+            self.assertEqual(
+                (lag_state["scan_seq"], lag_state["ack_seq"], lag_state["last_event_seq"],
+                 lag_state["pending_count"], lag_state["active_leases"]),
+                (2, 0, 2, 1, 1),
+            )
+            for index in (3, 4):
+                self.assertEqual(human.send(room, f"e{index}", f"event {index}")["seq"], index)
+            fresh_seen = []
+            for _ in range(10):
+                lease = fresh.lease_deliveries(fresh.token(), fresh_sub["id"], limit=10)
+                if not lease["deliveries"]:
+                    break
+                fresh_seen.extend(lease["deliveries"])
+                self.ack_batch(fresh, fresh.token(), fresh_sub["id"], lease["deliveries"])
+            else:
+                self.fail("fresh subscription did not drain")
+            self.assertEqual([delivery["seq"] for delivery in fresh_seen], [1, 2, 3, 4])
+            fresh_state = fresh.get_subscription(fresh.token(), fresh_sub["id"])
+            self.assertEqual(
+                (fresh_state["scan_seq"], fresh_state["ack_seq"], fresh_state["last_event_seq"],
+                 fresh_state["pending_count"], fresh_state["active_leases"]),
+                (4, 4, 4, 0, 0),
+            )
+            sql(f"""
+                UPDATE durable_events SET created_at = statement_timestamp() - interval '8 days'
+                WHERE app='{app}' AND event_seq IN (1, 3, 4);
+            """)
+            summary1 = self.run_sweep(app)
+            self.assertEqual(summary1["events_deleted"], 1)
+            self.assertEqual(summary1["trim_seq"], 1)
+            self.assertEqual(sql(
+                f"SELECT trim_seq FROM app_event_streams WHERE app='{app}';"), "1")
+            self.assertEqual(
+                sql(f"SELECT event_seq FROM durable_events WHERE app='{app}' ORDER BY event_seq;"
+                    ).splitlines(),
+                ["2", "3", "4"],
+            )
+            self.assertEqual(sql(f"""
+                SELECT count(*), string_agg(body, ',' ORDER BY seq) FROM messages
+                WHERE app='{app}';
+            """), "4|event 1,event 2,event 3,event 4")
+            self.assertEqual(sql(f"""
+                SELECT count(*) FROM consumer_subscriptions
+                WHERE app='{app}' AND scan_seq < (SELECT trim_seq FROM app_event_streams WHERE app='{app}');
+            """), "0")
+            sql(f"""
+                UPDATE durable_events SET created_at = statement_timestamp() - interval '8 days'
+                WHERE app='{app}' AND event_seq = 2;
+            """)
+            summary2 = self.run_sweep(app)
+            self.assertEqual(summary2["events_deleted"], 3)
+            self.assertEqual(summary2["trim_seq"], 4)
+            self.assertEqual(sql(f"SELECT trim_seq FROM app_event_streams WHERE app='{app}';"), "4")
+            self.assertEqual(sql(f"SELECT count(*) FROM durable_events WHERE app='{app}';"), "0")
+            self.assertEqual(sql(f"""
+                SELECT count(*), string_agg(body, ',' ORDER BY seq) FROM messages
+                WHERE app='{app}';
+            """), "4|event 1,event 2,event 3,event 4")
+            with self.assertRaises(CursorExpiredError) as expired:
+                lag.lease_deliveries(lag.token(), lag_sub["id"])
+            self.assertEqual((expired.exception.status, expired.exception.code),
+                             (410, "cursor_expired"))
+            lag_state = lag.get_subscription(lag.token(), lag_sub["id"])
+            self.assertTrue(lag_state["cursor_expired"])
+            self.assertEqual((lag_state["scan_seq"], lag_state["trim_seq"]), (2, 4))
+            self.assertGreater(lag_state["trim_seq"], lag_state["scan_seq"])
+            extended = lag.extend_delivery(
+                lag.token(), lag_sub["id"], lag_inflight["event_id"],
+                lag_inflight["lease_token"])
+            self.assertEqual(extended["event_id"], lag_inflight["event_id"])
+            self.assertIn("leased_until", extended)
+            acked = self.ack_batch(lag, lag.token(), lag_sub["id"], [lag_inflight])
+            self.assertEqual(acked["results"],
+                             [{"event_id": lag_inflight["event_id"], "status": "acked"}])
+            reset = lag.reset_subscription(lag.token(), lag_sub["id"], "head")
+            self.assertEqual(
+                (reset["start_mode"], reset["start_seq"], reset["created_head_seq"],
+                 reset["scan_seq"], reset["ack_seq"], reset["trim_seq"],
+                 reset["last_event_seq"], reset["cursor_expired"], reset["pending_count"],
+                 reset["active_leases"], reset["quarantined_count"]),
+                ("head", 4, 4, 4, 4, 4, 4, False, 0, 0, 0),
+            )
+            self.assertEqual(sql(f"""
+                SELECT count(*) FROM consumer_deliveries WHERE subscription_id='{lag_sub["id"]}';
+            """), "0")
+            self.assertEqual(human.send(room, "e5", "event 5")["seq"], 5)
+            after_reset = lag.lease_deliveries(lag.token(), lag_sub["id"], limit=10)
+            self.assertEqual(
+                [(delivery["seq"], delivery["message"]["text"])
+                 for delivery in after_reset["deliveries"]],
+                [(5, "event 5")],
+            )
+            self.assertEqual(human.send(room, "e6", "event 6")["seq"], 6)
+            self.assertEqual(lag.lease_deliveries(lag.token(), lag_sub["id"], limit=10)["deliveries"], [])
+            self.assertEqual(sql(f"""
+                SELECT state, count(*) FROM consumer_deliveries
+                WHERE subscription_id='{lag_sub["id"]}' GROUP BY state ORDER BY state;
+            """).splitlines(), ["leased|1", "pending|1"])
+            sql(f"""
+                UPDATE consumer_deliveries
+                SET terminal_at = statement_timestamp() - interval '8 days'
+                WHERE app='{app}' AND state IN ('acked', 'quarantined', 'revoked', 'deleted');
+            """)
+            summary3 = self.run_sweep(app)
+            self.assertEqual(summary3["deliveries_deleted"], 4)
+            self.assertEqual(sql(f"""
+                SELECT count(*) FROM consumer_deliveries WHERE subscription_id='{fresh_sub["id"]}';
+            """), "0")
+            self.assertEqual(sql(f"""
+                SELECT state, count(*) FROM consumer_deliveries
+                WHERE subscription_id='{lag_sub["id"]}' GROUP BY state ORDER BY state;
+            """).splitlines(), ["leased|1", "pending|1"])
+            self.assertEqual(sql(f"""
+                SELECT count(*) FROM consumer_deliveries
+                WHERE app='{app}' AND state IN ('pending', 'leased') AND terminal_at IS NULL;
+            """), "2")
+            self.assertEqual(sql(f"""
+                SELECT count(*) FROM consumer_deliveries WHERE app='{app}' AND state='acked';
+            """), "0")
+
+    def test_python_durable_consumer_runner_and_label_free_metrics(self):
+        app = self.new_app()
+        with self.disposable_api(app=app) as base, self.disposable_worker(
+            app=app,
+            extra_env={"EVENT_RETENTION_TTL": "0", "DELIVERY_RETENTION_TTL": "0"},
+        ) as (_, worker_base):
+            service = self.app_client(base, app, "service", "adapter", "provision")
+            human = self.app_client(base, app, "human", "a", "send history")
+            runner_token_actor = self.app_client(
+                base, app, "agent", "runner", "events:consume send history")
+            room = service.provision("group", [
+                {"kind": "human", "sub": "a"},
+                {"kind": "agent", "sub": "runner"},
+            ])
+            status, subscription = self.raw(
+                runner_token_actor, "POST", "/v1/subscriptions",
+                {"name": "runner-sub", "start_mode": "join_floor"},
+            )
+            self.assertEqual(status, 201, subscription)
+            sub_id = subscription["id"]
+            runner_token = runner_token_actor.token()
+            self.assertEqual(human.send(room, "first", "first durable")["seq"], 1)
+            first_lease = runner_token_actor.lease_deliveries(runner_token, sub_id, limit=10)
+            self.assertEqual(len(first_lease["deliveries"]), 1)
+            crashed_delivery = first_lease["deliveries"][0]
+            e1 = crashed_delivery["event_id"]
+            self.assertEqual(crashed_delivery["message"]["text"], "first durable")
+            sql(f"""
+                UPDATE consumer_deliveries SET leased_until = statement_timestamp() - interval '1 second'
+                WHERE subscription_id='{sub_id}' AND event_id='{e1}';
+            """)
+            self.assertEqual(
+                runner_token_actor.lease_deliveries(runner_token, sub_id, limit=10)["deliveries"],
+                [],
+            )
+            sql(f"""
+                UPDATE consumer_deliveries SET next_attempt_at = statement_timestamp() - interval '1 second'
+                WHERE subscription_id='{sub_id}' AND event_id='{e1}';
+            """)
+            self.assertEqual(human.send(room, "second", "second durable")["seq"], 2)
+
+            spy_calls = []
+            spy_lock = threading.Lock()
+            extend_seen = threading.Event()
+
+            class SpyClient:
+                def __init__(self, inner):
+                    self.inner = inner
+
+                def lease_deliveries(self, *args, **kwargs):
+                    result = self.inner.lease_deliveries(*args, **kwargs)
+                    with spy_lock:
+                        spy_calls.append("lease")
+                    return result
+
+                def extend_delivery(self, *args, **kwargs):
+                    result = self.inner.extend_delivery(*args, **kwargs)
+                    with spy_lock:
+                        spy_calls.append("extend")
+                    extend_seen.set()
+                    return result
+
+                def ack_deliveries(self, *args, **kwargs):
+                    result = self.inner.ack_deliveries(*args, **kwargs)
+                    with spy_lock:
+                        spy_calls.append("ack")
+                    return result
+
+                def nack_delivery(self, *args, **kwargs):
+                    result = self.inner.nack_delivery(*args, **kwargs)
+                    with spy_lock:
+                        spy_calls.append("nack")
+                    return result
+
+            inner_client = Client(base, lambda: runner_token)
+            spy = SpyClient(inner_client)
+            processed = {e1}
+            seen_batches = []
+
+            def on_batch(batch):
+                fresh, duplicate = dedupe_deliveries(
+                    batch, lambda event_id: event_id in processed)
+                seen_batches.append(([delivery["event_id"] for delivery in fresh],
+                                     [delivery["event_id"] for delivery in duplicate]))
+                self.assertTrue(extend_seen.wait(timeout=15),
+                                "consumer heartbeat extend did not reach the live API")
+                for delivery in fresh:
+                    processed.add(delivery["event_id"])
+                return None
+
+            consumer = DurableConsumer(
+                spy, sub_id, lambda: runner_token, on_batch,
+                limit=10, visibility_ms=180000, heartbeat_interval=0.02,
+                ack_retry_delay=0.0,
+            )
+            def run_consumer_once():
+                spy_calls.clear()
+                extend_seen.clear()
+                summary = consumer.run_once()
+                self.assertEqual(
+                    (summary["leased"], summary["acked"], summary["nacked"],
+                     summary["lease_lost"], summary["unknown"]), (1, 1, 0, 0, 0))
+                with spy_lock:
+                    calls = list(spy_calls)
+                self.assertEqual(calls[0], "lease")
+                self.assertIn("extend", calls)
+                self.assertEqual(calls[-1], "ack")
+                self.assertLess(max(i for i, call in enumerate(calls) if call == "extend"),
+                                calls.index("ack"))
+                self.assertEqual(calls.count("ack"), 1)
+                self.assertNotIn("nack", calls)
+                return summary
+
+            run_consumer_once()
+            self.assertEqual(seen_batches[0], ([], [e1]))
+            run_consumer_once()
+            self.assertEqual(len(seen_batches), 2)
+            fresh_ids, duplicate_ids = seen_batches[1]
+            self.assertEqual(len(fresh_ids), 1)
+            self.assertEqual(duplicate_ids, [])
+            e2 = fresh_ids[0]
+            self.assertNotEqual(e2, e1)
+            self.assertEqual(processed, {e1, e2})
+            delivery_rows = sql(f"""
+                SELECT event_id, state, attempt_count, acked_lease_token IS NOT NULL
+                FROM consumer_deliveries WHERE subscription_id='{sub_id}' ORDER BY event_seq;
+            """).splitlines()
+            self.assertEqual(delivery_rows, [f"{e1}|acked|2|t", f"{e2}|acked|1|t"])
+            lag_agent = self.app_client(
+                base, app, "agent", "lag-runner", "events:consume send history")
+            status, lag_sub = self.raw(
+                lag_agent, "POST", "/v1/subscriptions",
+                {"name": "lag-runner-sub", "start_mode": "head"},
+            )
+            self.assertEqual(status, 201, lag_sub)
+            lag_scan_seq = lag_sub["scan_seq"]
+            room2 = service.provision("group", [
+                {"kind": "human", "sub": "a"},
+                {"kind": "agent", "sub": "lag-runner"},
+            ])
+            self.assertEqual(human.send(room2, "lag-msg", "trigger expiry")["seq"], 1)
+            sql(f"""
+                UPDATE durable_events SET created_at = statement_timestamp() - interval '8 days'
+                WHERE app='{app}';
+            """)
+            sweep = self.run_sweep(app)
+            self.assertGreaterEqual(sweep["events_deleted"], 1)
+            self.assertGreater(sweep["trim_seq"], lag_scan_seq)
+            lag_state = lag_agent.get_subscription(lag_agent.token(), lag_sub["id"])
+            self.assertTrue(lag_state["cursor_expired"])
+            self.assertGreater(lag_state["trim_seq"], lag_state["scan_seq"])
+            errors = []
+            unknown_batches = []
+            consumer_lag_token = lag_agent.token()
+            expired_consumer = DurableConsumer(
+                Client(base, lambda: consumer_lag_token), lag_sub["id"],
+                lambda: consumer_lag_token, unknown_batches.append,
+                on_error=errors.append, poll_interval=60.0,
+            )
+            with self.assertRaises(CursorExpiredError) as expired:
+                expired_consumer.run_forever()
+            self.assertEqual((expired.exception.status, expired.exception.code),
+                             (410, "cursor_expired"))
+            self.assertEqual(errors, [])
+            self.assertEqual(unknown_batches, [])
+            preserved = lag_agent.get_subscription(lag_agent.token(), lag_sub["id"])
+            self.assertTrue(preserved["cursor_expired"])
+            self.assertEqual(preserved["scan_seq"], lag_scan_seq)
+
+            api_metrics, api_body = self.metrics_with_body(base)
+            worker_metrics, worker_body = self.metrics_with_body(worker_base)
+            for name in self.CONSUMER_COUNTERS + self.CONSUMER_GAUGES:
+                self.assertIn(name, api_metrics)
+            for name in self.RETENTION_METRICS:
+                self.assertIn(name, worker_metrics)
+                self.assertEqual(worker_metrics[name], 0)
+            self.assertGreaterEqual(api_metrics["messaging_consumer_leases_total"], 4)
+            self.assertGreaterEqual(api_metrics["messaging_consumer_extends_total"], 2)
+            self.assertGreaterEqual(api_metrics["messaging_consumer_acks_total"], 2)
+            self.assertEqual(api_metrics["messaging_consumer_reclaimed_retry_total"], 1)
+            self.assertEqual(api_metrics["messaging_consumer_cursor_expired_total"], 1)
+            self.assertEqual(api_metrics["messaging_consumer_subscriptions"], 2)
+            self.assertEqual(api_metrics["messaging_consumer_expired_subscriptions"], 2)
+            self.assertEqual(api_metrics["messaging_consumer_unsequenced_events"], 0)
+            self.assertEqual(api_metrics["messaging_consumer_active_leases"], 0)
+            self.assertEqual(api_metrics["messaging_consumer_quarantined_events"], 0)
+            self.assertGreater(api_metrics["messaging_consumer_lag_events"], 0)
+            parsed_routes = {}
+            for key, value in api_metrics.items():
+                match = re.fullmatch(
+                    r'messaging_api_requests_total\{route="([^"]+)",status="([^"]+)"\}',
+                    key,
+                )
+                if match:
+                    parsed_routes[(match.group(1), match.group(2))] = value
+            self.assertEqual({route for route, _ in parsed_routes}, set(self.API_ROUTES))
+            self.assertEqual({status for _, status in parsed_routes}, {"2xx", "4xx", "5xx"})
+            self.assertEqual(len(parsed_routes), len(self.API_ROUTES) * 3)
+            for route in self.DURABLE_ROUTES:
+                for status_class in ("2xx", "4xx", "5xx"):
+                    self.assertIn((route, status_class), parsed_routes)
+            self.assertIn("410", next(
+                line for line in api_body.splitlines()
+                if line.startswith("# HELP messaging_client_errors_total")))
+            self.assert_label_free(api_body)
+            self.assert_label_free(worker_body)
+            self.assertNotIn(app, api_body)
+            self.assertNotIn(app, worker_body)
+
+    def assert_label_free(self, body):
+        forbidden = {"app", "principal", "subscription", "conversation", "event", "error"}
+        allowed = {"role", "route", "status", "kind", "le"}
+        for line in body.splitlines():
+            if not line or line.startswith("#") or "{" not in line:
+                continue
+            self.assertFalse(
+                line.startswith(("messaging_consumer_", "messaging_retention_")),
+                f"consumer/retention metric must be strictly label-free: {line!r}",
+            )
+            labels = line.split("{", 1)[1].split("}", 1)[0]
+            keys = set(re.findall(r'([A-Za-z_][A-Za-z0-9_]*)="', labels))
+            self.assertFalse(keys & forbidden, f"forbidden metrics label in {line!r}")
+            self.assertLessEqual(keys, allowed, f"unexpected metrics label in {line!r}")
 
 
 class CORSIntegrationTest(PostgresMessagingTests):

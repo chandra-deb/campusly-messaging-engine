@@ -5,6 +5,7 @@ import subprocess
 import sys
 from time import monotonic, sleep
 from urllib.request import urlopen
+import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sdk/python"))
@@ -147,3 +148,23 @@ if __name__ == "__main__":
     finally:
         syncer.close()
     print("PASS edge live hint and history sync")
+    durable_subject = "durable-" + uuid.uuid4().hex[:8]
+    durable_room = service.provision("group", [{"kind": "agent", "sub": durable_subject}])
+    durable = client("agent", durable_subject, "send events:consume")
+    subscription = durable.create_subscription(
+        durable.token(), name="smoke-durable", start_mode="join_floor")
+    try:
+        durable.send(durable_room, "smoke-durable-1", "Synthetic durable hello")
+        lease = durable.lease_deliveries(durable.token(), subscription["id"], limit=10)
+        assert len(lease["deliveries"]) == 1, lease
+        delivery = lease["deliveries"][0]
+        assert delivery["event_type"] == "message.created.v1"
+        assert delivery["message"]["text"] == "Synthetic durable hello"
+        acked = durable.ack_deliveries(durable.token(), subscription["id"], [
+            {"event_id": delivery["event_id"], "lease_token": delivery["lease_token"]},
+        ])
+        assert acked["results"] == [{"event_id": delivery["event_id"], "status": "acked"}]
+        assert acked["ack_seq"] > subscription["ack_seq"], (subscription, acked)
+    finally:
+        durable.delete_subscription(durable.token(), subscription["id"])
+    print("PASS durable agent subscription lease and ack")
