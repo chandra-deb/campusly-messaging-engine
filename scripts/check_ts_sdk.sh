@@ -438,7 +438,7 @@ const openapi = fs.readFileSync(path.join(root, "api/openapi.yaml"), "utf8");
 const versionMatch = /MinSupportedVersion\s*=\s*MaxSupportedVersion\s*=\s*(\d+)/.exec(openapi);
 assert.ok(versionMatch, "could not find MinSupportedVersion = MaxSupportedVersion in api/openapi.yaml");
 const schemaVersion = Number(versionMatch[1]);
-assert.equal(schemaVersion, 5, "api/openapi.yaml schema version");
+assert.equal(schemaVersion, 6, "api/openapi.yaml schema version");
 const esm = await import(pathToFileURL(path.join(root, "sdk/ts/dist/esm/index.js")).href);
 assert.equal(esm.SCHEMA_VERSION, schemaVersion, "ESM SCHEMA_VERSION matches OpenAPI");
 const require = createRequire(import.meta.url);
@@ -562,7 +562,7 @@ import {
 } from "@campusly/messaging-sdk/web";
 import pkg from "@campusly/messaging-sdk/package.json" with { type: "json" };
 
-assert.equal(SCHEMA_VERSION, 5);
+assert.equal(SCHEMA_VERSION, 6);
 assert.equal(pkg.name, "@campusly/messaging-sdk");
 assert.equal(pkg.version, "0.1.0");
 for (const fn of [
@@ -608,7 +608,7 @@ const sdk = require("@campusly/messaging-sdk");
 const web = require("@campusly/messaging-sdk/web");
 const pkg = require("@campusly/messaging-sdk/package.json");
 
-assert.equal(sdk.SCHEMA_VERSION, 5);
+assert.equal(sdk.SCHEMA_VERSION, 6);
 assert.equal(pkg.name, "@campusly/messaging-sdk");
 for (const name of [
   "MessagingClient",
@@ -676,7 +676,7 @@ import {
   type AbortSignalLike,
 } from "@campusly/messaging-sdk/web";
 
-const version: 5 = SCHEMA_VERSION;
+const version: 6 = SCHEMA_VERSION;
 void version;
 
 const meta = validateMetadata({ a: 1 });
@@ -837,7 +837,7 @@ import {
   type AbortSignalLike,
 } from "@campusly/messaging-sdk/web";
 
-const version: 5 = SCHEMA_VERSION;
+const version: 6 = SCHEMA_VERSION;
 void version;
 const http: HttpTransport = createFetchHttpTransport({ timeoutMs: 1000 });
 const ws = createBrowserWebSocketTransport();
@@ -903,7 +903,7 @@ import {
   createCryptoClientKey,
 } from "@campusly/messaging-sdk/web";
 
-const version: 5 = SCHEMA_VERSION;
+const version: 6 = SCHEMA_VERSION;
 void version;
 const http = createFetchHttpTransport({ timeoutMs: 1000 });
 const ws = createBrowserWebSocketTransport();

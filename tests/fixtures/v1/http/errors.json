@@ -474,6 +474,78 @@
       }
     },
     {
+      "id": "error_cursor_expired",
+      "sdks": [
+        "python"
+      ],
+      "operation": "leaseDeliveries",
+      "args": {
+        "token": "fixture-token",
+        "sub_id": "44444444-4444-4444-8444-444444444444"
+      },
+      "response": {
+        "status": 410,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"cursor_expired\"}"
+      },
+      "expect": {
+        "status": 410,
+        "code": "cursor_expired"
+      }
+    },
+    {
+      "id": "error_lease_lost",
+      "sdks": [
+        "python"
+      ],
+      "operation": "nackDelivery",
+      "args": {
+        "token": "fixture-token",
+        "sub_id": "44444444-4444-4444-8444-444444444444",
+        "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "lease_token": "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"lease_lost\"}"
+      },
+      "expect": {
+        "status": 409,
+        "code": "lease_lost"
+      }
+    },
+    {
+      "id": "error_not_quarantined",
+      "sdks": [
+        "python"
+      ],
+      "operation": "requeueDelivery",
+      "args": {
+        "token": "fixture-token",
+        "sub_id": "44444444-4444-4444-8444-444444444444",
+        "event_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body_text": "{\"error\":\"not_quarantined\"}"
+      },
+      "expect": {
+        "status": 409,
+        "code": "not_quarantined"
+      }
+    },
+    {
       "id": "error_json_non_string_error_ts",
       "sdks": [
         "ts"

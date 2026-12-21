@@ -789,7 +789,7 @@ async function verifySdkLifecycle() {
 }
 
 async function main() {
-  assert.equal(SCHEMA_VERSION, 5);
+  assert.equal(SCHEMA_VERSION, 6);
   assert.equal(typeof MessagingSession, "function");
   assert.equal(typeof MessagingClient, "function");
   assert.equal(typeof TokenManager, "function");
@@ -801,7 +801,7 @@ async function main() {
   assert.equal(typeof createFetchHttpTransport, "function");
   assert.equal(typeof createBrowserWebSocketTransport, "function");
   assert.equal(typeof createCryptoClientKey, "function");
-  console.log("PASS TypeScript SDK exports and SCHEMA_VERSION === 5");
+  console.log("PASS TypeScript SDK exports and SCHEMA_VERSION === 6");
 
   let primaryError = null;
   let lifecycleResult = null;

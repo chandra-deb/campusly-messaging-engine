@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -41,6 +43,8 @@ const (
 	defaultEdgeMaxIdleConns   = 4
 	defaultEdgeWSListenAddr   = "127.0.0.1:8092"
 	defaultEdgeOpsListenAddr  = "127.0.0.1:8093"
+	defaultSweepMaxBatches    = 100
+	maxSweepMaxBatches        = 10000
 )
 
 var appIDPattern = regexp.MustCompile("^[A-Za-z0-9._-]{1,128}$")
@@ -68,6 +72,26 @@ type workerConfig struct {
 	listenAddr string
 	redis      broker.RedisConfig
 	outbox     outbox.Config
+	retention  outbox.RetentionConfig
+}
+
+type sweepConfig struct {
+	app         string
+	eventTTL    time.Duration
+	deliveryTTL time.Duration
+	batchSize   int
+	maxBatches  int
+}
+
+type sweepSummary struct {
+	EventsDeleted     int64 `json:"events_deleted"`
+	DeliveriesDeleted int64 `json:"deliveries_deleted"`
+	TrimSeq           int64 `json:"trim_seq"`
+}
+
+type sweepStore interface {
+	SweepDurableEvents(ctx context.Context, app string, retention time.Duration, batchSize int) (int64, int64, error)
+	SweepTerminalDeliveries(ctx context.Context, app string, retention time.Duration, batchSize int) (int64, error)
 }
 
 type edgeConfig struct {
@@ -187,7 +211,138 @@ func parseWorkerConfig(getenv func(string) string) (workerConfig, error) {
 	if err := outboxCfg.Validate(); err != nil {
 		return workerConfig{}, configErr("invalid outbox worker configuration")
 	}
-	return workerConfig{listenAddr: listenAddr, redis: redisCfg, outbox: outboxCfg}, nil
+	retentionCfg, err := parseRetentionConfig(getenv, app)
+	if err != nil {
+		return workerConfig{}, err
+	}
+	return workerConfig{listenAddr: listenAddr, redis: redisCfg, outbox: outboxCfg, retention: retentionCfg}, nil
+}
+
+func parseRetentionDuration(raw, envName string) (time.Duration, error) {
+	d, err := time.ParseDuration(raw)
+	if err != nil || d < 0 || (d > 0 && d.Microseconds() <= 0) {
+		return 0, configErr("invalid " + envName)
+	}
+	return d, nil
+}
+
+func parseRetentionBatchSize(raw string) (int, error) {
+	v, err := strconv.Atoi(raw)
+	if err != nil || v < 1 || v > outbox.MaxRetentionBatchSize {
+		return 0, configErr("invalid EVENT_RETENTION_BATCH_SIZE")
+	}
+	return v, nil
+}
+
+func parseRetentionConfig(getenv func(string) string, app string) (outbox.RetentionConfig, error) {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	cfg := outbox.DefaultRetentionConfig(app)
+	if raw := getenv("EVENT_RETENTION_TTL"); raw != "" {
+		d, err := parseRetentionDuration(raw, "EVENT_RETENTION_TTL")
+		if err != nil {
+			return outbox.RetentionConfig{}, err
+		}
+		cfg.EventTTL = d
+	}
+	if raw := getenv("DELIVERY_RETENTION_TTL"); raw != "" {
+		d, err := parseRetentionDuration(raw, "DELIVERY_RETENTION_TTL")
+		if err != nil {
+			return outbox.RetentionConfig{}, err
+		}
+		cfg.DeliveryTTL = d
+	}
+	if raw := getenv("EVENT_RETENTION_SWEEP_INTERVAL"); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d < 0 {
+			return outbox.RetentionConfig{}, configErr("invalid EVENT_RETENTION_SWEEP_INTERVAL")
+		}
+		cfg.SweepInterval = d
+	}
+	if raw := getenv("EVENT_RETENTION_BATCH_SIZE"); raw != "" {
+		v, err := parseRetentionBatchSize(raw)
+		if err != nil {
+			return outbox.RetentionConfig{}, err
+		}
+		cfg.BatchSize = v
+	}
+	if err := cfg.Validate(); err != nil {
+		if cfg.Enabled() && cfg.SweepInterval < outbox.MinRetentionSweepInterval {
+			return outbox.RetentionConfig{}, configErr("invalid EVENT_RETENTION_SWEEP_INTERVAL")
+		}
+		return outbox.RetentionConfig{}, configErr("invalid retention configuration")
+	}
+	return cfg, nil
+}
+
+func parseSweepConfig(getenv func(string) string, args []string) (sweepConfig, error) {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	app := getenv("APP_ID")
+	if !appIDPattern.MatchString(app) {
+		return sweepConfig{}, configErr("invalid messaging app ID")
+	}
+	cfg := sweepConfig{
+		app:         app,
+		eventTTL:    outbox.DefaultEventRetentionTTL,
+		deliveryTTL: outbox.DefaultDeliveryRetentionTTL,
+		batchSize:   outbox.DefaultRetentionBatchSize,
+		maxBatches:  defaultSweepMaxBatches,
+	}
+	if raw := getenv("EVENT_RETENTION_TTL"); raw != "" {
+		d, err := parseRetentionDuration(raw, "EVENT_RETENTION_TTL")
+		if err != nil {
+			return sweepConfig{}, err
+		}
+		cfg.eventTTL = d
+	}
+	if raw := getenv("DELIVERY_RETENTION_TTL"); raw != "" {
+		d, err := parseRetentionDuration(raw, "DELIVERY_RETENTION_TTL")
+		if err != nil {
+			return sweepConfig{}, err
+		}
+		cfg.deliveryTTL = d
+	}
+	if raw := getenv("EVENT_RETENTION_BATCH_SIZE"); raw != "" {
+		v, err := parseRetentionBatchSize(raw)
+		if err != nil {
+			return sweepConfig{}, err
+		}
+		cfg.batchSize = v
+	}
+	if raw := getenv("EVENT_RETENTION_MAX_BATCHES"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 || v > maxSweepMaxBatches {
+			return sweepConfig{}, configErr("invalid EVENT_RETENTION_MAX_BATCHES")
+		}
+		cfg.maxBatches = v
+	}
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		var raw string
+		switch {
+		case arg == "-max-batches" || arg == "--max-batches":
+			if i+1 >= len(args) {
+				return sweepConfig{}, configErr("invalid EVENT_RETENTION_MAX_BATCHES")
+			}
+			i++
+			raw = args[i]
+		case strings.HasPrefix(arg, "-max-batches="):
+			raw = strings.TrimPrefix(arg, "-max-batches=")
+		case strings.HasPrefix(arg, "--max-batches="):
+			raw = strings.TrimPrefix(arg, "--max-batches=")
+		default:
+			return sweepConfig{}, configErr("unknown command")
+		}
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 || v > maxSweepMaxBatches {
+			return sweepConfig{}, configErr("invalid EVENT_RETENTION_MAX_BATCHES")
+		}
+		cfg.maxBatches = v
+	}
+	return cfg, nil
 }
 
 // canonicalListenHost lowercases the host and canonicalizes IP literals so
@@ -461,6 +616,9 @@ func runWorker(ctx context.Context, db *sql.DB, getenv func(string) string) erro
 		return &opError{reason: "outbox worker initialization failed", err: err}
 	}
 	worker.DBStats = db.Stats
+	if err := worker.SetRetentionConfig(wcfg.retention); err != nil {
+		return &opError{reason: "retention worker initialization failed", err: err}
+	}
 
 	srv := &http.Server{
 		Addr:              wcfg.listenAddr,
@@ -480,40 +638,66 @@ func runWorker(ctx context.Context, db *sql.DB, getenv func(string) string) erro
 	defer workerCancel()
 	workerDone := make(chan error, 1)
 	go func() { workerDone <- worker.Run(workerCtx) }()
+	retentionDone := make(chan error, 1)
+	go func() { retentionDone <- worker.RunRetention(workerCtx) }()
 	srvDone := make(chan error, 1)
 	go func() { srvDone <- srv.Serve(listener) }()
 	slog.Info("messaging worker listening", "address", wcfg.listenAddr)
 
+	waitLoops := func() error {
+		budget := wcfg.outbox.DrainTimeout + time.Second
+		if budget < 2*time.Second {
+			budget = 2 * time.Second
+		}
+		timer := time.NewTimer(budget)
+		defer timer.Stop()
+		var workerErr, retentionErr error
+		var workerFinished, retentionFinished bool
+		for !workerFinished || !retentionFinished {
+			select {
+			case err := <-workerDone:
+				workerErr = err
+				workerFinished = true
+			case err := <-retentionDone:
+				retentionErr = err
+				retentionFinished = true
+			case <-timer.C:
+				if !workerFinished {
+					return &opError{reason: "worker drain timed out", err: context.DeadlineExceeded}
+				}
+				return &opError{reason: "retention drain timed out", err: context.DeadlineExceeded}
+			}
+		}
+		if workerErr != nil {
+			return &opError{reason: "worker loop failed", err: workerErr}
+		}
+		if retentionErr != nil {
+			return &opError{reason: "retention loop failed", err: retentionErr}
+		}
+		return nil
+	}
+
 	select {
 	case <-ctx.Done():
 		workerCancel()
-		drained, workerErr := waitWorker(workerDone, wcfg.outbox.DrainTimeout+time.Second)
 		drain, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		if err := srv.Shutdown(drain); err != nil {
+		shutErr := srv.Shutdown(drain)
+		if shutErr != nil {
 			_ = srv.Close()
-			return &opError{reason: "worker shutdown failed", err: err}
 		}
-		if !drained {
-			return &opError{reason: "worker drain timed out", err: context.DeadlineExceeded}
+		loopErr := waitLoops()
+		if shutErr != nil {
+			return &opError{reason: "worker shutdown failed", err: shutErr}
 		}
-		if workerErr != nil {
-			return &opError{reason: "worker loop failed", err: workerErr}
-		}
-		return nil
+		return loopErr
 	case err = <-srvDone:
 		workerCancel()
-		drained, workerErr := waitWorker(workerDone, wcfg.outbox.DrainTimeout+time.Second)
+		loopErr := waitLoops()
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return &opError{reason: "worker server failed", err: err}
 		}
-		if !drained {
-			return &opError{reason: "worker drain timed out", err: context.DeadlineExceeded}
-		}
-		if workerErr != nil {
-			return &opError{reason: "worker loop failed", err: workerErr}
-		}
-		return nil
+		return loopErr
 	}
 }
 
@@ -654,6 +838,55 @@ func runEdge(ctx context.Context, db *sql.DB, getenv func(string) string) error 
 	return nil
 }
 
+func runSweepBatches(ctx context.Context, cfg sweepConfig, store sweepStore, out io.Writer) error {
+	summary := sweepSummary{}
+	const batchTimeout = 30 * time.Second
+	if cfg.eventTTL > 0 {
+		for batch := 0; batch < cfg.maxBatches; batch++ {
+			bctx, cancel := context.WithTimeout(ctx, batchTimeout)
+			deleted, trimSeq, err := store.SweepDurableEvents(bctx, cfg.app, cfg.eventTTL, cfg.batchSize)
+			cancel()
+			if err != nil {
+				return &opError{reason: "event retention sweep failed", err: err}
+			}
+			summary.EventsDeleted += deleted
+			summary.TrimSeq = trimSeq
+			if deleted < int64(cfg.batchSize) {
+				break
+			}
+		}
+	}
+	if cfg.deliveryTTL > 0 {
+		for batch := 0; batch < cfg.maxBatches; batch++ {
+			bctx, cancel := context.WithTimeout(ctx, batchTimeout)
+			deleted, err := store.SweepTerminalDeliveries(bctx, cfg.app, cfg.deliveryTTL, cfg.batchSize)
+			cancel()
+			if err != nil {
+				return &opError{reason: "delivery retention sweep failed", err: err}
+			}
+			summary.DeliveriesDeleted += deleted
+			if deleted < int64(cfg.batchSize) {
+				break
+			}
+		}
+	}
+	return json.NewEncoder(out).Encode(summary)
+}
+
+func runSweep(ctx context.Context, db *sql.DB, getenv func(string) string, args []string, out io.Writer) error {
+	cfg, err := parseSweepConfig(getenv, args)
+	if err != nil {
+		return err
+	}
+	startupCtx, startupCancel := context.WithTimeout(ctx, 10*time.Second)
+	err = migrations.CheckCompatibility(startupCtx, db)
+	startupCancel()
+	if err != nil {
+		return &opError{reason: "database compatibility check failed", err: err}
+	}
+	return runSweepBatches(ctx, cfg, storage.Store{DB: db}, out)
+}
+
 func run() error {
 	dsn := os.Getenv("DATABASE_URL")
 	if err := validateDSN(dsn); err != nil {
@@ -661,12 +894,15 @@ func run() error {
 	}
 	workerMode := len(os.Args) == 2 && os.Args[1] == "worker"
 	edgeMode := len(os.Args) == 2 && os.Args[1] == "edge"
+	sweepMode := len(os.Args) >= 2 && os.Args[1] == "sweep"
 	defaultOpen, defaultIdle := defaultMaxOpenConns, defaultMaxIdleConns
 	switch {
 	case workerMode:
 		defaultOpen, defaultIdle = defaultWorkerMaxOpenConns, defaultWorkerMaxIdleConns
 	case edgeMode:
 		defaultOpen, defaultIdle = defaultEdgeMaxOpenConns, defaultEdgeMaxIdleConns
+	case sweepMode:
+		defaultOpen, defaultIdle = defaultWorkerMaxOpenConns, defaultWorkerMaxIdleConns
 	}
 	poolCfg, err := parsePoolConfigWithDefaults(os.Getenv, defaultOpen, defaultIdle)
 	if err != nil {
@@ -690,6 +926,9 @@ func run() error {
 	}
 	if edgeMode {
 		return runEdge(ctx, db, os.Getenv)
+	}
+	if sweepMode {
+		return runSweep(ctx, db, os.Getenv, os.Args[2:], os.Stdout)
 	}
 	if len(os.Args) == 2 && os.Args[1] == "migrate" {
 		t, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -728,14 +967,19 @@ func run() error {
 		return &opError{reason: "database compatibility check failed", err: err}
 	}
 
+	store := storage.Store{DB: db}
+	app := os.Getenv("APP_ID")
 	api := httpapi.API{
-		Store: storage.Store{DB: db},
+		Store: store,
 		ReadyCheck: func(ctx context.Context) error {
 			return migrations.CheckCompatibility(ctx, db)
 		},
 		Auth:           auth,
 		AllowedOrigins: allowedOrigins,
 		DBStats:        db.Stats,
+		ConsumerStatsFunc: func(ctx context.Context) (storage.ConsumerStats, error) {
+			return store.ConsumerStats(ctx, app)
+		},
 	}
 	srv := &http.Server{
 		Addr:              addr,

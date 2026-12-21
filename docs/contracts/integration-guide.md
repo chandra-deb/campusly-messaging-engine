@@ -1,18 +1,25 @@
 # Generic messaging client integration guide
 
 This guide is the host-application contract for the generic messaging engine's
-TypeScript SDK (`@campusly/messaging-sdk`), shared `/v1` compatibility fixtures,
-and production deployment template. Sections 1–5 are generic and apply to any
-host application; section 6 records the downstream F7.2b Core/H5 integration
-contract and its locally verified status.
+TypeScript SDK (`@campusly/messaging-sdk`), zero-dependency Python
+durable-consumer SDK, shared `/v1` compatibility fixtures, and production
+deployment template. Sections 1–5 are generic and apply to any host
+application; section 6 records the downstream F7.2b Core/H5 integration
+contract and its locally verified status, and section 7 covers F8 durable
+event consumption with the Python SDK.
 
-The verified code and test baseline for this guide is `7d9da05`
-(`7d9da05633f21ae63cb3a14615e85dc3127acc02`) on branch `f7.2a/ts-sdk-readiness`.
-The wire contract remains [protocol.md](protocol.md) and
-[api/openapi.yaml](../../api/openapi.yaml) at Schema v5
-(`MinSupportedVersion = MaxSupportedVersion = 5`). The design rationale is in
-[typescript-sdk.md](../decisions/typescript-sdk.md); runtime behavior is
-taught in [Chapter 8](../learning/08-typescript-sdk-and-client-boundaries.md).
+The TypeScript SDK, shared-fixture and production-deployment baseline for
+this guide is `7d9da05` (`7d9da05633f21ae63cb3a14615e85dc3127acc02`) on
+branch `f7.2a/ts-sdk-readiness`. The wire contract remains
+[protocol.md](protocol.md) and [api/openapi.yaml](../../api/openapi.yaml),
+now at Schema v6 (`MinSupportedVersion = MaxSupportedVersion = 6`): F8 adds
+durable member-scoped `agent` event consumption (`events:consume`, 11 new
+`/v1/subscriptions*` operations for 31 `/v1` operations total, and 7-day
+default event/delivery retention with fail-closed `410 cursor_expired`). The
+design rationale is in [typescript-sdk.md](../decisions/typescript-sdk.md)
+and [durable-consumers.md](../decisions/durable-consumers.md); runtime
+behavior is taught in
+[Chapter 8](../learning/08-typescript-sdk-and-client-boundaries.md).
 
 ## 1. Package installation and build/runtime boundary
 
@@ -93,13 +100,29 @@ without the matching committed output fails `make check`.
 
 `make check` runs these guards through `check_ts_sdk.sh`: root manifest lint,
 exact lockfile lint, compile-and-diff freshness, a banned-token scan over
-`dist/{esm,cjs}` excluding `web.js`/`web.d.ts`, `SCHEMA_VERSION === 5` parity
+`dist/{esm,cjs}` excluding `web.js`/`web.d.ts`, `SCHEMA_VERSION === 6` parity
 against OpenAPI, a `node:vm` sandbox test that deletes DOM/Node globals and
 `String.prototype.replaceAll`, the full unit and fixture test suites against
 both ESM and CJS builds, and an `npm pack` consumer smoke test that checks
 tarball contents and compiles a consumer with `tsc` under both
 `moduleResolution: "bundler"` (with `verbatimModuleSyntax: true`) and
 `moduleResolution: "node16"`.
+
+### 1.3 Installing the Python durable-consumer SDK (`sdk/python/pyproject.toml`)
+
+The F8 Python SDK remains zero-runtime-dependency and synchronous
+(`sdk/python/messaging.py` uses only the standard library). A minimal
+`pyproject.toml` at `sdk/python/pyproject.toml` lets downstream services
+(`campusly-ai-engine`, `CAMS`) install it SHA-pinned with `pip`, with no
+build step and no transitive dependencies:
+
+```sh
+pip install "git+https://<engine-git-host>/<org>/campusly-messaging-engine.git@<40-char-sha>#subdirectory=sdk/python"
+```
+
+Pin the exact 40-character commit SHA you verified; never float a branch
+name. `messaging.py` still exposes `Client` for the HTTP operations and adds
+the F8 subscription methods plus the `DurableConsumer` runner (see section 7).
 
 ## 2. Custom host adapters
 
@@ -498,6 +521,29 @@ engine. To rotate without invalidating live sessions:
 `TokenManager` refreshes proactively during rotation, so clients obtain the new
 `kid` before the old key is retired.
 
+### 3.5 Durable-consumer `agent` credentials (`events:consume`, Schema v6)
+
+F8 adds the JWT scope `events:consume` for durable event consumption. In F8
+this scope is strictly **`agent`-only**: every `/v1/subscriptions*` route
+requires both `events:consume` and a verified `kind == "agent"` credential,
+and `service` or `human` tokens always receive `403 scope_denied` even when
+they carry the scope. No `principal` override or delegation is accepted in
+request bodies; the subscription principal is derived solely from the verified
+JWT (`agent:<sub>`). Cross-principal and cross-app subscription IDs return
+uniform `404 unavailable`. Non-agent identities must not be granted
+`events:consume` in the expectation that it works.
+
+Core's `mint_agent_token` helper and agent token issuance are **not** part of
+F8; they remain a separate follow-up (alongside deferred `F8b`/`F9` app-scoped
+`service` intake and offline push-notification consumption, which reuse the
+same Schema v6 tables and `scope_kind` column). When Core adds
+`mint_agent_token`, it should mint short-lived (`<= 600s`) Ed25519
+`messaging+jwt` tokens with `kind: "agent"`, a valid `sub`, and only the
+scopes the consumer needs (`events:consume` plus `history` for canonical
+history resync and any room actions such as `send` or `join` handled through
+independently authorized APIs). Consumers use the zero-dependency Python
+`DurableConsumer` runner or the subscription methods on `Client`.
+
 ## 4. Live synchronization and read-state lifecycle
 
 ### 4.1 `MessagingSession` and account isolation
@@ -715,7 +761,7 @@ headers, disallowed `403` and ops-route `403`, WebSocket upgrade `403` vs
 `dispose({ forgetCursors: true })`, and hard `deleteGroup` followed by `404
 unavailable`.
 
-### 5.5 Schema v5 coordinated drain and rollout
+### 5.5 Schema v5 coordinated drain and rollout (superseded by Schema v6 in section 5.6)
 
 `api`, `worker` and `edge` share an exact schema compatibility window
 (`MinSupportedVersion = MaxSupportedVersion = 5`); mixed v4/v5 process sets
@@ -733,6 +779,40 @@ There are no destructive down migrations: fix forward after commit. Restoring
 a pre-upgrade backup discards writes committed after the backup and can
 resurrect deleted groups or recalled messages, so reconcile access and
 tombstones before reopening traffic.
+
+### 5.6 Schema v6 coordinated drain and rollout (F8)
+
+F8 advances the shared exact schema compatibility window to Schema v6
+(`MinSupportedVersion = MaxSupportedVersion = 6`); mixed v5/v6 process sets
+are rejected at startup and by `/readyz`. Migration
+`006_durable_consumers.sql` adds the durable-consumer tables and
+`members.joined_seq` without modifying `001`–`005`. Upgrade procedure:
+
+1. Stop accepting traffic at the reverse proxy and drain old `api`, `worker`
+   and `edge` processes (12s worker / 15s edge Compose grace periods).
+2. Take a verified PostgreSQL backup (`pg_dump`) before applying migration
+   006.
+3. Run the one-shot `migrate` service to apply schema version 6; it runs under
+   an advisory lock and rolls back atomically on failure.
+4. Start the new `api`, `worker` and `edge` together on the same image, verify
+   `/readyz`, then reopen the reverse proxy.
+
+Retention is configured with `EVENT_RETENTION_TTL` (default `168h`; `0`
+disables automatic event sweep), `EVENT_RETENTION_SWEEP_INTERVAL` (default
+`5m`), `EVENT_RETENTION_BATCH_SIZE` (default `1000`) and
+`DELIVERY_RETENTION_TTL` (default `168h` from terminal state). The `messaging
+worker` runs periodic sweeps and `messaging sweep` runs one on demand for
+operators and tests. Sweeps never consult Redis hint publication and never
+delete pending/leased deliveries; `messages` remains unbounded. Consumers
+whose `scan_seq < trim_seq` fail closed with `410 cursor_expired` until they
+resync canonical history through `GET /v1/conversations/{id}/messages` and
+call `POST /v1/subscriptions/{sub_id}/reset`.
+
+There are no destructive down migrations: fix forward after commit. Restoring
+a pre-upgrade backup discards subsequent writes and rewinds durable stream
+watermarks (`last_event_seq`, `trim_seq`, `ack_seq`), which can replay
+already-processed `event_id`s; consumers must retain durable
+`(subscription_id, event_id)` deduplication across backup restores.
 
 ## 6. Downstream F7.2b Core/H5 handoff contract and status
 
@@ -887,3 +967,49 @@ in [F7.2b evidence](../engineering/evidence/F7.2b.md) and the exit handoff is
 `campusly-messaging` `main` at `681d21c`, and tagged `f7.2b-verified`; Core/H5
 base-branch merges, teach-back, and further remote actions remain separate and
 pending.
+
+## 7. Durable event consumption with the Python SDK (F8)
+
+Schema v6 exposes five versioned durable event types:
+`message.created.v1`, `message.redacted.v1`, `conversation.deleted.v1`,
+`member.added.v1` and `member.removed.v1`. Consumers must ignore unknown
+`event_type` values for forward compatibility. A member-scoped `agent`
+subscription delivers only events for rooms where the agent is a current
+member, respects `members.joined_seq` (strictly `seq > joined_seq` for content
+events; no pre-join history or redaction metadata), enforces strict
+per-conversation FIFO with at most one active lease per room, and hydrates
+live messages on lease. A message redacted after capture is returned as the
+standard tombstone without `text`, `reply_to_seq`, `mentions` or `metadata`.
+
+The Python `DurableConsumer` runner wraps `POST /v1/subscriptions` plus
+`lease`, `ack`, `nack`, `extend`, `quarantine`, `requeue` and `reset`:
+
+- `on_batch` runs as a transactional callback; persist your effects together
+  with `(subscription_id, event_id)` deduplication so redeliveries and backup
+  restores are idempotent, then acknowledge the batch (the SDK provides an
+  `event_id` deduplication helper).
+- `token_provider` is a pluggable callback that returns a fresh `agent` JWT
+  carrying `events:consume` (renew within the 10-minute maximum lifetime), so
+  long runs recover from `401 invalid_credential` without embedding secrets.
+- Use the optional background lease heartbeat/`extend` for slow handlers so
+  long processing does not trigger visibility timeouts; otherwise a lease
+  expires after its visibility window (`default_visibility_ms`, default 30s)
+  and is retried with bounded backoff or quarantined after `max_attempts`
+  (default 5).
+- A `409 lease_lost` or per-item `lease_lost` means another worker reclaimed
+  the lease; stop processing that delivery without re-applying effects.
+- The SDK never auto-retries an uncertain `lease` call (which could have
+  leased state server-side), surfaces `CursorExpiredError` (HTTP `410
+  cursor_expired`) without silently resetting, and provides a graceful
+  `stop()`.
+- After a `CursorExpiredError`, resync canonical room state via
+  `GET /v1/conversations/{id}/messages` and explicitly call `reset` with
+  `head` or `join_floor`; `GET /v1/subscriptions/{sub_id}` exposes
+  `trim_seq`, `scan_seq`, `ack_seq`, `created_head_seq`, `last_event_seq` and
+  `cursor_expired`.
+- A delivery with an unknown `event_type` is passed through or ignored
+  according to runner configuration and can be acknowledged without crashing
+  older consumers.
+
+Ack, nack and extend remain allowed while the cursor is expired so in-flight
+leases can be drained before `reset`.

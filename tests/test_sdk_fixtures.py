@@ -26,8 +26,11 @@ sys.path.insert(0, str(ROOT / "sdk" / "python"))
 import messaging  # noqa: E402
 from messaging import (  # noqa: E402
     Client,
+    CursorExpiredError,
+    LeaseLostError,
     LiveSubscription,
     MessagingError,
+    NotQuarantinedError,
     RoomSyncer,
     SyncGapError,
     WebSocketClosed,
@@ -41,7 +44,7 @@ UUID_LOWER_RE = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 CREATED_AT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$")
 SUB_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
-EXPECTED_OPERATIONS = [
+BASE_OPERATIONS = [
     "provisionConversation",
     "listConversations",
     "discoverConversations",
@@ -64,9 +67,26 @@ EXPECTED_OPERATIONS = [
     "declineInvitation",
 ]
 
+SUBSCRIPTION_OPERATIONS = [
+    "createSubscription",
+    "listSubscriptions",
+    "getSubscription",
+    "deleteSubscription",
+    "leaseDeliveries",
+    "ackDeliveries",
+    "nackDelivery",
+    "extendDelivery",
+    "listQuarantine",
+    "requeueDelivery",
+    "resetSubscription",
+]
+
+EXPECTED_OPERATIONS = BASE_OPERATIONS + SUBSCRIPTION_OPERATIONS
+
 EXPECTED_FILES = [
     "http/operations.json",
     "http/errors.json",
+    "http/subscriptions.json",
     "http/auth_retry.json",
     "json/integers.json",
     "json/metadata.json",
@@ -87,11 +107,17 @@ ERROR_CODES = {
     "unavailable", "method_not_allowed", "key_conflict", "last_manager",
     "already_member", "invite_pending", "invite_accepted",
     "recall_window_expired", "reply_target_not_found", "mention_not_member",
-    "storage_unavailable",
+    "storage_unavailable", "lease_lost", "not_quarantined", "cursor_expired",
+}
+EXPECTED_ERROR_TYPES = {
+    "lease_lost": LeaseLostError,
+    "not_quarantined": NotQuarantinedError,
+    "cursor_expired": CursorExpiredError,
 }
 EMPTY_BODY_OPS = {
     "joinOpenGroup", "leaveGroup", "deleteGroup", "redactMessage",
     "revokeInvitation", "acceptInvitation", "declineInvitation",
+    "deleteSubscription", "requeueDelivery",
 }
 PAGINATED_OPS = {
     "listConversations", "discoverConversations", "listMembers",
@@ -121,6 +147,20 @@ ARGS_ALLOWED = {
     "listIncomingInvitations": {"limit", "cursor"},
     "acceptInvitation": {"invite_id"},
     "declineInvitation": {"invite_id"},
+    "createSubscription": {"token", "name", "scope_kind", "event_types",
+                           "start_mode", "max_attempts", "default_visibility_ms"},
+    "listSubscriptions": {"token"},
+    "getSubscription": {"token", "sub_id"},
+    "deleteSubscription": {"token", "sub_id"},
+    "leaseDeliveries": {"token", "sub_id", "limit", "visibility_ms"},
+    "ackDeliveries": {"token", "sub_id", "items"},
+    "nackDelivery": {"token", "sub_id", "event_id", "lease_token", "action",
+                     "retry_after_ms", "error_code"},
+    "extendDelivery": {"token", "sub_id", "event_id", "lease_token",
+                       "visibility_ms"},
+    "listQuarantine": {"token", "sub_id", "limit", "cursor"},
+    "requeueDelivery": {"token", "sub_id", "event_id"},
+    "resetSubscription": {"token", "sub_id", "start_mode"},
 }
 METHOD_BY_OPERATION = {
     "provisionConversation": "POST",
@@ -144,6 +184,17 @@ METHOD_BY_OPERATION = {
     "listIncomingInvitations": "GET",
     "acceptInvitation": "POST",
     "declineInvitation": "POST",
+    "createSubscription": "POST",
+    "listSubscriptions": "GET",
+    "getSubscription": "GET",
+    "deleteSubscription": "POST",
+    "leaseDeliveries": "POST",
+    "ackDeliveries": "POST",
+    "nackDelivery": "POST",
+    "extendDelivery": "POST",
+    "listQuarantine": "GET",
+    "requeueDelivery": "POST",
+    "resetSubscription": "POST",
 }
 SYNC_STEP_OPS = {
     "start", "ws_open", "ws_ready", "ws_hint", "ws_close",
@@ -418,6 +469,43 @@ def call_operation(client, operation, args):
         return client.accept_invitation(args["invite_id"])
     if operation == "declineInvitation":
         return client.decline_invitation(args["invite_id"])
+    if operation == "createSubscription":
+        return client.create_subscription(
+            args["token"],
+            **{key: args[key] for key in (
+                "name", "scope_kind", "event_types", "start_mode",
+                "max_attempts", "default_visibility_ms") if key in args})
+    if operation == "listSubscriptions":
+        return client.list_subscriptions(args["token"])
+    if operation == "getSubscription":
+        return client.get_subscription(args["token"], args["sub_id"])
+    if operation == "deleteSubscription":
+        return client.delete_subscription(args["token"], args["sub_id"])
+    if operation == "leaseDeliveries":
+        return client.lease_deliveries(
+            args["token"], args["sub_id"],
+            **{key: args[key] for key in ("limit", "visibility_ms") if key in args})
+    if operation == "ackDeliveries":
+        return client.ack_deliveries(args["token"], args["sub_id"], args["items"])
+    if operation == "nackDelivery":
+        return client.nack_delivery(
+            args["token"], args["sub_id"], args["event_id"], args["lease_token"],
+            **{key: args[key] for key in (
+                "action", "retry_after_ms", "error_code") if key in args})
+    if operation == "extendDelivery":
+        return client.extend_delivery(
+            args["token"], args["sub_id"], args["event_id"], args["lease_token"],
+            **{key: args[key] for key in ("visibility_ms",) if key in args})
+    if operation == "listQuarantine":
+        return client.list_quarantine(
+            args["token"], args["sub_id"],
+            **{key: args[key] for key in ("limit", "cursor") if key in args})
+    if operation == "requeueDelivery":
+        return client.requeue_delivery(
+            args["token"], args["sub_id"], args["event_id"])
+    if operation == "resetSubscription":
+        return client.reset_subscription(
+            args["token"], args["sub_id"], args["start_mode"])
     raise AssertionError(f"unknown operation {operation}")
 
 
@@ -709,7 +797,7 @@ class ManifestAndCoverageTest(unittest.TestCase):
     def test_manifest_integrity_and_all_files_present(self):
         manifest = load_json("manifest.json")
         self.assertEqual(manifest["format"], 1)
-        self.assertEqual(manifest["schema_version"], 5)
+        self.assertEqual(manifest["schema_version"], 6)
         self.assertEqual(manifest["operations"], EXPECTED_OPERATIONS)
         self.assertEqual(manifest["files"], EXPECTED_FILES)
         actual_json = {
@@ -738,19 +826,20 @@ class ManifestAndCoverageTest(unittest.TestCase):
             self.assertEqual(len(sdks), len(set(sdks)),
                              f"duplicate sdks tag in {rel}:{entity_id}")
 
-    def test_openapi_20_operation_coverage_gate(self):
+    def test_openapi_31_operation_coverage_gate(self):
         openapi_ops = parse_openapi_v1_operation_ids()
         manifest = load_json("manifest.json")
-        self.assertEqual(len(openapi_ops), 20)
+        self.assertEqual(len(openapi_ops), 31)
         self.assertEqual(set(manifest["operations"]), openapi_ops)
         covered = set()
-        for vector in load_json("http/operations.json")["vectors"]:
-            operation = vector.get("openapi_operation", vector["operation"])
-            self.assertIn(operation, openapi_ops,
-                          f"vector {vector['id']} maps to unknown {operation}")
-            covered.add(operation)
+        for rel in ("http/operations.json", "http/subscriptions.json"):
+            for vector in load_json(rel)["vectors"]:
+                operation = vector.get("openapi_operation", vector["operation"])
+                self.assertIn(operation, openapi_ops,
+                              f"vector {vector['id']} maps to unknown {operation}")
+                covered.add(operation)
         self.assertEqual(covered, openapi_ops)
-        self.assertEqual(len(manifest["operations"]), 20)
+        self.assertEqual(len(manifest["operations"]), 31)
 
     def test_operations_schema_and_locked_semantics(self):
         vectors = load_json("http/operations.json")["vectors"]
@@ -831,7 +920,7 @@ class ManifestAndCoverageTest(unittest.TestCase):
                                           "revokeInvitation", "acceptInvitation",
                                           "declineInvitation"):
                 self.assertEqual(request["query"], [], vid)
-        self.assertEqual(operations_seen, set(EXPECTED_OPERATIONS) | {"getHistoryMessages"})
+        self.assertEqual(operations_seen, set(BASE_OPERATIONS) | {"getHistoryMessages"})
         self.assertEqual(provision_keys, {"<omitted>", "provision-key_1", ""})
         self.assertEqual(add_member_roles, {"omitted", "explicit"})
         self.assertEqual(invite_ttls, {"<omitted>", 0})
@@ -846,6 +935,78 @@ class ManifestAndCoverageTest(unittest.TestCase):
             and vector["sdks"] == ["ts"]
         }
         self.assertEqual(omitted_limit, PAGINATED_OPS)
+
+    def test_subscriptions_schema_and_coverage(self):
+        vectors = load_json("http/subscriptions.json")["vectors"]
+        self.assertTrue(vectors)
+        success_ops = set()
+        error_codes = set()
+        for vector in vectors:
+            vid = vector["id"]
+            self.assertEqual(vector["sdks"], ["python"], vid)
+            op = vector["operation"]
+            self.assertIn(op, SUBSCRIPTION_OPERATIONS, vid)
+            self.assertTrue(set(vector["args"]) <= ARGS_ALLOWED[op], vid)
+            self.assertIn("token", vector["args"], vid)
+            request = vector["request"]
+            self.assertEqual(request["method"], METHOD_BY_OPERATION[op], vid)
+            self.assertTrue(request["path"].startswith("/v1/subscriptions"), vid)
+            self.assertIsInstance(request["query"], list, vid)
+            for pair in request["query"]:
+                self.assertEqual(len(pair), 2, vid)
+                self.assertTrue(all(isinstance(part, str) for part in pair), vid)
+            body = request["body"]
+            if op in EMPTY_BODY_OPS or request["method"] == "GET":
+                self.assertEqual(body, "empty", f"{vid} must be zero-byte request")
+            else:
+                self.assertIsInstance(body, dict, vid)
+                self.assertEqual(set(body), {"json", "absent_keys"}, vid)
+                self.assertIsInstance(body["json"], dict, vid)
+                for absent in body["absent_keys"]:
+                    self.assertNotIn(absent, body["json"], vid)
+            response = vector["response"]
+            self.assertEqual(set(response), {"status", "headers", "body_text"}, vid)
+            self.assertIsInstance(response["status"], int, vid)
+            self.assertIsInstance(response["headers"], dict, vid)
+            self.assertIsInstance(response["body_text"], str, vid)
+            if "result" in vector:
+                self.assertEqual(set(vector),
+                                 {"id", "sdks", "operation", "args", "request",
+                                  "response", "result"}, vid)
+                self.assertNotIn("expect", vector, vid)
+                success_ops.add(op)
+                if response["status"] == 204:
+                    self.assertIsNone(vector["result"], vid)
+                    self.assertEqual(response["body_text"], "", vid)
+                else:
+                    self.assertEqual(json.loads(response["body_text"]),
+                                     vector["result"], vid)
+            else:
+                self.assertEqual(set(vector),
+                                 {"id", "sdks", "operation", "args", "request",
+                                  "response", "expect"}, vid)
+                expect = vector["expect"]
+                self.assertEqual(set(expect), {"status", "code"}, vid)
+                self.assertEqual(expect["status"], response["status"], vid)
+                self.assertEqual(json.loads(response["body_text"]),
+                                 {"error": expect["code"]}, vid)
+                error_codes.add(expect["code"])
+        self.assertEqual(success_ops, set(SUBSCRIPTION_OPERATIONS))
+        self.assertTrue({
+            "lease_lost", "not_quarantined", "cursor_expired",
+            "key_conflict", "scope_denied", "unavailable",
+        } <= error_codes)
+        by_id = {vector["id"]: vector for vector in vectors}
+        self.assertEqual(
+            by_id["op_create_subscription_defaults"]["request"]["body"]["json"], {})
+        self.assertIn(
+            "limit",
+            by_id["op_lease_deliveries_defaults"]["request"]["body"]["absent_keys"])
+        self.assertEqual(
+            by_id["op_list_quarantine_paginated"]["request"]["query"],
+            [["limit", "50"], ["cursor", "cURSOR_1"]])
+        self.assertEqual(
+            by_id["op_list_quarantine_omitted_params"]["request"]["query"], [])
 
     def test_errors_schema_and_required_cases(self):
         vectors = load_json("http/errors.json")["vectors"]
@@ -1285,6 +1446,67 @@ class HttpErrorsTest(unittest.TestCase):
                 expect = vector["expect"]
                 self.assertEqual(raised.exception.status, expect["status"])
                 self.assertEqual(raised.exception.code, expect["code"])
+                expected_type = EXPECTED_ERROR_TYPES.get(
+                    expect["code"], MessagingError)
+                self.assertIsInstance(raised.exception, expected_type)
+                if expected_type is MessagingError:
+                    self.assertIs(type(raised.exception), MessagingError)
+        self.assertGreater(executed, 0)
+
+
+class HttpSubscriptionsTest(unittest.TestCase):
+    def test_all_python_subscription_vectors_execute_against_reference_client(self):
+        vectors = load_json("http/subscriptions.json")["vectors"]
+        executed = 0
+        for vector in vectors:
+            self.assertEqual(vector["sdks"], ["python"], vector["id"])
+            executed += 1
+            ACTUAL_EXECUTED_IDS.add(vector["id"])
+            with self.subTest(vector=vector["id"]):
+                response = vector["response"]
+                if "expect" in vector:
+                    handler = QueuedHTTP.error(
+                        response["status"], response["body_text"])
+                else:
+                    handler = QueuedHTTP.reply(
+                        response["status"], response["body_text"])
+                client = make_client(handler)
+                if "expect" in vector:
+                    with self.assertRaises(MessagingError) as raised:
+                        call_operation(client, vector["operation"], vector["args"])
+                    expect = vector["expect"]
+                    self.assertEqual(raised.exception.status, expect["status"])
+                    self.assertEqual(raised.exception.code, expect["code"])
+                    expected_type = EXPECTED_ERROR_TYPES.get(
+                        expect["code"], MessagingError)
+                    self.assertIsInstance(raised.exception, expected_type)
+                    if expected_type is MessagingError:
+                        self.assertIs(type(raised.exception), MessagingError)
+                else:
+                    result = call_operation(
+                        client, vector["operation"], vector["args"])
+                    self.assertEqual(result, vector["result"])
+                self.assertEqual(len(handler.calls), 1)
+                request = handler.calls[0]
+                expected_request = vector["request"]
+                self.assertEqual(request.get_method(),
+                                 expected_request["method"])
+                parsed_url = urlsplit(request.full_url)
+                self.assertEqual(parsed_url.path, expected_request["path"])
+                query = [list(pair) for pair in parse_qsl(
+                    parsed_url.query, keep_blank_values=True)]
+                self.assertEqual(query, expected_request["query"])
+                self.assertEqual(header_value(request, "Authorization"),
+                                 "Bearer " + vector["args"]["token"])
+                body = expected_request["body"]
+                if body == "empty":
+                    self.assertTrue(request.data is None or request.data == b"")
+                else:
+                    self.assertIsNotNone(request.data)
+                    parsed_body = json.loads(request.data.decode("utf-8"))
+                    self.assertEqual(parsed_body, body["json"])
+                    for key in body["absent_keys"]:
+                        self.assertNotIn(key, parsed_body)
         self.assertGreater(executed, 0)
 
 

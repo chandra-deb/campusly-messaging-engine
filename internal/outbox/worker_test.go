@@ -33,10 +33,12 @@ var sample = Event{
 }
 
 type testStore struct {
-	claim   func(context.Context, string, time.Duration) (Event, error)
-	mark    func(context.Context, string, string, string) error
-	release func(context.Context, string, string, string, time.Duration) error
-	stats   func(context.Context, string) (Stats, error)
+	claim           func(context.Context, string, time.Duration) (Event, error)
+	mark            func(context.Context, string, string, string) error
+	release         func(context.Context, string, string, string, time.Duration) error
+	stats           func(context.Context, string) (Stats, error)
+	sweepEvents     func(context.Context, string, time.Duration, int) (int64, int64, error)
+	sweepDeliveries func(context.Context, string, time.Duration, int) (int64, error)
 }
 
 func (s *testStore) ClaimOutboxEvent(ctx context.Context, app string, lease time.Duration) (Event, error) {
@@ -50,6 +52,18 @@ func (s *testStore) ReleaseOutboxForRetry(ctx context.Context, app, id, token st
 }
 func (s *testStore) OutboxStats(ctx context.Context, app string) (Stats, error) {
 	return s.stats(ctx, app)
+}
+func (s *testStore) SweepDurableEvents(ctx context.Context, app string, retention time.Duration, batchSize int) (int64, int64, error) {
+	if s.sweepEvents != nil {
+		return s.sweepEvents(ctx, app, retention, batchSize)
+	}
+	return 0, 0, nil
+}
+func (s *testStore) SweepTerminalDeliveries(ctx context.Context, app string, retention time.Duration, batchSize int) (int64, error) {
+	if s.sweepDeliveries != nil {
+		return s.sweepDeliveries(ctx, app, retention, batchSize)
+	}
+	return 0, nil
 }
 
 type testPublisher struct {
@@ -713,4 +727,188 @@ func TestPublishesRedactedHint(t *testing.T) {
 		marks != 1 || w.published.Load() != 1 || w.invalidEvents.Load() != 0 {
 		t.Fatalf("published %+v, marks %d", published, marks)
 	}
+}
+
+func TestRetentionConfig(t *testing.T) {
+	def := DefaultRetentionConfig(testApp)
+	if def.EventTTL != 168*time.Hour || def.DeliveryTTL != 168*time.Hour ||
+		def.SweepInterval != 5*time.Minute || def.BatchSize != 1000 {
+		t.Fatalf("unexpected retention defaults: %+v", def)
+	}
+	if !def.Enabled() {
+		t.Fatal("default retention config disabled")
+	}
+	if err := def.Validate(); err != nil {
+		t.Fatalf("default retention config invalid: %v", err)
+	}
+	disabled := def
+	disabled.EventTTL, disabled.DeliveryTTL, disabled.SweepInterval = 0, 0, 0
+	if disabled.Enabled() {
+		t.Fatal("zero TTL retention config enabled")
+	}
+	if err := disabled.Validate(); err != nil {
+		t.Fatalf("disabled retention config invalid: %v", err)
+	}
+	shortIntervalDisabled := disabled
+	shortIntervalDisabled.SweepInterval = 100 * time.Millisecond
+	if err := shortIntervalDisabled.Validate(); err != nil {
+		t.Fatalf("disabled retention config rejected short interval: %v", err)
+	}
+	for _, change := range []func(*RetentionConfig){
+		func(c *RetentionConfig) { c.App = "" },
+		func(c *RetentionConfig) { c.App = "bad app" },
+		func(c *RetentionConfig) { c.EventTTL = -time.Second },
+		func(c *RetentionConfig) { c.DeliveryTTL = -time.Second },
+		func(c *RetentionConfig) { c.EventTTL = 500 * time.Nanosecond },
+		func(c *RetentionConfig) { c.DeliveryTTL = 500 * time.Nanosecond },
+		func(c *RetentionConfig) { c.BatchSize = 0 },
+		func(c *RetentionConfig) { c.BatchSize = MaxRetentionBatchSize + 1 },
+		func(c *RetentionConfig) { c.SweepInterval = -time.Second },
+		func(c *RetentionConfig) { c.SweepInterval = 999 * time.Millisecond },
+	} {
+		bad := def
+		change(&bad)
+		if bad.Validate() == nil {
+			t.Fatalf("invalid retention config accepted: %+v", bad)
+		}
+	}
+}
+
+func TestRunRetentionSweepAndMetrics(t *testing.T) {
+	w, s, _ := newWorker(t)
+	var logs bytes.Buffer
+	w.logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	cfg := DefaultRetentionConfig(testApp)
+	cfg.SweepInterval = MinRetentionSweepInterval
+	var eventsCalls, deliveriesCalls int
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s.sweepEvents = func(ctx context.Context, app string, ttl time.Duration, batch int) (int64, int64, error) {
+		eventsCalls++
+		if app != testApp || ttl != cfg.EventTTL || batch != cfg.BatchSize {
+			t.Errorf("unexpected event sweep args app=%q ttl=%v batch=%d", app, ttl, batch)
+		}
+		if _, ok := ctx.Deadline(); !ok {
+			t.Error("unbounded event sweep context")
+		}
+		return 7, 42, nil
+	}
+	s.sweepDeliveries = func(ctx context.Context, app string, ttl time.Duration, batch int) (int64, error) {
+		deliveriesCalls++
+		if app != testApp || ttl != cfg.DeliveryTTL || batch != cfg.BatchSize {
+			t.Errorf("unexpected delivery sweep args app=%q ttl=%v batch=%d", app, ttl, batch)
+		}
+		if _, ok := ctx.Deadline(); !ok {
+			t.Error("unbounded delivery sweep context")
+		}
+		cancel()
+		return 5, nil
+	}
+	if err := w.SetRetentionConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.RunRetention(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if eventsCalls != 1 || deliveriesCalls != 1 ||
+		w.retentionEventsDeleted.Load() != 7 || w.retentionDeliveriesDeleted.Load() != 5 ||
+		w.retentionSweepErrors.Load() != 0 {
+		t.Fatalf("unexpected retention accounting calls=%d/%d deleted=%d/%d errors=%d",
+			eventsCalls, deliveriesCalls, w.retentionEventsDeleted.Load(),
+			w.retentionDeliveriesDeleted.Load(), w.retentionSweepErrors.Load())
+	}
+	var entry map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry); err != nil {
+		t.Fatalf("parse retention log %q: %v", logs.String(), err)
+	}
+	if entry["operation"] != "retention_sweep" || entry["outcome"] != "ok" ||
+		entry["events_deleted"] != float64(7) || entry["deliveries_deleted"] != float64(5) ||
+		entry["trim_seq"] != float64(42) {
+		t.Fatalf("unexpected retention log entry: %+v", entry)
+	}
+	for _, forbidden := range []string{testApp, sample.ID, sample.Conversation, sample.LeaseToken} {
+		if strings.Contains(logs.String(), forbidden) {
+			t.Fatalf("retention log leaked %q: %s", forbidden, logs.String())
+		}
+	}
+	body := request(w.Handler(), "GET", "/metrics").Body.String()
+	for _, want := range []string{
+		"# HELP messaging_retention_events_deleted_total ",
+		"# TYPE messaging_retention_events_deleted_total counter",
+		"messaging_retention_events_deleted_total 7",
+		"# HELP messaging_retention_deliveries_deleted_total ",
+		"# TYPE messaging_retention_deliveries_deleted_total counter",
+		"messaging_retention_deliveries_deleted_total 5",
+		"# HELP messaging_retention_sweep_errors_total ",
+		"# TYPE messaging_retention_sweep_errors_total counter",
+		"messaging_retention_sweep_errors_total 0",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("/metrics missing %q:\n%s", want, body)
+		}
+	}
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(line, "messaging_retention_") && strings.Contains(line, "{") {
+			t.Fatalf("retention metric has labels: %s", line)
+		}
+	}
+}
+
+func TestRunRetentionDisabledAndFailureAccounting(t *testing.T) {
+	t.Run("disabled", func(t *testing.T) {
+		w, s, _ := newWorker(t)
+		cfg := DefaultRetentionConfig(testApp)
+		cfg.EventTTL, cfg.DeliveryTTL = 0, 0
+		s.sweepEvents = func(context.Context, string, time.Duration, int) (int64, int64, error) {
+			t.Error("event sweep called while disabled")
+			return 0, 0, nil
+		}
+		s.sweepDeliveries = func(context.Context, string, time.Duration, int) (int64, error) {
+			t.Error("delivery sweep called while disabled")
+			return 0, nil
+		}
+		if err := w.SetRetentionConfig(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.RunRetention(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("failure_keeps_counts_and_sanitizes_logs", func(t *testing.T) {
+		w, s, _ := newWorker(t)
+		var logs bytes.Buffer
+		w.logger = slog.New(slog.NewJSONHandler(&logs, nil))
+		cfg := DefaultRetentionConfig(testApp)
+		cfg.EventTTL = 0
+		if err := w.SetRetentionConfig(cfg); err != nil {
+			t.Fatal(err)
+		}
+		var deliveryCalls int
+		s.sweepDeliveries = func(context.Context, string, time.Duration, int) (int64, error) {
+			deliveryCalls++
+			if deliveryCalls == 1 {
+				return 0, pgFailure("55P03")
+			}
+			return 3, nil
+		}
+		w.sweepRetention(t.Context())
+		w.sweepRetention(t.Context())
+		if deliveryCalls != 2 || w.retentionSweepErrors.Load() != 1 ||
+			w.retentionEventsDeleted.Load() != 0 || w.retentionDeliveriesDeleted.Load() != 3 {
+			t.Fatalf("unexpected failure accounting calls=%d errors=%d", deliveryCalls, w.retentionSweepErrors.Load())
+		}
+		if strings.Contains(logs.String(), "private database error detail") {
+			t.Fatalf("retention error log leaked raw error: %s", logs.String())
+		}
+		first := strings.Split(strings.TrimSpace(logs.String()), "\n")[0]
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(first), &entry); err != nil {
+			t.Fatalf("parse retention failure log %q: %v", first, err)
+		}
+		if entry["operation"] != "retention_sweep" || entry["outcome"] != "error" ||
+			entry["stage"] != "deliveries" || entry["category"] != "sqlstate_55P03" {
+			t.Fatalf("unexpected retention failure log entry: %+v", entry)
+		}
+	})
 }

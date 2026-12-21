@@ -1,4 +1,4 @@
-# Shared `/v1` compatibility fixtures (Schema v5)
+# Shared `/v1` compatibility fixtures (Schema v6)
 
 This directory is the language-agnostic compatibility corpus for the messaging
 engine HTTP `/v1` contract, WebSocket Hint v1 frames, pure-JS validation
@@ -9,12 +9,13 @@ Python reference SDK (`sdk/python/messaging.py`) and the TypeScript SDK.
 
 - `manifest.json` is the entry point:
   - `"format": 1` is the fixture schema revision.
-  - `"schema_version": 5` is the engine Schema version (the Go
-    `MinSupportedVersion`/`MaxSupportedVersion` pair are `5`; OpenAPI
+  - `"schema_version": 6` is the engine Schema version (the Go
+    `MinSupportedVersion`/`MaxSupportedVersion` pair are `6`; OpenAPI
     `info.version` stays `1.0.0`).
-  - `"operations"` lists the exact 20 `operationId`s from `api/openapi.yaml`
+  - `"operations"` lists the exact 31 `operationId`s from `api/openapi.yaml`
     for `/v1/*` routes, excluding the unauthenticated `/healthz`, `/readyz` and
-    `/metrics` operations.
+    `/metrics` operations: the 20 F0–F7.2b operations plus the 11 F8
+    `/v1/subscriptions*` operations.
   - `"files"` lists every fixture JSON file relative to this directory. Every
     listed file must exist and every fixture JSON file in this directory must
     be listed.
@@ -48,8 +49,20 @@ report of skipped entities. The Python runner prints:
 [python fixtures] executed=X skipped_ts_only=Y ids=[...]
 ```
 
-where `ids` lists every skipped `["ts"]` entity id. Skips are never silent and
-no tagged entity may be silently omitted. TS-only entities in F7.2a are:
+where `ids` lists every skipped `["ts"]` entity id. The TypeScript runner prints
+its executed/skipped counts and lists skipped `["python"]` ids; it asserts that
+only `python`-only entities are skipped and that every `ts`-tagged entity
+executes. Skips are never silent and no tagged entity may be silently omitted.
+F8 adds `["python"]`-only entities because the TypeScript SDK only bumps
+`SCHEMA_VERSION = 6` (without durable-consumer client methods):
+
+- `http/subscriptions.json`: all 11 F8 `/v1/subscriptions*` operations and their
+  error mappings.
+- `http/errors.json` F8 error vectors (`error_cursor_expired`,
+  `error_lease_lost`, `error_not_quarantined`) use client methods that exist
+  only in the Python SDK.
+
+TS-only entities in F7.2a are:
 
 - `http/auth_retry.json`: Python `Client` has no `TokenManager` and performs no
   automatic `401 invalid_credential` retry; `sdk/python/messaging.py` stays
@@ -68,18 +81,19 @@ no tagged entity may be silently omitted. TS-only entities in F7.2a are:
   halting, opaque `1006 opened:false` HTTP probes, six-times degraded
   `ws_handshake`, and three consecutive `4401` `AuthRejectedError` loop breaker.
 
-## OpenAPI 20-operation coverage gate
+## OpenAPI 31-operation coverage gate
 
 Both runners mechanically parse `api/openapi.yaml` with only their standard
 library (no YAML dependency), extract every `operationId` under a `/v1/*` path
 (excluding `/healthz`, `/readyz`, `/metrics`), and assert:
 
-1. `set(manifest["operations"])` has exactly 20 entries and equals the parsed
+1. `set(manifest["operations"])` has exactly 31 entries and equals the parsed
    `/v1` operation set.
 2. Every manifest operation is covered by at least one vector in
-   `http/operations.json` (a vector's `openapi_operation` field overrides its
-   `operation` field for this gate; only `getHistoryMessages` uses the override
-   to map to OpenAPI `getHistory`).
+   `http/operations.json` (the 20 F0–F7.2b operations) or
+   `http/subscriptions.json` (the 11 F8 operations). A vector's
+   `openapi_operation` field overrides its `operation` field for this gate; only
+   `getHistoryMessages` uses the override to map to OpenAPI `getHistory`.
 
 ## `http/operations.json`
 
@@ -135,14 +149,47 @@ Each vector:
   method, path, decoded query order, JSON body (exact object equality plus
   `absent_keys`), and the SDK return value.
 
+## `http/subscriptions.json` (`["python"]` vectors)
+
+Every vector is `["python"]`-tagged and exercises the 11 F8
+`/v1/subscriptions*` `Client` methods through explicit `token` arguments
+(`args.token`). Each vector has the same request/response shape as
+`http/operations.json`, plus either `result` (success vectors) or `expect`
+(`{"status", "code"}` error vectors). Coverage includes:
+
+- `createSubscription`: empty `{}` defaults with every optional key in
+  `absent_keys`, full explicit configuration, and `409 key_conflict`.
+- `listSubscriptions`, `getSubscription` (including percent-encoded path
+  segments and cursor watermarks with `cursor_expired: true`),
+  `deleteSubscription` (zero-byte POST -> `204` / `None`), `403 scope_denied`,
+  `404 unavailable`.
+- `leaseDeliveries`: empty `{}` defaults, explicit `limit`/`visibility_ms`,
+  hydrated normal message, lifecycle `target_principal`, redacted tombstone with
+  no redacted fields, `has_more: true`, and `410 cursor_expired`.
+- `ackDeliveries`: `items` batch with `acked`, `already_acked` and `lease_lost`
+  per-item results.
+- `nackDelivery`: omitted `action` defaults, explicit `retry` with
+  `retry_after_ms`/`error_code`, explicit `quarantine`, and `409 lease_lost`.
+- `extendDelivery`: omitted and explicit `visibility_ms`.
+- `listQuarantine`: `limit` + `cursor` query order, omitted-parameter no-query
+  request, and `409 not_quarantined` on requeue.
+- `requeueDelivery`: zero-byte POST -> `204` / `None` including percent-encoded
+  `event_id`.
+- `resetSubscription`: `head` and `join_floor` reset `Subscription` responses.
+
+Python maps `409 lease_lost` to `LeaseLostError`, `409 not_quarantined` to
+`NotQuarantinedError` and `410 cursor_expired` to `CursorExpiredError`, all
+subclasses of `MessagingError`.
+
 ## `http/errors.json`
 
-Vectors cover all 15 documented wire error codes:
+Vectors cover all 18 documented wire error codes:
 
 `invalid_request`, `invalid_credential`, `scope_denied`, `forbidden`,
 `unavailable`, `method_not_allowed`, `key_conflict`, `last_manager`,
 `already_member`, `invite_pending`, `invite_accepted`, `recall_window_expired`,
-`reply_target_not_found`, `mention_not_member`, `storage_unavailable`.
+`reply_target_not_found`, `mention_not_member`, `storage_unavailable`,
+`lease_lost`, `not_quarantined`, `cursor_expired`.
 
 Plus: unknown error code pass-through (`418 {"error":"future_custom_code"}`),
 non-JSON `502` HTML body, empty `502` body, JSON without `"error"` key, and

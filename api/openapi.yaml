@@ -3,11 +3,22 @@ info:
   title: Campusly Messaging
   version: 1.0.0
   description: >-
-    Versioned HTTP client contract for the app-scoped messaging API. F7.1 freezes Schema v5
-    (`MinSupportedVersion = MaxSupportedVersion = 5`): inbox listing, per-member read state,
+    Versioned HTTP client contract for the app-scoped messaging API. F8 freezes Schema v6
+    (`MinSupportedVersion = MaxSupportedVersion = 6`): durable member-scoped `agent` event
+    consumption adds the 11 `/v1/subscriptions*` operations (31 `/v1` operations total), the
+    `events:consume` JWT scope, five versioned durable event types (`message.created.v1`,
+    `message.redacted.v1`, `conversation.deleted.v1`, `member.added.v1`, `member.removed.v1`;
+    clients must ignore unknown event types), lease/ack/nack/extend/quarantine/requeue/reset
+    flow, 7-day default event and terminal-delivery retention with fail-closed `410
+    cursor_expired`, and label-free metrics. `events:consume` is strictly `agent`-only in F8:
+    `service` and `human` tokens always receive `403 scope_denied` even when carrying the scope;
+    no `principal` override or delegation is accepted, and cross-principal/cross-app subscription
+    IDs return uniform `404 unavailable`. App-scoped `service` intake and Core offline
+    push-notification consumption are deferred to a follow-up milestone (F8b/F9) reusing Schema
+    v6 (`scope_kind` is already present). F7.1 added inbox listing, per-member read state,
     sender self-recall tombstones, service member seeding, hard group deletion and exact-origin
     HTTP CORS. The API, outbox worker and WebSocket edge process must be drained and rolled out
-    together on Schema v5; a v4 process must not serve against a v5 database or vice versa.
+    together on Schema v6; a v5 process must not serve against a v6 database or vice versa.
     F2.1 adds a separate outbox worker subcommand that publishes metadata-only hints to Redis.
     F2.2 adds a separate messaging edge process with a WebSocket hint listener (GET /v1/ws on
     its own listener) that delivers read-only Hint v1 wake-up signals, plus operational
@@ -29,8 +40,7 @@ info:
     `403 forbidden`. Live clients treat `message.redacted.v1` hints at or below the cursor as an
     in-place update (`after=seq-1&limit=1`, `on_redaction`, no cursor rewind), refetch cached
     unredacted messages within the 35-second mutable window on reconnect and on `4409`/`4503`,
-    and treat `4403` and HTTP `404 unavailable` as terminal. Acknowledged durable consumers are
-    not part of this document.
+    and treat `4403` and HTTP `404 unavailable` as terminal.
 security: [{ bearer: [] }]
 paths:
   /v1/conversations:
@@ -60,6 +70,7 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
                 required: [id]
                 properties: { id: {type: string, format: uuid} }
         default: { $ref: '#/components/responses/Error' }
@@ -104,6 +115,7 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
                 required: [conversations]
                 properties:
                   conversations: {type: array, items: { $ref: '#/components/schemas/PublicConversation' }}
@@ -363,6 +375,7 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
                 required: [invitations]
                 properties:
                   invitations: {type: array, items: { $ref: '#/components/schemas/PendingInvitation' }}
@@ -402,6 +415,7 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
                 required: [invitations]
                 properties:
                   invitations: {type: array, items: { $ref: '#/components/schemas/PendingInvitation' }}
@@ -441,6 +455,282 @@ paths:
       responses:
         '204': { description: Invitation declined or already declined. }
         default: { $ref: '#/components/responses/Error' }
+  /v1/subscriptions:
+    post:
+      operationId: createSubscription
+      description: >-
+        Requires `events:consume` scope and an `agent` principal; `service` and `human` tokens
+        always receive `403 scope_denied` even when carrying the scope. Creates or idempotently
+        returns the caller's single member-scoped subscription (`UNIQUE (app, principal) WHERE
+        scope_kind = 'member'`). `principal` is derived solely from the verified JWT (`agent:<sub>`);
+        a body `principal` field is `400 invalid_request`. The body is a strict JSON object; `{}` or
+        omitted optional fields apply defaults `name="default"`, `scope_kind="member"`, all five
+        event types, `start_mode="head"`, `max_attempts=5` and `default_visibility_ms=30000`.
+        `scope_kind="app"` is `400 invalid_request` in F8 (deferred to F8b/F9). Identical
+        configuration returns `200` without resetting cursors; a mismatched configuration returns
+        `409 key_conflict`. Creation sequences any committed unsequenced events first: `head` sets
+        `start_seq = scan_seq = ack_seq = created_head_seq`, while `join_floor` sets
+        `start_seq = scan_seq = ack_seq = trim_seq`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubscriptionCreateInput' }
+      responses:
+        '201':
+          description: Subscription created.
+          content: { application/json: { schema: { $ref: '#/components/schemas/Subscription' } } }
+        '200':
+          description: Idempotent replay of an identical subscription configuration; cursors are not reset.
+          content: { application/json: { schema: { $ref: '#/components/schemas/Subscription' } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+    get:
+      operationId: listSubscriptions
+      description: >-
+        Requires `events:consume` scope and an `agent` principal. Returns only the caller's own
+        subscriptions; in F8 an agent principal holds at most one member-scoped subscription.
+        Other principals' and other apps' subscriptions are never listed. This route accepts no
+        query parameters; any query parameter is `400 invalid_request`.
+      responses:
+        '200':
+          description: The caller's subscriptions.
+          content: { application/json: { schema: { $ref: '#/components/schemas/SubscriptionList' } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/subscriptions/{sub_id}:
+    parameters: [{ $ref: '#/components/parameters/SubscriptionID' }]
+    get:
+      operationId: getSubscription
+      description: >-
+        Requires `events:consume` scope and an `agent` principal. Returns the caller's subscription
+        including cursor watermarks `trim_seq`, `scan_seq`, `ack_seq`, `last_event_seq` and
+        `cursor_expired` so consumers can inspect a retention gap before resyncing canonical
+        history and calling `reset`. A malformed `sub_id` is `400 invalid_request`; missing,
+        cross-principal or cross-app subscription IDs collapse to uniform `404 unavailable`.
+      responses:
+        '200':
+          description: The caller's subscription.
+          content: { application/json: { schema: { $ref: '#/components/schemas/Subscription' } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/subscriptions/{sub_id}/delete:
+    parameters: [{ $ref: '#/components/parameters/SubscriptionID' }]
+    post:
+      operationId: deleteSubscription
+      description: >-
+        Requires `events:consume` scope and an `agent` principal. The request body must be empty;
+        more than zero bytes is `400 invalid_request`. `204` deletes the caller's subscription and
+        all materialized deliveries. A malformed `sub_id` is `400 invalid_request`; missing,
+        cross-principal or cross-app subscription IDs are `404 unavailable`.
+      responses:
+        '204': { description: Subscription and all of its deliveries deleted. }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/subscriptions/{sub_id}/lease:
+    parameters: [{ $ref: '#/components/parameters/SubscriptionID' }]
+    post:
+      operationId: leaseDeliveries
+      description: >-
+        Requires `events:consume` scope and an `agent` principal. The body is a strict JSON object;
+        `{}` applies defaults `limit=10` and `visibility_ms=default_visibility_ms`. Sequenced
+        committed events in `(scan_seq, last_event_seq]` are materialized with indexed sparse-room
+        matching (current membership with `e.seq > members.joined_seq` for content events;
+        immutable `durable_event_targets` with `e.event_seq > GREATEST(scan_seq, created_head_seq)`
+        for lifecycle events), enforcing strict per-conversation FIFO with at most one active
+        lease per `(subscription, conversation)`. Expired leases are reclaimed with bounded
+        equal-jitter backoff (or quarantined as `lease_timeout_exhausted` once `attempt_count >=
+        max_attempts`). Content deliveries hydrate from live messages; a message redacted after
+        capture is returned as the standard tombstone without redacted fields, and missing or
+        revoked heads transition to terminal `revoked`/`deleted` before leasing. If `scan_seq <
+        trim_seq`, the request fails closed with `410 cursor_expired` without modifying `scan_seq`;
+        drain in-flight leases with `ack`/`nack`/`extend` and call `reset` after resyncing history.
+        `has_more` is `true` when a full materialization batch capped `scan_seq` below
+        `last_event_seq`. A malformed `sub_id` or body is `400 invalid_request`; missing,
+        cross-principal or cross-app subscription IDs are `404 unavailable`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaseInput' }
+      responses:
+        '200':
+          description: Leased deliveries and current scan/ack watermarks.
+          content: { application/json: { schema: { $ref: '#/components/schemas/LeaseResponse' } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '410': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/subscriptions/{sub_id}/ack:
+    parameters: [{ $ref: '#/components/parameters/SubscriptionID' }]
+    post:
+      operationId: ackDeliveries
+      description: >-
+        Requires `events:consume` scope and an `agent` principal. The body carries `items` with
+        `1..100` unique `event_id` entries, each fenced by its `lease_token`; an empty list, more
+        than 100 items, duplicate `event_id` values or malformed body is `400 invalid_request`.
+        Valid items commit atomically under the subscription lock and each result reports `acked`,
+        idempotent `already_acked` (same `acked_lease_token` replay after ack) or `lease_lost`.
+        Matching is strictly token-only (`state = 'leased' AND lease_token = $token`); a valid
+        token remains accepted until another worker actually reclaims the lease. Ack stays allowed
+        while the cursor is expired so in-flight work can finish before `reset`. A malformed
+        `sub_id` is `400 invalid_request`; missing, cross-principal or cross-app subscription IDs
+        are `404 unavailable`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AckInput' }
+      responses:
+        '200':
+          description: Per-item acknowledgement results and contiguous ack_seq.
+          content: { application/json: { schema: { $ref: '#/components/schemas/AckResponse' } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/subscriptions/{sub_id}/nack:
+    parameters: [{ $ref: '#/components/parameters/SubscriptionID' }]
+    post:
+      operationId: nackDelivery
+      description: >-
+        Requires `events:consume` scope and an `agent` principal. The body is a strict `NackInput`.
+        `action` defaults to `retry`; `quarantine` or an already exhausted `attempt_count >=
+        max_attempts` transitions the delivery to `quarantined`, otherwise it returns to `pending`
+        with bounded equal-jitter backoff (optional `retry_after_ms` `0..300000` overrides the
+        delay). Nack does not double-increment `attempt_count`; the attempt was counted on lease.
+        Mutation is strictly token-fenced by `event_id` + `lease_token`; a missing, unleased or
+        token-mismatched delivery returns `409 lease_lost`. Still allowed while the cursor is
+        expired. A malformed `sub_id` or body is `400 invalid_request`; missing, cross-principal or
+        cross-app subscription IDs are `404 unavailable`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NackInput' }
+      responses:
+        '200':
+          description: Updated delivery state, optional next attempt time and ack_seq.
+          content: { application/json: { schema: { $ref: '#/components/schemas/NackResponse' } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/subscriptions/{sub_id}/extend:
+    parameters: [{ $ref: '#/components/parameters/SubscriptionID' }]
+    post:
+      operationId: extendDelivery
+      description: >-
+        Requires `events:consume` scope and an `agent` principal. The body is a strict `ExtendInput`.
+        Pushes `leased_until = GREATEST(leased_until, statement_timestamp() + visibility_ms)` for a
+        delivery fenced by `event_id` + `lease_token`; optional `visibility_ms` `1000..300000`
+        defaults to the subscription's `default_visibility_ms`. A missing, unleased or
+        token-mismatched delivery returns `409 lease_lost`. Still allowed while the cursor is
+        expired. A malformed `sub_id` or body is `400 invalid_request`; missing, cross-principal or
+        cross-app subscription IDs are `404 unavailable`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExtendInput' }
+      responses:
+        '200':
+          description: Extended lease deadline.
+          content: { application/json: { schema: { $ref: '#/components/schemas/ExtendResponse' } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/subscriptions/{sub_id}/quarantine:
+    parameters: [{ $ref: '#/components/parameters/SubscriptionID' }]
+    get:
+      operationId: listQuarantine
+      description: >-
+        Requires `events:consume` scope and an `agent` principal. Keyset-paginated list of
+        `quarantined` deliveries for the caller's subscription. Accepts `limit` (`1..100`, default
+        `50`) and opaque `cursor` (`1..256` base64url characters); `next_cursor` is omitted on the
+        final page. Malformed, tampered, duplicated or unknown parameters return `400
+        invalid_request`; a malformed `sub_id` is `400 invalid_request`; missing, cross-principal or
+        cross-app subscription IDs are `404 unavailable`.
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
+      responses:
+        '200':
+          description: One page of quarantined deliveries.
+          content: { application/json: { schema: { $ref: '#/components/schemas/QuarantinePage' } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/subscriptions/{sub_id}/quarantine/{event_id}/requeue:
+    parameters:
+      - { $ref: '#/components/parameters/SubscriptionID' }
+      - { $ref: '#/components/parameters/EventID' }
+    post:
+      operationId: requeueDelivery
+      description: >-
+        Requires `events:consume` scope and an `agent` principal. The request body must be empty;
+        more than zero bytes is `400 invalid_request`. `204` requeues a `quarantined` delivery as
+        `pending` with `attempt_count = 0`, incremented `requeue_count`, `requeued_from_terminal =
+        true`, `next_attempt_at = statement_timestamp()`, clearing `terminal_at` and
+        `last_error_code` without rewinding `ack_seq`. A delivery that is not quarantined returns
+        `409 not_quarantined`; a missing or swept delivery, or a missing, cross-principal or
+        cross-app subscription ID, returns `404 unavailable`.
+      responses:
+        '204': { description: Delivery requeued as pending. }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/subscriptions/{sub_id}/reset:
+    parameters: [{ $ref: '#/components/parameters/SubscriptionID' }]
+    post:
+      operationId: resetSubscription
+      description: >-
+        Requires `events:consume` scope and an `agent` principal. The body is a required strict
+        `ResetInput` with `start_mode` (`head` or `join_floor`). Sequences any unsequenced events,
+        deletes all materialized deliveries for the subscription (invalidating previous lease
+        tokens), and resets cursors: `head` sets `start_seq = scan_seq = ack_seq = created_head_seq`
+        to the current sequenced head, while `join_floor` sets them to the current `trim_seq`
+        (earliest retained event). Returns the updated `Subscription`. A malformed `sub_id` or
+        body is `400 invalid_request`; missing, cross-principal or cross-app subscription IDs are
+        `404 unavailable`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResetInput' }
+      responses:
+        '200':
+          description: Reset subscription with rewound cursors.
+          content: { application/json: { schema: { $ref: '#/components/schemas/Subscription' } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
   /healthz:
     get:
       operationId: health
@@ -456,8 +746,8 @@ paths:
       operationId: readiness
       security: []
       description: >-
-        Reports API readiness: a supported database schema is available (v5 in F7.1; `MinSupportedVersion =
-        MaxSupportedVersion = 5`). The outbox worker is a separate process with its own loopback health,
+        Reports API readiness: a supported database schema is available (v6 in F8; `MinSupportedVersion =
+        MaxSupportedVersion = 6`). The outbox worker is a separate process with its own loopback health,
         readiness and metrics endpoints; it is not reachable through this client API. A present `Origin` on
         any ops route is `403 forbidden` with `Vary: Origin` and no `Access-Control-Allow-Origin`.
       responses:
@@ -469,7 +759,8 @@ paths:
       operationId: metrics
       security: []
       description: >-
-        Process-wide Prometheus text counters. A present `Origin` on any ops route is `403 forbidden` with
+        Process-wide Prometheus text counters, including F8 label-free durable-consumer operation
+        counters and app-wide gauges. A present `Origin` on any ops route is `403 forbidden` with
         `Vary: Origin` and no `Access-Control-Allow-Origin`.
       responses:
         '200': {description: Process-wide Prometheus text counters.}
@@ -480,6 +771,20 @@ components:
   parameters:
     ConversationID: { in: path, name: id, required: true, schema: {type: string, format: uuid} }
     InvitationID: { in: path, name: invite_id, required: true, schema: {type: string, format: uuid} }
+    SubscriptionID:
+      in: path
+      name: sub_id
+      required: true
+      schema: {type: string, format: uuid}
+      description: >-
+        Subscription identifier. A malformed UUID is `400 invalid_request`; a missing,
+        cross-principal or cross-app ID returns uniform `404 unavailable`.
+    EventID:
+      in: path
+      name: event_id
+      required: true
+      schema: {type: string, format: uuid}
+      description: Durable event identifier. A malformed UUID is `400 invalid_request`.
     Seq:
       in: path
       name: seq
@@ -513,16 +818,15 @@ components:
         400 invalid_request, 401 invalid_credential, 403 scope_denied, 403 forbidden (exact-origin CORS
         rejection), 404 unavailable, 405 method_not_allowed, 409 key_conflict, 409 last_manager, 409
         already_member, 409 invite_pending, 409 invite_accepted, 409 recall_window_expired, 409
-        reply_target_not_found, 409 mention_not_member or 503 storage_unavailable.
+        reply_target_not_found, 409 mention_not_member, 409 lease_lost, 409 not_quarantined, 410
+        cursor_expired or 503 storage_unavailable. The error envelope is always exactly
+        `{"error":"<code>"}` with no additional fields.
       headers:
         Access-Control-Allow-Origin: { $ref: '#/components/headers/AccessControlAllowOrigin' }
         Vary: { $ref: '#/components/headers/VaryOrigin' }
       content:
         application/json:
-          schema:
-            type: object
-            required: [error]
-            properties: {error: {type: string}}
+          schema: { $ref: '#/components/schemas/Error' }
     Forbidden:
       description: >-
         403 forbidden. Present `Origin` on an ops route, a present disallowed `Origin` on a /v1 route, or
@@ -534,9 +838,20 @@ components:
         application/json:
           schema:
             type: object
+            additionalProperties: false
             required: [error]
             properties: {error: {const: forbidden}}
   schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: >-
+            Exact machine-readable error code. Durable-consumer additions include `lease_lost`
+            and `not_quarantined` (409) and `cursor_expired` (410).
     PrincipalString:
       type: string
       pattern: '^(human|agent|service):[A-Za-z0-9._-]{1,128}$'
@@ -831,3 +1146,342 @@ components:
         members: {type: array, items: { $ref: '#/components/schemas/Member' }}
         next_cursor: {type: string, minLength: 1, maxLength: 256}
       description: Keyset-paginated by `principal ASC`; `next_cursor` is omitted on the final page.
+    EventType:
+      type: string
+      enum:
+        - message.created.v1
+        - message.redacted.v1
+        - conversation.deleted.v1
+        - member.added.v1
+        - member.removed.v1
+      description: >-
+        Versioned durable consumer event type. Clients must ignore unknown `event_type` values for
+        forward compatibility.
+    SubscriptionCreateInput:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: Optional subscription name; defaults to `default`.
+        scope_kind:
+          type: string
+          enum: [member]
+          default: member
+          description: >-
+            Defaults to `member`. F8 accepts only `member`; `app` is rejected with `400
+            invalid_request` until F8b/F9. A caller-supplied `principal` field is never accepted.
+        event_types:
+          type: array
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/EventType' }
+          description: Optional non-empty subset of the five event types; defaults to all five.
+        start_mode:
+          type: string
+          enum: [head, join_floor]
+          default: head
+        max_attempts:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 5
+        default_visibility_ms:
+          type: integer
+          minimum: 1000
+          maximum: 300000
+          default: 30000
+      description: >-
+        Strict JSON object; `{}` or omitted optional fields apply defaults `name="default"`,
+        `scope_kind="member"`, all five event types, `start_mode="head"`, `max_attempts=5` and
+        `default_visibility_ms=30000`. Unknown or duplicate keys (including `principal`) are `400
+        invalid_request`.
+    Subscription:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - principal
+        - scope_kind
+        - event_types
+        - start_mode
+        - start_seq
+        - created_head_seq
+        - scan_seq
+        - ack_seq
+        - trim_seq
+        - last_event_seq
+        - cursor_expired
+        - lag_events
+        - pending_count
+        - active_leases
+        - quarantined_count
+        - max_attempts
+        - default_visibility_ms
+        - created_at
+        - updated_at
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, description: 'Subscription name; defaults to `default`.'}
+        principal: { $ref: '#/components/schemas/PrincipalString' }
+        scope_kind:
+          type: string
+          enum: [member, app]
+          description: >-
+            Always `member` in F8, derived from the calling agent principal. `app` is reserved for
+            F8b/F9 app-scoped service subscriptions using the same Schema v6 table.
+        event_types:
+          type: array
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/EventType' }
+        start_mode: {type: string, enum: [head, join_floor]}
+        start_seq: {type: integer, format: int64, minimum: 0}
+        created_head_seq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Sequenced `last_event_seq` at subscription creation or explicit `reset`; lifecycle events
+            under `join_floor` only materialize for `event_seq > created_head_seq`.
+        scan_seq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Next un-materialized durable stream position.
+        ack_seq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Contiguous acknowledged watermark. Every terminal state advances it; only explicit
+            `reset` rewinds it.
+        trim_seq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Highest `event_seq` removed by retention sweep; `scan_seq < trim_seq` is fail-closed
+            cursor expiration.
+        last_event_seq: {type: integer, format: int64, minimum: 0}
+        cursor_expired: {type: boolean}
+        lag_events: {type: integer, format: int64, minimum: 0}
+        pending_count: {type: integer, format: int64, minimum: 0}
+        active_leases: {type: integer, format: int64, minimum: 0}
+        quarantined_count: {type: integer, format: int64, minimum: 0}
+        max_attempts: {type: integer, minimum: 1, maximum: 20}
+        default_visibility_ms: {type: integer, minimum: 1000, maximum: 300000}
+        created_at: {type: string, format: date-time, description: 'UTC microsecond RFC 3339.'}
+        updated_at: {type: string, format: date-time, description: 'UTC microsecond RFC 3339.'}
+    SubscriptionList:
+      type: object
+      additionalProperties: false
+      required: [subscriptions]
+      properties:
+        subscriptions:
+          type: array
+          items: { $ref: '#/components/schemas/Subscription' }
+    LeasedDelivery:
+      type: object
+      additionalProperties: false
+      required:
+        - event_id
+        - event_seq
+        - event_type
+        - conversation_id
+        - conversation_kind
+        - seq
+        - created_at
+        - attempt_count
+        - lease_token
+        - leased_until
+      properties:
+        event_id: {type: string, format: uuid}
+        event_seq: {type: integer, format: int64, minimum: 1}
+        event_type: { $ref: '#/components/schemas/EventType' }
+        conversation_id: {type: string, format: uuid}
+        conversation_kind: {type: string, enum: [direct, group]}
+        seq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Conversation sequence at event capture: positive for message events and the target
+            join/removal sequence for lifecycle events.
+        created_at: {type: string, format: date-time, description: 'UTC microsecond RFC 3339.'}
+        attempt_count:
+          type: integer
+          minimum: 1
+          description: Delivery attempt number after this lease incremented the counter.
+        lease_token: {type: string, format: uuid}
+        leased_until: {type: string, format: date-time, description: 'UTC microsecond RFC 3339.'}
+        target_principal:
+          allOf: [{ $ref: '#/components/schemas/PrincipalString' }]
+          description: >-
+            Target principal for `member.added.v1` and `member.removed.v1`; omitted for content
+            events and `conversation.deleted.v1`.
+        message:
+          allOf: [{ $ref: '#/components/schemas/Message' }]
+          description: >-
+            Live hydrated message for `message.created.v1` and `message.redacted.v1`; a message
+            redacted after capture is returned as the standard tombstone without `text`,
+            `reply_to_seq`, `mentions` or `metadata`. Omitted for lifecycle events.
+    LeaseInput:
+      type: object
+      additionalProperties: false
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 10
+        visibility_ms:
+          type: integer
+          minimum: 1000
+          maximum: 300000
+          description: 'Omitted uses the subscription default_visibility_ms.'
+      description: >-
+        Strict JSON object; `{}` applies defaults `limit=10` and `visibility_ms` equal to the
+        subscription's `default_visibility_ms`. Unknown or duplicate keys are `400 invalid_request`.
+    LeaseResponse:
+      type: object
+      additionalProperties: false
+      required: [deliveries, scan_seq, ack_seq, last_event_seq, has_more]
+      properties:
+        deliveries:
+          type: array
+          items: { $ref: '#/components/schemas/LeasedDelivery' }
+        scan_seq: {type: integer, format: int64, minimum: 0}
+        ack_seq: {type: integer, format: int64, minimum: 0}
+        last_event_seq: {type: integer, format: int64, minimum: 0}
+        has_more:
+          type: boolean
+          description: True when a full materialization batch capped `scan_seq` below `last_event_seq`.
+    AckItem:
+      type: object
+      additionalProperties: false
+      required: [event_id, lease_token]
+      properties:
+        event_id: {type: string, format: uuid}
+        lease_token: {type: string, format: uuid}
+    AckInput:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: '#/components/schemas/AckItem' }
+          description: >-
+            1..100 lease-fenced acknowledgements; duplicate `event_id` values are `400
+            invalid_request`.
+    AckResult:
+      type: object
+      additionalProperties: false
+      required: [event_id, status]
+      properties:
+        event_id: {type: string, format: uuid}
+        status: {type: string, enum: [acked, already_acked, lease_lost]}
+    AckResponse:
+      type: object
+      additionalProperties: false
+      required: [results, ack_seq]
+      properties:
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/AckResult' }
+        ack_seq: {type: integer, format: int64, minimum: 0}
+    NackInput:
+      type: object
+      additionalProperties: false
+      required: [event_id, lease_token]
+      properties:
+        event_id: {type: string, format: uuid}
+        lease_token: {type: string, format: uuid}
+        action: {type: string, enum: [retry, quarantine], default: retry}
+        retry_after_ms: {type: integer, minimum: 0, maximum: 300000}
+        error_code:
+          type: string
+          description: Optional sanitized error code recorded on the delivery.
+    NackResponse:
+      type: object
+      additionalProperties: false
+      required: [event_id, state, ack_seq]
+      properties:
+        event_id: {type: string, format: uuid}
+        state: {type: string, enum: [pending, quarantined]}
+        next_attempt_at: {type: string, format: date-time, description: 'Present when state is pending.'}
+        ack_seq: {type: integer, format: int64, minimum: 0}
+    ExtendInput:
+      type: object
+      additionalProperties: false
+      required: [event_id, lease_token]
+      properties:
+        event_id: {type: string, format: uuid}
+        lease_token: {type: string, format: uuid}
+        visibility_ms:
+          type: integer
+          minimum: 1000
+          maximum: 300000
+          description: 'Omitted uses the subscription default_visibility_ms.'
+    ExtendResponse:
+      type: object
+      additionalProperties: false
+      required: [event_id, leased_until]
+      properties:
+        event_id: {type: string, format: uuid}
+        leased_until: {type: string, format: date-time, description: 'UTC microsecond RFC 3339.'}
+    QuarantinedDelivery:
+      type: object
+      additionalProperties: false
+      required:
+        - event_id
+        - event_seq
+        - event_type
+        - conversation_id
+        - conversation_kind
+        - seq
+        - attempt_count
+        - requeue_count
+        - event_created_at
+        - quarantined_at
+      properties:
+        event_id: {type: string, format: uuid}
+        event_seq: {type: integer, format: int64, minimum: 1}
+        event_type: { $ref: '#/components/schemas/EventType' }
+        conversation_id: {type: string, format: uuid}
+        conversation_kind: {type: string, enum: [direct, group]}
+        seq: {type: integer, format: int64, minimum: 0}
+        attempt_count: {type: integer, minimum: 0}
+        requeue_count: {type: integer, minimum: 0}
+        event_created_at: {type: string, format: date-time, description: 'UTC microsecond RFC 3339.'}
+        quarantined_at: {type: string, format: date-time, description: 'UTC microsecond RFC 3339.'}
+        last_error_code:
+          type: string
+          description: Optional sanitized error code; for example `lease_timeout_exhausted`.
+    QuarantinePage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/QuarantinedDelivery' }
+        next_cursor: {type: string, minLength: 1, maxLength: 256}
+      description: Keyset-paginated quarantined deliveries; `next_cursor` is omitted on the final page.
+    ResetInput:
+      type: object
+      additionalProperties: false
+      required: [start_mode]
+      properties:
+        start_mode:
+          type: string
+          enum: [head, join_floor]
+          description: >-
+            `head` resets cursors to the current sequenced head (`created_head_seq`); `join_floor`
+            resets them to the earliest retained event (`trim_seq`).

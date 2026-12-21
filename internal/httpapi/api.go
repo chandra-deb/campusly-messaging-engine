@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"mime"
 	"net/http"
 	"net/url"
@@ -16,6 +17,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -46,6 +48,17 @@ type Store interface {
 	ListIncomingInvitations(ctx context.Context, app string, actor identity.Principal, cursor string, limit int) (storage.InvitationPage, error)
 	AcceptInvitation(ctx context.Context, app, inviteID string, actor identity.Principal) (storage.Invitation, error)
 	DeclineInvitation(ctx context.Context, app, inviteID string, actor identity.Principal) error
+	CreateSubscription(ctx context.Context, app string, actor identity.Principal, input storage.SubscriptionCreate) (storage.Subscription, bool, error)
+	ListSubscriptions(ctx context.Context, app string, actor identity.Principal) ([]storage.Subscription, error)
+	GetSubscription(ctx context.Context, app, subID string, actor identity.Principal) (storage.Subscription, error)
+	DeleteSubscription(ctx context.Context, app, subID string, actor identity.Principal) error
+	LeaseDeliveries(ctx context.Context, app, subID string, actor identity.Principal, opts storage.LeaseOptions) (storage.LeaseResult, error)
+	AckDeliveries(ctx context.Context, app, subID string, actor identity.Principal, items []storage.AckItem) (storage.AckResult, error)
+	NackDelivery(ctx context.Context, app, subID string, actor identity.Principal, input storage.NackInput) (storage.NackResult, error)
+	ExtendDelivery(ctx context.Context, app, subID string, actor identity.Principal, input storage.ExtendInput) (storage.ExtendResult, error)
+	ListQuarantine(ctx context.Context, app, subID string, actor identity.Principal, cursor string, limit int) (storage.QuarantinePage, error)
+	RequeueDelivery(ctx context.Context, app, subID, eventID string, actor identity.Principal) error
+	ResetSubscription(ctx context.Context, app, subID string, actor identity.Principal, startMode string) (storage.Subscription, error)
 }
 
 var _ Store = storage.Store{}
@@ -57,13 +70,36 @@ type API struct {
 	// AllowedOrigins is the exact-origin HTTP CORS allowlist.
 	AllowedOrigins []string
 	// DBStats, when set before serving, exposes database pool gauges on /metrics.
-	DBStats      func() sql.DBStats
-	requests     atomic.Uint64
-	failures     atomic.Uint64
-	authFailures atomic.Uint64
-	clientErrors atomic.Uint64
-	routeCounts  [operationCount][statusClassCount]atomic.Uint64
-	routeLatency [durationRouteCount]metrics.Histogram
+	DBStats func() sql.DBStats
+	// ConsumerStatsFunc, when set before serving, exposes app-wide durable
+	// consumer gauges on /metrics via a singleflight-coalesced bounded query.
+	ConsumerStatsFunc func(context.Context) (storage.ConsumerStats, error)
+	requests          atomic.Uint64
+	failures          atomic.Uint64
+	authFailures      atomic.Uint64
+	clientErrors      atomic.Uint64
+	routeCounts       [operationCount][statusClassCount]atomic.Uint64
+	routeLatency      [durationRouteCount]metrics.Histogram
+
+	consumerLeases               atomic.Uint64
+	consumerAcks                 atomic.Uint64
+	consumerNacks                atomic.Uint64
+	consumerExtends              atomic.Uint64
+	consumerReclaimedRetry       atomic.Uint64
+	consumerReclaimedQuarantined atomic.Uint64
+	consumerRevoked              atomic.Uint64
+	consumerDeleted              atomic.Uint64
+	consumerRequeued             atomic.Uint64
+	consumerResets               atomic.Uint64
+	consumerCursorExpired        atomic.Uint64
+	consumerStatsMu              sync.Mutex
+	consumerStatsInflight        *consumerStatsRead
+}
+
+type consumerStatsRead struct {
+	done  chan struct{}
+	stats storage.ConsumerStats
+	err   error
 }
 
 type operation func(http.ResponseWriter, *http.Request, *identity.Claims) (int, error)
@@ -93,6 +129,17 @@ const (
 	opAddMember
 	opMarkRead
 	opRedactMessage
+	opCreateSubscription
+	opListSubscriptions
+	opGetSubscription
+	opDeleteSubscription
+	opLeaseDeliveries
+	opAckDeliveries
+	opNackDelivery
+	opExtendDelivery
+	opListQuarantine
+	opRequeueDelivery
+	opResetSubscription
 	opNotFound
 	opMethodNotAllowed
 	opCORSPreflight
@@ -121,6 +168,17 @@ var operationNames = [operationCount]string{
 	opAddMember:           "add_member",
 	opMarkRead:            "mark_read",
 	opRedactMessage:       "redact_message",
+	opCreateSubscription:  "create_subscription",
+	opListSubscriptions:   "list_subscriptions",
+	opGetSubscription:     "get_subscription",
+	opDeleteSubscription:  "delete_subscription",
+	opLeaseDeliveries:     "lease_deliveries",
+	opAckDeliveries:       "ack_deliveries",
+	opNackDelivery:        "nack_delivery",
+	opExtendDelivery:      "extend_delivery",
+	opListQuarantine:      "list_quarantine",
+	opRequeueDelivery:     "requeue_delivery",
+	opResetSubscription:   "reset_subscription",
 	opNotFound:            "not_found",
 	opMethodNotAllowed:    "method_not_allowed",
 	opCORSPreflight:       "cors_preflight",
@@ -159,6 +217,17 @@ var operationDurationRoutes = [operationCount]durationRoute{
 	opAddMember:           durationOther,
 	opMarkRead:            durationOther,
 	opRedactMessage:       durationOther,
+	opCreateSubscription:  durationOther,
+	opListSubscriptions:   durationOther,
+	opGetSubscription:     durationOther,
+	opDeleteSubscription:  durationOther,
+	opLeaseDeliveries:     durationOther,
+	opAckDeliveries:       durationOther,
+	opNackDelivery:        durationOther,
+	opExtendDelivery:      durationOther,
+	opListQuarantine:      durationOther,
+	opRequeueDelivery:     durationOther,
+	opResetSubscription:   durationOther,
 	opNotFound:            durationOther,
 	opMethodNotAllowed:    durationOther,
 	opCORSPreflight:       durationOther,
@@ -299,6 +368,15 @@ func (a *API) Handler() http.Handler {
 		write(w, http.StatusOK, map[string]string{"status": "ready"})
 	})
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
+		var consumerStats storage.ConsumerStats
+		if a.ConsumerStatsFunc != nil {
+			stats, err := a.consumerStats(r.Context())
+			if err != nil {
+				problem(w, http.StatusServiceUnavailable, "storage_unavailable")
+				return
+			}
+			consumerStats = stats
+		}
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 		fmt.Fprintf(w,
 			"# HELP messaging_requests_total Total messaging API requests processed.\n"+
@@ -310,7 +388,7 @@ func (a *API) Handler() http.Handler {
 				"# HELP messaging_auth_failures_total Total authentication and authorization failures returning 401 or 403.\n"+
 				"# TYPE messaging_auth_failures_total counter\n"+
 				"messaging_auth_failures_total %d\n"+
-				"# HELP messaging_client_errors_total Total client request errors returning 400, 404, 405, or 409.\n"+
+				"# HELP messaging_client_errors_total Total client request errors returning 400, 404, 405, 409, or 410.\n"+
 				"# TYPE messaging_client_errors_total counter\n"+
 				"messaging_client_errors_total %d\n",
 			a.requests.Load(),
@@ -328,27 +406,39 @@ func (a *API) Handler() http.Handler {
 		if a.DBStats != nil {
 			metrics.WriteDBPool(w, "api", a.DBStats())
 		}
+		writeConsumerMetrics(w, a, consumerStats)
 	})
-	mux.HandleFunc("POST /v1/conversations", a.authorize(opProvision, "provision", true, a.create))
-	mux.HandleFunc("GET /v1/conversations", a.authorize(opListConversations, "history", false, a.listConversations))
-	mux.HandleFunc("POST /v1/conversations/{id}/join", a.authorize(opJoin, "join", false, a.join))
-	mux.HandleFunc("POST /v1/conversations/{id}/leave", a.authorize(opLeave, "leave", false, a.leave))
-	mux.HandleFunc("POST /v1/conversations/{id}/delete", a.authorize(opDeleteGroup, "conversations:delete", false, a.deleteGroup))
-	mux.HandleFunc("GET /v1/conversations/{id}/members", a.authorize(opListMembers, "members:read", false, a.listMembers))
-	mux.HandleFunc("POST /v1/conversations/{id}/members/add", a.authorize(opAddMember, "members:write", true, a.addMember))
-	mux.HandleFunc("POST /v1/conversations/{id}/members/remove", a.authorize(opRemoveMember, "members:write", true, a.removeMember))
-	mux.HandleFunc("POST /v1/conversations/{id}/members/role", a.authorize(opSetMemberRole, "members:write", true, a.setMemberRole))
-	mux.HandleFunc("POST /v1/conversations/{id}/read", a.authorize(opMarkRead, "history", false, a.markRead))
-	mux.HandleFunc("POST /v1/conversations/{id}/messages", a.authorize(opSend, "send", false, a.send))
-	mux.HandleFunc("GET /v1/conversations/{id}/messages", a.authorize(opHistory, "history", false, a.history))
-	mux.HandleFunc("POST /v1/conversations/{id}/messages/{seq}/redact", a.authorize(opRedactMessage, "send", false, a.redactMessage))
-	mux.HandleFunc("GET /v1/discover/conversations", a.authorize(opDiscover, "discover", false, a.discover))
-	mux.HandleFunc("POST /v1/conversations/{id}/invitations", a.authorize(opCreateInvitation, "invites:write", false, a.createInvitation))
-	mux.HandleFunc("GET /v1/conversations/{id}/invitations", a.authorize(opListRoomInvitations, "invites:read", false, a.listRoomInvitations))
-	mux.HandleFunc("POST /v1/conversations/{id}/invitations/{invite_id}/revoke", a.authorize(opRevokeInvitation, "invites:write", false, a.revokeInvitation))
-	mux.HandleFunc("GET /v1/invitations", a.authorize(opListInvitations, "invites:read", false, a.listInvitations))
-	mux.HandleFunc("POST /v1/invitations/{invite_id}/accept", a.authorize(opAcceptInvitation, "join", false, a.acceptInvitation))
-	mux.HandleFunc("POST /v1/invitations/{invite_id}/decline", a.authorize(opDeclineInvitation, "join", false, a.declineInvitation))
+	mux.HandleFunc("POST /v1/conversations", a.authorize(opProvision, "provision", kindServiceOnly, a.create))
+	mux.HandleFunc("GET /v1/conversations", a.authorize(opListConversations, "history", kindAny, a.listConversations))
+	mux.HandleFunc("POST /v1/conversations/{id}/join", a.authorize(opJoin, "join", kindAny, a.join))
+	mux.HandleFunc("POST /v1/conversations/{id}/leave", a.authorize(opLeave, "leave", kindAny, a.leave))
+	mux.HandleFunc("POST /v1/conversations/{id}/delete", a.authorize(opDeleteGroup, "conversations:delete", kindAny, a.deleteGroup))
+	mux.HandleFunc("GET /v1/conversations/{id}/members", a.authorize(opListMembers, "members:read", kindAny, a.listMembers))
+	mux.HandleFunc("POST /v1/conversations/{id}/members/add", a.authorize(opAddMember, "members:write", kindServiceOnly, a.addMember))
+	mux.HandleFunc("POST /v1/conversations/{id}/members/remove", a.authorize(opRemoveMember, "members:write", kindServiceOnly, a.removeMember))
+	mux.HandleFunc("POST /v1/conversations/{id}/members/role", a.authorize(opSetMemberRole, "members:write", kindServiceOnly, a.setMemberRole))
+	mux.HandleFunc("POST /v1/conversations/{id}/read", a.authorize(opMarkRead, "history", kindAny, a.markRead))
+	mux.HandleFunc("POST /v1/conversations/{id}/messages", a.authorize(opSend, "send", kindAny, a.send))
+	mux.HandleFunc("GET /v1/conversations/{id}/messages", a.authorize(opHistory, "history", kindAny, a.history))
+	mux.HandleFunc("POST /v1/conversations/{id}/messages/{seq}/redact", a.authorize(opRedactMessage, "send", kindAny, a.redactMessage))
+	mux.HandleFunc("GET /v1/discover/conversations", a.authorize(opDiscover, "discover", kindAny, a.discover))
+	mux.HandleFunc("POST /v1/conversations/{id}/invitations", a.authorize(opCreateInvitation, "invites:write", kindAny, a.createInvitation))
+	mux.HandleFunc("GET /v1/conversations/{id}/invitations", a.authorize(opListRoomInvitations, "invites:read", kindAny, a.listRoomInvitations))
+	mux.HandleFunc("POST /v1/conversations/{id}/invitations/{invite_id}/revoke", a.authorize(opRevokeInvitation, "invites:write", kindAny, a.revokeInvitation))
+	mux.HandleFunc("GET /v1/invitations", a.authorize(opListInvitations, "invites:read", kindAny, a.listInvitations))
+	mux.HandleFunc("POST /v1/invitations/{invite_id}/accept", a.authorize(opAcceptInvitation, "join", kindAny, a.acceptInvitation))
+	mux.HandleFunc("POST /v1/invitations/{invite_id}/decline", a.authorize(opDeclineInvitation, "join", kindAny, a.declineInvitation))
+	mux.HandleFunc("POST /v1/subscriptions", a.authorize(opCreateSubscription, "events:consume", kindAgentOnly, a.createSubscription))
+	mux.HandleFunc("GET /v1/subscriptions", a.authorize(opListSubscriptions, "events:consume", kindAgentOnly, a.listSubscriptions))
+	mux.HandleFunc("GET /v1/subscriptions/{sub_id}", a.authorize(opGetSubscription, "events:consume", kindAgentOnly, a.getSubscription))
+	mux.HandleFunc("POST /v1/subscriptions/{sub_id}/delete", a.authorize(opDeleteSubscription, "events:consume", kindAgentOnly, a.deleteSubscription))
+	mux.HandleFunc("POST /v1/subscriptions/{sub_id}/lease", a.authorize(opLeaseDeliveries, "events:consume", kindAgentOnly, a.leaseDeliveries))
+	mux.HandleFunc("POST /v1/subscriptions/{sub_id}/ack", a.authorize(opAckDeliveries, "events:consume", kindAgentOnly, a.ackDeliveries))
+	mux.HandleFunc("POST /v1/subscriptions/{sub_id}/nack", a.authorize(opNackDelivery, "events:consume", kindAgentOnly, a.nackDelivery))
+	mux.HandleFunc("POST /v1/subscriptions/{sub_id}/extend", a.authorize(opExtendDelivery, "events:consume", kindAgentOnly, a.extendDelivery))
+	mux.HandleFunc("GET /v1/subscriptions/{sub_id}/quarantine", a.authorize(opListQuarantine, "events:consume", kindAgentOnly, a.listQuarantine))
+	mux.HandleFunc("POST /v1/subscriptions/{sub_id}/quarantine/{event_id}/requeue", a.authorize(opRequeueDelivery, "events:consume", kindAgentOnly, a.requeueDelivery))
+	mux.HandleFunc("POST /v1/subscriptions/{sub_id}/reset", a.authorize(opResetSubscription, "events:consume", kindAgentOnly, a.resetSubscription))
 
 	return a.wrapCORS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -402,7 +492,15 @@ func (a *API) Handler() http.Handler {
 	}))
 }
 
-func (a *API) authorize(opName operationID, scope string, serviceOnly bool, op operation) http.HandlerFunc {
+type principalKind int
+
+const (
+	kindAny principalKind = iota
+	kindServiceOnly
+	kindAgentOnly
+)
+
+func (a *API) authorize(opName operationID, scope string, kind principalKind, op operation) http.HandlerFunc {
 	name := operationNames[opName]
 	return func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -443,7 +541,9 @@ func (a *API) authorize(opName operationID, scope string, serviceOnly bool, op o
 			)
 			return
 		}
-		if !c.Allows(scope) || (serviceOnly && c.Kind != "service") {
+		if !c.Allows(scope) ||
+			(kind == kindServiceOnly && c.Kind != "service") ||
+			(kind == kindAgentOnly && c.Kind != "agent") {
 			a.authFailures.Add(1)
 			problem(rec, http.StatusForbidden, "scope_denied")
 			slog.Info("request completed",
@@ -454,7 +554,7 @@ func (a *API) authorize(opName operationID, scope string, serviceOnly bool, op o
 			)
 			return
 		}
-		for _, key := range []string{"id", "invite_id"} {
+		for _, key := range []string{"id", "invite_id", "sub_id", "event_id"} {
 			if value := r.PathValue(key); value != "" && !uuid.MatchString(value) {
 				a.clientErrors.Add(1)
 				problem(rec, http.StatusBadRequest, "invalid_request")
@@ -560,6 +660,33 @@ func (a *API) authorize(opName operationID, scope string, serviceOnly bool, op o
 				"outcome", "mention_not_member",
 				"duration_ms", time.Since(start).Milliseconds(),
 			)
+		case errors.Is(err, storage.ErrLeaseLost):
+			a.clientErrors.Add(1)
+			problem(rec, http.StatusConflict, "lease_lost")
+			slog.Info("request completed",
+				"operation", name,
+				"status", http.StatusConflict,
+				"outcome", "lease_lost",
+				"duration_ms", time.Since(start).Milliseconds(),
+			)
+		case errors.Is(err, storage.ErrNotQuarantined):
+			a.clientErrors.Add(1)
+			problem(rec, http.StatusConflict, "not_quarantined")
+			slog.Info("request completed",
+				"operation", name,
+				"status", http.StatusConflict,
+				"outcome", "not_quarantined",
+				"duration_ms", time.Since(start).Milliseconds(),
+			)
+		case errors.Is(err, storage.ErrCursorExpired):
+			a.clientErrors.Add(1)
+			problem(rec, http.StatusGone, "cursor_expired")
+			slog.Info("request completed",
+				"operation", name,
+				"status", http.StatusGone,
+				"outcome", "cursor_expired",
+				"duration_ms", time.Since(start).Milliseconds(),
+			)
 		case errors.Is(err, storage.ErrHidden):
 			a.clientErrors.Add(1)
 			problem(rec, http.StatusNotFound, "unavailable")
@@ -588,6 +715,86 @@ func (a *API) authorize(opName operationID, scope string, serviceOnly bool, op o
 
 // writeAPIRouteMetrics emits the fixed route x status-class counter grid. All
 // cells are always present so dashboards do not depend on traffic patterns.
+func (a *API) consumerStats(ctx context.Context) (storage.ConsumerStats, error) {
+	if a.ConsumerStatsFunc == nil {
+		return storage.ConsumerStats{}, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return storage.ConsumerStats{}, err
+	}
+	a.consumerStatsMu.Lock()
+	call := a.consumerStatsInflight
+	if call == nil {
+		call = &consumerStatsRead{done: make(chan struct{})}
+		a.consumerStatsInflight = call
+		go func() {
+			qctx, cancel := context.WithTimeout(context.Background(), consumerStatsTimeout)
+			defer cancel()
+			call.stats, call.err = a.ConsumerStatsFunc(qctx)
+			if call.err != nil {
+				a.failures.Add(1)
+				attrs := []any{
+					"operation", "consumer_stats",
+					"outcome", "error",
+					"category", errorCategory(call.err),
+				}
+				attrs = append(attrs, storageErrorAttrs(call.err)...)
+				slog.Error("consumer stats operation failed", attrs...)
+			}
+			a.consumerStatsMu.Lock()
+			a.consumerStatsInflight = nil
+			close(call.done)
+			a.consumerStatsMu.Unlock()
+		}()
+	}
+	a.consumerStatsMu.Unlock()
+	timer := time.NewTimer(consumerStatsTimeout + 50*time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return storage.ConsumerStats{}, ctx.Err()
+	case <-timer.C:
+		return storage.ConsumerStats{}, context.DeadlineExceeded
+	case <-call.done:
+		return call.stats, call.err
+	}
+}
+
+const consumerStatsTimeout = 500 * time.Millisecond
+
+func writeConsumerMetrics(out io.Writer, a *API, s storage.ConsumerStats) {
+	counter := func(name, help string, value uint64) {
+		name = "messaging_consumer_" + name
+		fmt.Fprintf(out, "# HELP %s %s\n# TYPE %s counter\n%s %d\n", name, help, name, name, value)
+	}
+	gauge := func(name, help string, value any) {
+		name = "messaging_consumer_" + name
+		fmt.Fprintf(out, "# HELP %s %s\n# TYPE %s gauge\n%s %v\n", name, help, name, name, value)
+	}
+	counter("leases_total", "Successful durable consumer lease operations.", a.consumerLeases.Load())
+	counter("acks_total", "Successful durable consumer ack operations.", a.consumerAcks.Load())
+	counter("nacks_total", "Successful durable consumer nack operations.", a.consumerNacks.Load())
+	counter("extends_total", "Successful durable consumer lease extend operations.", a.consumerExtends.Load())
+	counter("reclaimed_retry_total", "Expired leases reclaimed for retry.", a.consumerReclaimedRetry.Load())
+	counter("reclaimed_quarantined_total", "Expired leases reclaimed into quarantine.", a.consumerReclaimedQuarantined.Load())
+	counter("revoked_total", "Durable deliveries revoked due to lost membership or access.", a.consumerRevoked.Load())
+	counter("deleted_total", "Durable deliveries marked deleted because content is gone.", a.consumerDeleted.Load())
+	counter("requeued_total", "Quarantined deliveries requeued.", a.consumerRequeued.Load())
+	counter("resets_total", "Subscription resets.", a.consumerResets.Load())
+	counter("cursor_expired_total", "Lease operations rejected with cursor_expired.", a.consumerCursorExpired.Load())
+	gauge("subscriptions", "Durable consumer subscriptions.", s.Subscriptions)
+	gauge("unsequenced_events", "Durable events awaiting sequencing.", s.UnsequencedEvents)
+	gauge("lag_events", "Total durable consumer lag in events.", s.LagEvents)
+	age := s.OldestPendingAgeSeconds
+	if math.IsNaN(age) || math.IsInf(age, 0) || age < 0 {
+		age = 0
+	}
+	gauge("oldest_pending_age_seconds", "Age of the oldest pending delivery in seconds.", strconv.FormatFloat(age, 'f', -1, 64))
+	gauge("active_leases", "Active durable consumer leases.", s.ActiveLeases)
+	gauge("quarantined_events", "Quarantined durable deliveries.", s.QuarantinedEvents)
+	gauge("expired_subscriptions", "Subscriptions with an expired cursor.", s.ExpiredSubscriptions)
+}
+
 func writeAPIRouteMetrics(out io.Writer, a *API) {
 	fmt.Fprint(out, "# HELP messaging_api_requests_total Total messaging API operations by route and response class.\n"+
 		"# TYPE messaging_api_requests_total counter\n")

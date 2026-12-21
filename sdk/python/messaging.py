@@ -76,6 +76,50 @@ class MessagingError(Exception):
         self.code = code
 
 
+class CursorExpiredError(MessagingError):
+    """Durable consumer cursor fell behind retained event history (410)."""
+
+
+class LeaseLostError(MessagingError):
+    """Delivery lease was lost or its token did not match (409)."""
+
+
+class NotQuarantinedError(MessagingError):
+    """Requeue requires a delivery currently in quarantine (409)."""
+
+
+KNOWN_DURABLE_EVENT_TYPES = frozenset({
+    "message.created.v1",
+    "message.redacted.v1",
+    "conversation.deleted.v1",
+    "member.added.v1",
+    "member.removed.v1",
+})
+
+
+def dedupe_deliveries(deliveries, is_seen):
+    """Split a leased batch into (fresh, duplicate) by durable event_id.
+
+    `is_seen(event_id)` is backed by the consumer's own durable processed-event
+    table. Callers process `fresh` transactionally while recording
+    `(subscription_id, event_id)` and still ACK `duplicate` deliveries so replays
+    advance the subscription cursor without re-running side effects.
+    """
+    fresh = []
+    duplicate = []
+    seen_here = set()
+    for delivery in deliveries:
+        event_id = delivery.get("event_id")
+        if not isinstance(event_id, str) or not event_id:
+            raise ValueError("delivery missing valid event_id")
+        if event_id in seen_here or is_seen(event_id):
+            duplicate.append(delivery)
+        else:
+            seen_here.add(event_id)
+            fresh.append(delivery)
+    return fresh, duplicate
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args):
         return None
@@ -87,8 +131,9 @@ class Client:
         self.token = token_provider
         self.http = build_opener(NoRedirect())
 
-    def request(self, method, path, data=None):
-        headers = {"Authorization": "Bearer " + self.token(), "Content-Type": "application/json"}
+    def request(self, method, path, data=None, token=None):
+        credential = self.token() if token is None else token
+        headers = {"Authorization": "Bearer " + credential, "Content-Type": "application/json"}
         body = None if data is None else json.dumps(data).encode()
         req = Request(self.base + path, body, headers, method=method)
         try:
@@ -100,6 +145,12 @@ class Client:
                     code = json.load(error)["error"]
                 except (KeyError, ValueError, TypeError):
                     code = "http_error"
+            if error.code == 410 and code == "cursor_expired":
+                raise CursorExpiredError(error.code, code) from error
+            if error.code == 409 and code == "lease_lost":
+                raise LeaseLostError(error.code, code) from error
+            if error.code == 409 and code == "not_quarantined":
+                raise NotQuarantinedError(error.code, code) from error
             raise MessagingError(error.code, code) from error
 
     def provision(self, kind, members, visibility="private", admission="managed", client_key=None):
@@ -231,6 +282,419 @@ class Client:
         # Never auto-retry an uncertain recall; the caller decides.
         return self.request("POST", self.path(room) + "/messages/" +
                             quote(str(seq), safe="") + "/redact")
+
+    # -- durable subscriptions (Schema v6, agent events:consume) -----------
+
+    @staticmethod
+    def subscription_path(sub_id):
+        return "/v1/subscriptions/" + quote(sub_id, safe="")
+
+    def create_subscription(self, token, name=None, scope_kind=None, event_types=None,
+                            start_mode=None, max_attempts=None,
+                            default_visibility_ms=None):
+        body = {}
+        if name is not None:
+            body["name"] = name
+        if scope_kind is not None:
+            body["scope_kind"] = scope_kind
+        if event_types is not None:
+            body["event_types"] = event_types
+        if start_mode is not None:
+            body["start_mode"] = start_mode
+        if max_attempts is not None:
+            body["max_attempts"] = max_attempts
+        if default_visibility_ms is not None:
+            body["default_visibility_ms"] = default_visibility_ms
+        return self.request("POST", "/v1/subscriptions", body, token=token)
+
+    def list_subscriptions(self, token):
+        return self.request("GET", "/v1/subscriptions", token=token)
+
+    def get_subscription(self, token, sub_id):
+        return self.request("GET", self.subscription_path(sub_id), token=token)
+
+    def delete_subscription(self, token, sub_id):
+        # Empty-body POST; 204 deletes the subscription and all deliveries.
+        return self.request("POST", self.subscription_path(sub_id) + "/delete",
+                            token=token)
+
+    def lease_deliveries(self, token, sub_id, limit=None, visibility_ms=None):
+        body = {}
+        if limit is not None:
+            body["limit"] = limit
+        if visibility_ms is not None:
+            body["visibility_ms"] = visibility_ms
+        # Never auto-retry an uncertain lease: a timed-out response may already
+        # have materialized and leased deliveries under a new token.
+        return self.request("POST", self.subscription_path(sub_id) + "/lease",
+                            body, token=token)
+
+    def ack_deliveries(self, token, sub_id, items):
+        return self.request("POST", self.subscription_path(sub_id) + "/ack",
+                            {"items": items}, token=token)
+
+    def nack_delivery(self, token, sub_id, event_id, lease_token, action=None,
+                      retry_after_ms=None, error_code=None):
+        body = {"event_id": event_id, "lease_token": lease_token}
+        if action is not None:
+            body["action"] = action
+        if retry_after_ms is not None:
+            body["retry_after_ms"] = retry_after_ms
+        if error_code is not None:
+            body["error_code"] = error_code
+        return self.request("POST", self.subscription_path(sub_id) + "/nack",
+                            body, token=token)
+
+    def extend_delivery(self, token, sub_id, event_id, lease_token,
+                        visibility_ms=None):
+        body = {"event_id": event_id, "lease_token": lease_token}
+        if visibility_ms is not None:
+            body["visibility_ms"] = visibility_ms
+        return self.request("POST", self.subscription_path(sub_id) + "/extend",
+                            body, token=token)
+
+    def list_quarantine(self, token, sub_id, limit=None, cursor=None):
+        params = {}
+        if limit is not None:
+            params["limit"] = limit
+        if cursor is not None:
+            params["cursor"] = cursor
+        path = self.subscription_path(sub_id) + "/quarantine"
+        if params:
+            path += "?" + urlencode(params)
+        return self.request("GET", path, token=token)
+
+    def requeue_delivery(self, token, sub_id, event_id):
+        # Empty-body POST; 204 requeues a quarantined delivery as pending.
+        return self.request("POST", self.subscription_path(sub_id) + "/quarantine/" +
+                            quote(event_id, safe="") + "/requeue", token=token)
+
+    def reset_subscription(self, token, sub_id, start_mode):
+        return self.request("POST", self.subscription_path(sub_id) + "/reset",
+                            {"start_mode": start_mode}, token=token)
+
+
+def _parse_disposition(value):
+    if value is None or value == "ack":
+        return "ack", {}
+    if isinstance(value, str):
+        if value in ("retry", "quarantine"):
+            return value, {}
+        raise ValueError(f"unknown delivery disposition: {value}")
+    if isinstance(value, (tuple, list)):
+        if not value:
+            raise ValueError("empty delivery disposition")
+        action = value[0]
+        if action == "ack":
+            return "ack", {}
+        if action == "retry":
+            kwargs = {}
+            if len(value) > 1 and value[1] is not None:
+                kwargs["retry_after_ms"] = value[1]
+            if len(value) > 2 and value[2] is not None:
+                kwargs["error_code"] = value[2]
+            return "retry", kwargs
+        if action == "quarantine":
+            kwargs = {}
+            if len(value) > 1 and value[1] is not None:
+                kwargs["error_code"] = value[1]
+            return "quarantine", kwargs
+        raise ValueError(f"unknown delivery disposition: {action}")
+    if isinstance(value, dict):
+        parsed_action, parsed_kwargs = _parse_disposition(value.get("action", "ack"))
+        if parsed_action == "ack":
+            return "ack", {}
+        if value.get("retry_after_ms") is not None:
+            parsed_kwargs["retry_after_ms"] = value["retry_after_ms"]
+        if value.get("error_code") is not None:
+            parsed_kwargs["error_code"] = value["error_code"]
+        return parsed_action, parsed_kwargs
+    raise ValueError("invalid delivery disposition")
+
+
+def _resolve_dispositions(result, known):
+    known_ids = {delivery["event_id"] for delivery in known}
+    if result is None:
+        return {delivery["event_id"]: "ack" for delivery in known}
+    if isinstance(result, dict):
+        if (result and not any(key in known_ids for key in result)
+                and set(result) <= {"action", "retry_after_ms", "error_code"}):
+            return {delivery["event_id"]: result for delivery in known}
+        unknown_keys = [key for key in result if key not in known_ids]
+        if unknown_keys:
+            raise ValueError(
+                f"unknown event_id in dispositions: {unknown_keys[0]}")
+        return result
+    if isinstance(result, (list, tuple)):
+        entries = list(result)
+        if entries and all(isinstance(entry, dict) and "event_id" in entry
+                           for entry in entries):
+            mapping = {}
+            for entry in entries:
+                event_id = entry["event_id"]
+                if event_id not in known_ids:
+                    raise ValueError(
+                        f"unknown event_id in dispositions: {event_id}")
+                if event_id in mapping:
+                    raise ValueError(
+                        f"duplicate event_id in dispositions: {event_id}")
+                if "disposition" in entry:
+                    mapping[event_id] = entry["disposition"]
+                else:
+                    item = dict(entry)
+                    item.pop("event_id")
+                    mapping[event_id] = item
+            return mapping
+        if entries and all(
+                isinstance(entry, (tuple, list)) and len(entry) == 2
+                and isinstance(entry[0], str)
+                and entry[0] not in ("ack", "retry", "quarantine")
+                for entry in entries):
+            mapping = {}
+            for event_id, disp in entries:
+                if event_id not in known_ids:
+                    raise ValueError(
+                        f"unknown event_id in dispositions: {event_id}")
+                if event_id in mapping:
+                    raise ValueError(
+                        f"duplicate event_id in dispositions: {event_id}")
+                mapping[event_id] = disp
+            return mapping
+        if len(entries) != len(known):
+            raise ValueError("disposition list length does not match batch")
+        return {delivery["event_id"]: value
+                for delivery, value in zip(known, entries)}
+    raise ValueError("invalid on_batch dispositions result")
+
+
+class DurableConsumer:
+    """Synchronous durable-subscription runner for one agent subscription.
+
+    `on_batch(known_deliveries)` processes a leased batch and may return None
+    (ACK every known delivery) or per-event dispositions (`"ack"`, `"retry"`,
+    `"quarantine"`, `("retry", retry_after_ms, error_code)` or
+    `("quarantine", error_code)`). Unknown event types are passed to
+    `on_unknown_event` when configured and ACKed without entering `on_batch`.
+
+    `run_once()` never retries an uncertain `lease_deliveries` call and never
+    swallows `CursorExpiredError`. `run_forever()` propagates
+    `CursorExpiredError` fail-closed (it never auto-resets a subscription) and
+    wakes immediately from its poll wait on `stop()`.
+    `token_provider()` is called for each outbound operation (`lease`,
+    `extend`, `ack`, `nack`) so short-lived credentials can rotate mid-batch;
+    `token_provider` must be thread-safe when `heartbeat_interval` is enabled.
+    """
+
+    def __init__(self, client, subscription_id, token_provider, on_batch, *,
+                 limit=10, visibility_ms=None, poll_interval=0.5,
+                 heartbeat_interval=None, ack_retry_delay=0.05,
+                 known_event_types=KNOWN_DURABLE_EVENT_TYPES,
+                 on_unknown_event=None, on_error=None):
+        self.client = client
+        self.subscription_id = subscription_id
+        self.token_provider = token_provider
+        self.on_batch = on_batch
+        self.limit = int(limit)
+        self.visibility_ms = visibility_ms
+        self.poll_interval = float(poll_interval)
+        self.heartbeat_interval = (
+            None if heartbeat_interval is None else float(heartbeat_interval))
+        self.ack_retry_delay = float(ack_retry_delay)
+        self.known_event_types = frozenset(known_event_types)
+        self.on_unknown_event = on_unknown_event
+        self.on_error = on_error
+        self._stop_event = threading.Event()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.stop()
+        return False
+
+    def stop(self):
+        self._stop_event.set()
+
+    @staticmethod
+    def _is_transient_ack_error(error):
+        if isinstance(error, MessagingError):
+            return error.status == 503
+        return isinstance(error, OSError)
+
+    def _ack_with_retry(self, items):
+        attempts = 0
+        while True:
+            try:
+                return self.client.ack_deliveries(
+                    self.token_provider(), self.subscription_id, items)
+            except Exception as error:
+                if attempts >= 2 or not self._is_transient_ack_error(error):
+                    raise
+                if self.ack_retry_delay > 0:
+                    delay = self.ack_retry_delay * (2 ** attempts)
+                    self._stop_event.wait(delay)
+                attempts += 1
+
+    def _heartbeat_loop(self, targets, stop_event):
+        active = list(targets)
+        while active and not stop_event.wait(self.heartbeat_interval):
+            remaining = []
+            for event_id, lease_token in active:
+                if stop_event.is_set():
+                    return
+                try:
+                    self.client.extend_delivery(
+                        self.token_provider(), self.subscription_id,
+                        event_id, lease_token,
+                        visibility_ms=self.visibility_ms)
+                    remaining.append((event_id, lease_token))
+                except LeaseLostError:
+                    # Drop leases already lost instead of hammering 409.
+                    continue
+                except Exception:
+                    # Keep transient failures active for the next tick.
+                    remaining.append((event_id, lease_token))
+            active = remaining
+
+    def _nack_known(self, known, action="retry"):
+        for delivery in known:
+            try:
+                self.client.nack_delivery(
+                    self.token_provider(), self.subscription_id,
+                    delivery["event_id"], delivery["lease_token"],
+                    action=action)
+            except Exception:
+                pass
+
+    def run_once(self):
+        lease = self.client.lease_deliveries(
+            self.token_provider(), self.subscription_id,
+            limit=self.limit, visibility_ms=self.visibility_ms)
+        deliveries = list(lease.get("deliveries") or [])
+        known = []
+        unknown = []
+        for delivery in deliveries:
+            if delivery.get("event_type") in self.known_event_types:
+                known.append(delivery)
+            else:
+                unknown.append(delivery)
+
+        dispositions = None
+        heartbeat_stop = threading.Event()
+        heartbeat_thread = None
+        heartbeat_targets = tuple(
+            (delivery["event_id"], delivery["lease_token"])
+            for delivery in known
+        )
+        try:
+            for delivery in unknown:
+                if self.on_unknown_event is not None:
+                    self.on_unknown_event(delivery)
+            if (heartbeat_targets and self.heartbeat_interval is not None
+                    and self.heartbeat_interval > 0):
+                heartbeat_thread = threading.Thread(
+                    target=self._heartbeat_loop,
+                    args=(heartbeat_targets, heartbeat_stop),
+                    name="durable-consumer-heartbeat",
+                    daemon=True)
+                heartbeat_thread.start()
+            try:
+                if known:
+                    dispositions = self.on_batch(list(known))
+            finally:
+                heartbeat_stop.set()
+                if heartbeat_thread is not None:
+                    heartbeat_thread.join()
+        except BaseException:
+            self._nack_known(known, action="retry")
+            raise
+
+        try:
+            raw_dispositions = _resolve_dispositions(dispositions, known)
+            ack_ids = set()
+            unknown_ids = {delivery["event_id"] for delivery in unknown}
+            nack_specs = []
+            for delivery in known:
+                event_id = delivery["event_id"]
+                action, kwargs = _parse_disposition(
+                    raw_dispositions.get(event_id, "ack"))
+                if action == "ack":
+                    ack_ids.add(event_id)
+                else:
+                    nack_specs.append((delivery, action, kwargs))
+        except BaseException:
+            self._nack_known(known, action="retry")
+            raise
+
+        ack_items = [
+            {"event_id": delivery["event_id"],
+             "lease_token": delivery["lease_token"]}
+            for delivery in deliveries
+            if (delivery["event_id"] in ack_ids
+                or delivery["event_id"] in unknown_ids)
+        ]
+        ack_seq = lease.get("ack_seq")
+        acked_count = 0
+        lease_lost_count = 0
+        if ack_items:
+            ack_response = self._ack_with_retry(ack_items)
+            if isinstance(ack_response, dict):
+                results = ack_response.get("results")
+                if isinstance(results, list):
+                    for item in results:
+                        if not isinstance(item, dict):
+                            continue
+                        status = item.get("status")
+                        if status in ("acked", "already_acked"):
+                            acked_count += 1
+                        elif status == "lease_lost":
+                            lease_lost_count += 1
+                else:
+                    acked_count = len(ack_items)
+                if "ack_seq" in ack_response:
+                    ack_seq = ack_response["ack_seq"]
+            else:
+                acked_count = len(ack_items)
+
+        nacked_count = 0
+        for delivery, action, kwargs in nack_specs:
+            try:
+                response = self.client.nack_delivery(
+                    self.token_provider(), self.subscription_id,
+                    delivery["event_id"], delivery["lease_token"],
+                    action=action, **kwargs)
+            except LeaseLostError:
+                lease_lost_count += 1
+                continue
+            nacked_count += 1
+            if isinstance(response, dict) and "ack_seq" in response:
+                ack_seq = response["ack_seq"]
+
+        return {
+            "leased": len(deliveries),
+            "acked": acked_count,
+            "nacked": nacked_count,
+            "lease_lost": lease_lost_count,
+            "unknown": len(unknown),
+            "has_more": bool(lease.get("has_more")),
+            "ack_seq": ack_seq,
+        }
+
+    def run_forever(self):
+        while not self._stop_event.is_set():
+            try:
+                summary = self.run_once()
+            except CursorExpiredError:
+                raise
+            except Exception as error:
+                if self.on_error is None:
+                    raise
+                self.on_error(error)
+                self._stop_event.wait(self.poll_interval)
+                continue
+            if summary["leased"] > 0 or summary["has_more"]:
+                continue
+            self._stop_event.wait(self.poll_interval)
 
 
 class WebSocketError(Exception):

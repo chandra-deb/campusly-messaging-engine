@@ -92,7 +92,13 @@ function prepareVector(entry, summary) {
     assert.ok(KNOWN_SDKS.has(tag), `${entry.id}: unknown sdk tag ${tag}`);
   }
   if (!entry.sdks.includes("ts")) {
+    assert.deepEqual(
+      [...entry.sdks].sort(),
+      ["python"],
+      `${entry.id}: only python-only fixture vectors may be skipped`,
+    );
     summary.skipped.push(entry.id);
+    summary.skippedPythonOnly.push(entry.id);
     return false;
   }
   summary.executed.push(entry.id);
@@ -811,12 +817,12 @@ async function runFixtureCorpus(kind, sdk) {
   );
   const manifest = readJson(manifestPath);
   assert.equal(manifest.format, 1, "manifest.format");
-  assert.equal(manifest.schema_version, 5, "manifest.schema_version");
+  assert.equal(manifest.schema_version, 6, "manifest.schema_version");
   assert.equal(sdk.SCHEMA_VERSION, manifest.schema_version, "SCHEMA_VERSION matches manifest");
 
   const openApiOperations = extractOpenApiV1OperationIds();
-  assert.equal(openApiOperations.length, 20, "OpenAPI must define exactly 20 /v1 operations");
-  assert.equal(new Set(manifest.operations).size, 20, "manifest must list 20 operations");
+  assert.equal(openApiOperations.length, 31, "OpenAPI must define exactly 31 /v1 operations");
+  assert.equal(new Set(manifest.operations).size, 31, "manifest must list 31 operations");
   assert.deepEqual(
     [...manifest.operations].sort(),
     [...openApiOperations].sort(),
@@ -867,10 +873,11 @@ async function runFixtureCorpus(kind, sdk) {
     }
   }
 
-  const summary = { executed: [], skipped: [] };
+  const summary = { executed: [], skipped: [], skippedPythonOnly: [] };
   const required = [
     "http/operations.json",
     "http/errors.json",
+    "http/subscriptions.json",
     "http/auth_retry.json",
     "json/integers.json",
     "json/metadata.json",
@@ -908,10 +915,24 @@ async function runFixtureCorpus(kind, sdk) {
     const comparable = actual === undefined ? null : actual;
     assert.deepEqual(comparable, vector.result, `${vector.id}: result`);
   }
+  // http/subscriptions.json (F8 python-only durable-consumer vectors): the TS
+  // SDK has no subscription client methods in F8, but these vectors still
+  // participate in the OpenAPI operation coverage gate.
+  const subscriptionVectors = loaded.get("http/subscriptions.json").vectors;
+  assert.ok(Array.isArray(subscriptionVectors), "http/subscriptions.json vectors");
+  for (const vector of subscriptionVectors) {
+    const openapiOperation = vector.openapi_operation ?? vector.operation;
+    coveredOperations.add(openapiOperation);
+    if (prepareVector(vector, summary)) {
+      assert.fail(
+        `${vector.id}: TS SDK has no F8 durable subscription operation handler`,
+      );
+    }
+  }
   for (const operation of openApiOperations) {
     assert.ok(
       coveredOperations.has(operation),
-      `http/operations.json must cover OpenAPI operation ${operation}`,
+      `shared HTTP fixture vectors must cover OpenAPI operation ${operation}`,
     );
   }
 
@@ -1182,11 +1203,17 @@ async function runFixtureCorpus(kind, sdk) {
 
   console.log(
     `TS fixture summary (${kind}): ` +
-      `executed=${summary.executed.length} skipped=${summary.skipped.length}`,
+      `executed=${summary.executed.length} skipped=${summary.skipped.length} ` +
+      `skipped_python_only=${summary.skippedPythonOnly.length}`,
   );
   if (summary.skipped.length > 0) {
-    console.log(`TS fixture skipped ids: ${summary.skipped.join(", ")}`);
+    console.log(`TS fixture skipped python-only ids: ${summary.skipped.join(", ")}`);
   }
+  assert.equal(
+    summary.skipped.length,
+    summary.skippedPythonOnly.length,
+    "only python-only fixture vectors may be skipped; every ts-tagged vector must execute",
+  );
   assert.ok(summary.executed.length > 0, "at least one fixture must execute");
 }
 

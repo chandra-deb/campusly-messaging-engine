@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "schema_version": 5,
+  "schema_version": 6,
   "operations": [
     "provisionConversation",
     "listConversations",
@@ -21,11 +21,23 @@
     "revokeInvitation",
     "listIncomingInvitations",
     "acceptInvitation",
-    "declineInvitation"
+    "declineInvitation",
+    "createSubscription",
+    "listSubscriptions",
+    "getSubscription",
+    "deleteSubscription",
+    "leaseDeliveries",
+    "ackDeliveries",
+    "nackDelivery",
+    "extendDelivery",
+    "listQuarantine",
+    "requeueDelivery",
+    "resetSubscription"
   ],
   "files": [
     "http/operations.json",
     "http/errors.json",
+    "http/subscriptions.json",
     "http/auth_retry.json",
     "json/integers.json",
     "json/metadata.json",

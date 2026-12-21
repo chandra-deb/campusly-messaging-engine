@@ -131,8 +131,9 @@ func (s Store) Send(ctx context.Context, app, id, who string, input Send) (Messa
 		return none, err
 	}
 	defer tx.Rollback()
+	var kind string
 	var lastSeq int64
-	err = tx.QueryRowContext(ctx, "SELECT last_seq FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE", app, id).Scan(&lastSeq)
+	err = tx.QueryRowContext(ctx, "SELECT kind, last_seq FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE", app, id).Scan(&kind, &lastSeq)
 	if err != nil {
 		return none, hidden(err)
 	}
@@ -215,8 +216,21 @@ func (s Store) Send(ctx context.Context, app, id, who string, input Send) (Messa
 		app, id, who, m.Sequence); err != nil {
 		return none, err
 	}
-	if _, err = tx.ExecContext(ctx, "INSERT INTO outbox(app,conversation,seq,event_type,created_at,next_attempt_at) VALUES ($1,$2,$3,'message.created.v1',$4,$4)",
-		app, id, m.Sequence, createdAt); err != nil {
+	eventID, err := newUUID()
+	if err != nil {
+		return none, err
+	}
+	var insertedEventID string
+	err = tx.QueryRowContext(ctx, `INSERT INTO outbox(id,app,conversation,seq,event_type,created_at,next_attempt_at)
+ VALUES ($1,$2,$3,$4,'message.created.v1',$5,$5) ON CONFLICT DO NOTHING RETURNING id`,
+		eventID, app, id, m.Sequence, createdAt).Scan(&insertedEventID)
+	if err == nil {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO durable_events(event_id,app,event_type,conversation,conversation_kind,seq,message_id,sender,reply_to_seq,mentions,created_at)
+ VALUES ($1,$2,'message.created.v1',$3,$4,$5,$6,$7,$8,$9,$10)`,
+			insertedEventID, app, id, kind, m.Sequence, m.ID, who, input.ReplyToSeq, pq.Array(mentions), createdAt); err != nil {
+			return none, err
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
 		return none, err
 	}
 	m.CreatedAt = formatTimestamp(createdAt)
@@ -236,7 +250,8 @@ func (s Store) RedactMessage(ctx context.Context, app, id, who string, seq int64
 		return none, err
 	}
 	defer tx.Rollback()
-	if _, err = lockConversationKind(ctx, tx, app, id); err != nil {
+	kind, err := lockConversationKind(ctx, tx, app, id)
+	if err != nil {
 		return none, err
 	}
 	if _, err = memberRole(ctx, tx, app, id, who); err != nil {
@@ -271,8 +286,21 @@ func (s Store) RedactMessage(ctx context.Context, app, id, who string, seq int64
 		return none, err
 	}
 	// The conversation's last activity is unchanged: a recall is not activity.
-	if _, err = tx.ExecContext(ctx, `INSERT INTO outbox(app,conversation,seq,event_type,created_at,next_attempt_at)
- VALUES ($1,$2,$3,'message.redacted.v1',$4,$4) ON CONFLICT DO NOTHING`, app, id, seq, now); err != nil {
+	eventID, err := newUUID()
+	if err != nil {
+		return none, err
+	}
+	var insertedEventID string
+	err = tx.QueryRowContext(ctx, `INSERT INTO outbox(id,app,conversation,seq,event_type,created_at,next_attempt_at)
+ VALUES ($1,$2,$3,$4,'message.redacted.v1',$5,$5) ON CONFLICT DO NOTHING RETURNING id`,
+		eventID, app, id, seq, now).Scan(&insertedEventID)
+	if err == nil {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO durable_events(event_id,app,event_type,conversation,conversation_kind,seq,message_id,sender,reply_to_seq,mentions,created_at)
+ VALUES ($1,$2,'message.redacted.v1',$3,$4,$5,$6,$7,NULL,'{}'::text[],$8)`,
+			insertedEventID, app, id, kind, seq, row.id.String, row.sender.String, now); err != nil {
+			return none, err
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
 		return none, err
 	}
 	tombstone := Message{

@@ -80,9 +80,19 @@ func (s Store) AddMember(ctx context.Context, app, id string, target SeedMember)
 		if role == "" {
 			role = "member"
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO members(app,conversation,principal,role,read_seq,joined_at)
- VALUES ($1,$2,$3,$4,$5,statement_timestamp())`, app, id, principal.ID(), role, lastSeq); err != nil {
+		res, err := tx.ExecContext(ctx, `INSERT INTO members(app,conversation,principal,role,read_seq,joined_seq,joined_at)
+ VALUES ($1,$2,$3,$4,$5,$5,statement_timestamp()) ON CONFLICT DO NOTHING`, app, id, principal.ID(), role, lastSeq)
+		if err != nil {
 			return err
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 1 {
+			if err := emitMemberEvent(ctx, tx, app, id, kind, "member.added.v1", principal.ID(), lastSeq); err != nil {
+				return err
+			}
 		}
 	default:
 		return err

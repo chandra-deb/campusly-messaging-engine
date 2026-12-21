@@ -10,6 +10,7 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"time"
 
 	"campusly.dev/messaging/internal/identity"
 	"github.com/lib/pq"
@@ -29,7 +30,12 @@ var (
 	ErrMentionNotMember    = errors.New("mention target is not a member")
 )
 
-type Store struct{ DB *sql.DB }
+type Store struct {
+	DB               *sql.DB
+	RetryBackoffBase time.Duration
+	RetryBackoffMax  time.Duration
+	RandFloat64      func() float64
+}
 
 type SeedMember struct {
 	Kind    string `json:"kind"`
@@ -237,6 +243,11 @@ func (s Store) Create(ctx context.Context, app, creator string, c Conversation) 
 		app, id, pq.Array(ids), pq.Array(roles)); err != nil {
 		return "", err
 	}
+	for _, principal := range ids {
+		if err = emitMemberEvent(ctx, tx, app, id, c.Kind, "member.added.v1", principal, 0); err != nil {
+			return "", err
+		}
+	}
 	return id, tx.Commit()
 }
 
@@ -258,10 +269,21 @@ func (s Store) Join(ctx context.Context, app, id, who string) error {
 		return ErrHidden
 	}
 
-	// A new member starts fully read; a repeated join keeps the existing row.
-	if _, err = tx.ExecContext(ctx, "INSERT INTO members(app,conversation,principal,read_seq,joined_at) VALUES ($1,$2,$3,$4,statement_timestamp()) ON CONFLICT DO NOTHING",
-		app, id, who, lastSeq); err != nil {
+	// A new member starts fully read with joined_seq set to the current last_seq;
+	// a repeated join keeps the existing row and emits no lifecycle event.
+	res, err := tx.ExecContext(ctx, "INSERT INTO members(app,conversation,principal,read_seq,joined_seq,joined_at) VALUES ($1,$2,$3,$4,$4,statement_timestamp()) ON CONFLICT DO NOTHING",
+		app, id, who, lastSeq)
+	if err != nil {
 		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 1 {
+		if err = emitMemberEvent(ctx, tx, app, id, kind, "member.added.v1", who, lastSeq); err != nil {
+			return err
+		}
 	}
 	if err = closePendingInvitations(ctx, tx, app, id, who); err != nil {
 		return err
@@ -282,7 +304,7 @@ func (s Store) DeleteGroup(ctx context.Context, app, id string, actor identity.P
 	}
 	defer tx.Rollback()
 
-	kind, err := lockConversationKind(ctx, tx, app, id)
+	kind, lastSeq, err := lockConversation(ctx, tx, app, id)
 	if err != nil {
 		return err
 	}
@@ -299,9 +321,32 @@ func (s Store) DeleteGroup(ctx context.Context, app, id string, actor identity.P
 		}
 	}
 
+	// Snapshot current members before deleting them so the deletion event targets
+	// the exact membership present when the group was removed.
+	rows, err := tx.QueryContext(ctx, "SELECT principal FROM members WHERE app=$1 AND conversation=$2 ORDER BY principal", app, id)
+	if err != nil {
+		return err
+	}
+	var principals []string
+	for rows.Next() {
+		var principal string
+		if err := rows.Scan(&principal); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		principals = append(principals, principal)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+
 	// The conversation lock already excludes every writer that follows the
-	// conversations -> members -> invitations/messages -> outbox order. Rows are
-	// deleted children first to satisfy the foreign keys.
+	// conversations -> members -> invitations/messages -> outbox -> durable_events
+	// order. Rows are deleted children first to satisfy the foreign keys.
 	for _, statement := range []string{
 		"DELETE FROM outbox WHERE app=$1 AND conversation=$2",
 		"DELETE FROM messages WHERE app=$1 AND conversation=$2",
@@ -317,6 +362,19 @@ func (s Store) DeleteGroup(ctx context.Context, app, id string, actor identity.P
 		app, id).Scan(&creator, &key, &hash)
 	if err != nil {
 		return hidden(err)
+	}
+	var insertOrder int64
+	if err := tx.QueryRowContext(ctx, `INSERT INTO durable_events(app,event_type,conversation,conversation_kind,seq,created_at)
+ VALUES ($1,'conversation.deleted.v1',$2,'group',$3,statement_timestamp()) RETURNING insert_order`,
+		app, id, lastSeq).Scan(&insertOrder); err != nil {
+		return err
+	}
+	if len(principals) > 0 {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO durable_event_targets(insert_order,app,principal)
+ SELECT $1,$2,p FROM unnest($3::text[]) AS t(p)`,
+			insertOrder, app, pq.Array(principals)); err != nil {
+			return err
+		}
 	}
 	if key.Valid {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO retired_provision_keys(app,provision_creator,client_key,provision_hash)
@@ -353,7 +411,7 @@ func (s Store) Leave(ctx context.Context, app, id, who string) error {
 	}
 	defer tx.Rollback()
 
-	kind, err := lockConversationKind(ctx, tx, app, id)
+	kind, lastSeq, err := lockConversation(ctx, tx, app, id)
 	if err != nil {
 		return err
 	}
@@ -365,8 +423,14 @@ func (s Store) Leave(ctx context.Context, app, id, who string) error {
 	if kind != "group" {
 		return ErrHidden
 	}
-	if err = deleteMember(ctx, tx, app, id, who, role); err != nil {
+	deleted, err := deleteMember(ctx, tx, app, id, who, role)
+	if err != nil {
 		return err
+	}
+	if deleted {
+		if err = emitMemberEvent(ctx, tx, app, id, kind, "member.removed.v1", who, lastSeq); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
@@ -381,7 +445,7 @@ func (s Store) RemoveMember(ctx context.Context, app, id string, target identity
 	}
 	defer tx.Rollback()
 
-	kind, err := lockConversationKind(ctx, tx, app, id)
+	kind, lastSeq, err := lockConversation(ctx, tx, app, id)
 	if err != nil {
 		return err
 	}
@@ -396,8 +460,14 @@ func (s Store) RemoveMember(ctx context.Context, app, id string, target identity
 	if err != nil {
 		return err
 	}
-	if err = deleteMember(ctx, tx, app, id, principal, role); err != nil {
+	deleted, err := deleteMember(ctx, tx, app, id, principal, role)
+	if err != nil {
 		return err
+	}
+	if deleted {
+		if err = emitMemberEvent(ctx, tx, app, id, kind, "member.removed.v1", principal, lastSeq); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
@@ -470,7 +540,7 @@ func memberRole(ctx context.Context, tx *sql.Tx, app, id, principal string) (str
 	return role, err
 }
 
-func deleteMember(ctx context.Context, tx *sql.Tx, app, id, principal, role string) error {
+func deleteMember(ctx context.Context, tx *sql.Tx, app, id, principal, role string) (bool, error) {
 	if role == "manager" {
 		var hasOtherManager, hasOtherMember bool
 		err := tx.QueryRowContext(ctx, `SELECT
@@ -478,13 +548,32 @@ func deleteMember(ctx context.Context, tx *sql.Tx, app, id, principal, role stri
  EXISTS (SELECT 1 FROM members WHERE app=$1 AND conversation=$2 AND principal<>$3)`,
 			app, id, principal).Scan(&hasOtherManager, &hasOtherMember)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if !hasOtherManager && hasOtherMember {
-			return ErrLastManager
+			return false, ErrLastManager
 		}
 	}
-	_, err := tx.ExecContext(ctx, "DELETE FROM members WHERE app=$1 AND conversation=$2 AND principal=$3", app, id, principal)
+	res, err := tx.ExecContext(ctx, "DELETE FROM members WHERE app=$1 AND conversation=$2 AND principal=$3", app, id, principal)
+	if err != nil {
+		return false, err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return affected == 1, nil
+}
+
+func emitMemberEvent(ctx context.Context, tx *sql.Tx, app, convID, kind, eventType, principal string, seq int64) error {
+	var insertOrder int64
+	if err := tx.QueryRowContext(ctx, `INSERT INTO durable_events(app,event_type,conversation,conversation_kind,seq,created_at)
+ VALUES ($1,$2,$3,$4,$5,statement_timestamp()) RETURNING insert_order`,
+		app, eventType, convID, kind, seq).Scan(&insertOrder); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO durable_event_targets(insert_order,app,principal) VALUES ($1,$2,$3)`,
+		insertOrder, app, principal)
 	return err
 }
 

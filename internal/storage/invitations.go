@@ -266,10 +266,20 @@ func (s Store) AcceptInvitation(ctx context.Context, app, inviteID string, actor
 	}
 
 	if !isMember {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO members(app, conversation, principal, role, read_seq, joined_at)
- VALUES ($1, $2, $3, 'member', $4, statement_timestamp()) ON CONFLICT (app, conversation, principal) DO NOTHING`,
-			app, conversationID, invitee, lastSeq); err != nil {
+		res, err := tx.ExecContext(ctx, `INSERT INTO members(app, conversation, principal, role, read_seq, joined_seq, joined_at)
+ VALUES ($1, $2, $3, 'member', $4, $4, statement_timestamp()) ON CONFLICT (app, conversation, principal) DO NOTHING`,
+			app, conversationID, invitee, lastSeq)
+		if err != nil {
 			return Invitation{}, err
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return Invitation{}, err
+		}
+		if affected == 1 {
+			if err := emitMemberEvent(ctx, tx, app, conversationID, kind, "member.added.v1", invitee, lastSeq); err != nil {
+				return Invitation{}, err
+			}
 		}
 	}
 	err = tx.QueryRowContext(ctx, `UPDATE invitations SET status='accepted', resolved_at=$5
