@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 export { SdkError, MessagingError, ProtocolError, TransportError, WebSocketClosedError, SyncGapError, CursorAheadError, ReentrancyError, TokenShapeError, TokenUnavailableError, StaleTokenError, AuthRejectedError, DisposedError, ValidationError, isMessagingError, isProtocolError, isTransportError, isWebSocketClosedError, isSyncGapError, isCursorAheadError, isReentrancyError, isTokenShapeError, isTokenUnavailableError, isStaleTokenError, isAuthRejectedError, isDisposedError, isValidationError, } from "./errors.js";
 export { createCancelSource, defaultClock, newClientKey, } from "./clock.js";
 export { utf8ByteLength, isValidMessageText, parseStrictJson, encodePathSegment, encodeQueryValue, decodeBase64Url, } from "./encoding.js";

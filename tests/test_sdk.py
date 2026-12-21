@@ -8,6 +8,7 @@ server and a threaded history server to exercise the pure-stdlib WebSocket
 client, LiveSubscription and RoomSyncer catch-up/reconnect engine.
 """
 import base64
+import collections
 import hashlib
 import io
 import json
@@ -16,6 +17,7 @@ import struct
 import sys
 import threading
 import time
+import tomllib
 import unittest
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -28,10 +30,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sdk" / "python"))
 
 from messaging import (  # noqa: E402
-    Client, LiveSubscription, MessagingError, RoomSyncer, SyncGapError,
-    WebSocketClosed, WebSocketConnection, WebSocketError, WS_CLOSE_ADMISSION_INVALID,
-    WS_CLOSE_AUTH_FAILED, WS_CLOSE_CONNECTION_LIMIT, WS_CLOSE_NOT_AUTHORIZED,
+    Client, CursorExpiredError, DurableConsumer, KNOWN_DURABLE_EVENT_TYPES,
+    LeaseLostError, LiveSubscription, MessagingError, NotQuarantinedError,
+    RoomSyncer, SyncGapError, WebSocketClosed, WebSocketConnection,
+    WebSocketError, WS_CLOSE_ADMISSION_INVALID, WS_CLOSE_AUTH_FAILED,
+    WS_CLOSE_CONNECTION_LIMIT, WS_CLOSE_NOT_AUTHORIZED,
     WS_CLOSE_SERVICE_RESTART, WS_CLOSE_SLOW_CONSUMER, WS_CLOSE_UNAVAILABLE,
+    dedupe_deliveries,
 )
 
 
@@ -2479,6 +2484,973 @@ class HistoryHTTPServer:
         self._server.server_close()
         self._thread.join(timeout=2.0)
         return False
+
+
+SUBSCRIPTION_ID = "44444444-4444-4444-8444-444444444444"
+DURABLE_EVENT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+DURABLE_LEASE_TOKEN = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+
+
+def durable_delivery(event_id=DURABLE_EVENT_ID, lease_token=DURABLE_LEASE_TOKEN,
+                     event_type="message.created.v1"):
+    return {
+        "event_id": event_id,
+        "event_seq": 1,
+        "event_type": event_type,
+        "conversation_id": CONVERSATION,
+        "conversation_kind": "group",
+        "seq": 1,
+        "created_at": "2026-12-15T05:00:00.000000Z",
+        "attempt_count": 1,
+        "lease_token": lease_token,
+        "leased_until": "2026-12-15T05:00:30.000000Z",
+    }
+
+
+def lease_response(deliveries, has_more=False, ack_seq=4):
+    return {
+        "deliveries": list(deliveries),
+        "scan_seq": 5,
+        "ack_seq": ack_seq,
+        "last_event_seq": 5,
+        "has_more": has_more,
+    }
+
+
+class SubscriptionClientTest(ClientTest):
+    def test_create_subscription_defaults_and_explicit_body(self):
+        client = self.make_client()
+        subscription = {
+            "id": SUBSCRIPTION_ID,
+            "name": "default",
+            "principal": "agent:echo",
+            "scope_kind": "member",
+            "event_types": sorted(KNOWN_DURABLE_EVENT_TYPES),
+            "start_mode": "head",
+            "start_seq": 0,
+            "created_head_seq": 0,
+            "scan_seq": 0,
+            "ack_seq": 0,
+            "trim_seq": 0,
+            "last_event_seq": 0,
+            "cursor_expired": False,
+            "lag_events": 0,
+            "pending_count": 0,
+            "active_leases": 0,
+            "quarantined_count": 0,
+            "max_attempts": 5,
+            "default_visibility_ms": 30000,
+            "created_at": "2026-12-15T05:00:00.000000Z",
+            "updated_at": "2026-12-15T05:00:00.000000Z",
+        }
+        client.http.respond(201, json.dumps(subscription).encode("utf-8"))
+        self.assertEqual(client.create_subscription("agent-token"), subscription)
+        req = self.last(client)
+        self.assertEqual(req.get_method(), "POST")
+        self.assertEqual(req.full_url, "http://example.test/v1/subscriptions")
+        self.assertEqual(self.body_of(client), {})
+        self.assertEqual(self.header(req, "Authorization"), "Bearer agent-token")
+        self.assertEqual(self.header(req, "Content-Type"), "application/json")
+
+        client.http.respond(200, json.dumps(subscription).encode("utf-8"))
+        result = client.create_subscription(
+            "agent-token", name="inbox", scope_kind="member",
+            event_types=["message.created.v1"], start_mode="join_floor",
+            max_attempts=7, default_visibility_ms=15000)
+        self.assertEqual(result, subscription)
+        self.assertEqual(self.body_of(client), {
+            "name": "inbox",
+            "scope_kind": "member",
+            "event_types": ["message.created.v1"],
+            "start_mode": "join_floor",
+            "max_attempts": 7,
+            "default_visibility_ms": 15000,
+        })
+
+        client.http.respond(201, json.dumps(subscription).encode("utf-8"))
+        client.create_subscription("agent-token", name=None, scope_kind=None,
+                                   event_types=None, start_mode=None,
+                                   max_attempts=None, default_visibility_ms=None)
+        self.assertEqual(self.body_of(client), {})
+
+    def test_explicit_token_does_not_consult_provider(self):
+        client = self.make_client()
+        client.token = lambda: (_ for _ in ()).throw(
+            AssertionError("token provider must not be called"))
+        client.http.respond(204, b"")
+        self.assertIsNone(client.delete_subscription("explicit-token", SUBSCRIPTION_ID))
+        req = self.last(client)
+        self.assertEqual(self.header(req, "Authorization"), "Bearer explicit-token")
+
+    def test_list_get_delete_and_path_quoting(self):
+        client = self.make_client()
+        envelope = {"subscriptions": [{"id": SUBSCRIPTION_ID}]}
+        client.http.respond(200, json.dumps(envelope).encode("utf-8"))
+        self.assertEqual(client.list_subscriptions("agent-token"), envelope)
+        req = self.last(client)
+        self.assertEqual(req.get_method(), "GET")
+        self.assertEqual(req.full_url, "http://example.test/v1/subscriptions")
+        self.assertIsNone(req.data)
+        self.assertEqual(self.header(req, "Authorization"), "Bearer agent-token")
+
+        subscription = {"id": "sub-1"}
+        client.http.respond(200, json.dumps(subscription).encode("utf-8"))
+        self.assertEqual(
+            client.get_subscription("agent-token", "sub/1 ?#"), subscription)
+        self.assertEqual(
+            self.last(client).full_url,
+            "http://example.test/v1/subscriptions/sub%2F1%20%3F%23")
+
+        client.http.respond(204, b"")
+        self.assertIsNone(client.delete_subscription("agent-token", "sub/1 ?#"))
+        req = self.last(client)
+        self.assertEqual(req.get_method(), "POST")
+        self.assertEqual(
+            req.full_url,
+            "http://example.test/v1/subscriptions/sub%2F1%20%3F%23/delete")
+        self.assertIsNone(req.data)
+
+    def test_lease_deliveries_bodies_and_never_retries_timeout(self):
+        client = self.make_client()
+        lease = lease_response([])
+        client.http.respond(200, json.dumps(lease).encode("utf-8"))
+        self.assertEqual(
+            client.lease_deliveries("agent-token", SUBSCRIPTION_ID), lease)
+        req = self.last(client)
+        self.assertEqual(req.get_method(), "POST")
+        self.assertEqual(
+            req.full_url,
+            f"http://example.test/v1/subscriptions/{SUBSCRIPTION_ID}/lease")
+        self.assertEqual(self.body_of(client), {})
+
+        client.http.respond(200, json.dumps(lease).encode("utf-8"))
+        client.lease_deliveries("agent-token", SUBSCRIPTION_ID, limit=25,
+                                visibility_ms=45000)
+        self.assertEqual(self.body_of(client), {
+            "limit": 25, "visibility_ms": 45000})
+
+        calls_before = len(client.http.calls)
+        client.http.network("timed out")
+        with self.assertRaises(URLError):
+            client.lease_deliveries("agent-token", SUBSCRIPTION_ID, limit=5)
+        self.assertEqual(len(client.http.calls), calls_before + 1)
+
+    def test_ack_nack_extend_quarantine_and_reset_bodies(self):
+        client = self.make_client()
+        items = [{"event_id": DURABLE_EVENT_ID,
+                  "lease_token": DURABLE_LEASE_TOKEN}]
+        ack = {"results": [{"event_id": DURABLE_EVENT_ID, "status": "acked"}],
+               "ack_seq": 6}
+        client.http.respond(200, json.dumps(ack).encode("utf-8"))
+        self.assertEqual(
+            client.ack_deliveries("agent-token", SUBSCRIPTION_ID, items), ack)
+        self.assertEqual(
+            self.last(client).full_url,
+            f"http://example.test/v1/subscriptions/{SUBSCRIPTION_ID}/ack")
+        self.assertEqual(self.body_of(client), {"items": items})
+
+        nack = {"event_id": DURABLE_EVENT_ID, "state": "pending", "ack_seq": 5}
+        client.http.respond(200, json.dumps(nack).encode("utf-8"))
+        client.nack_delivery("agent-token", SUBSCRIPTION_ID,
+                             DURABLE_EVENT_ID, DURABLE_LEASE_TOKEN)
+        self.assertEqual(self.body_of(client), {
+            "event_id": DURABLE_EVENT_ID,
+            "lease_token": DURABLE_LEASE_TOKEN,
+        })
+        self.assertEqual(
+            self.last(client).full_url,
+            f"http://example.test/v1/subscriptions/{SUBSCRIPTION_ID}/nack")
+
+        client.http.respond(200, json.dumps(nack).encode("utf-8"))
+        client.nack_delivery(
+            "agent-token", SUBSCRIPTION_ID, DURABLE_EVENT_ID,
+            DURABLE_LEASE_TOKEN, action="retry", retry_after_ms=5000,
+            error_code="temporary_failure")
+        self.assertEqual(self.body_of(client), {
+            "event_id": DURABLE_EVENT_ID,
+            "lease_token": DURABLE_LEASE_TOKEN,
+            "action": "retry",
+            "retry_after_ms": 5000,
+            "error_code": "temporary_failure",
+        })
+
+        extended = {"event_id": DURABLE_EVENT_ID,
+                    "leased_until": "2026-12-15T05:01:00.000000Z"}
+        client.http.respond(200, json.dumps(extended).encode("utf-8"))
+        client.extend_delivery("agent-token", SUBSCRIPTION_ID,
+                               DURABLE_EVENT_ID, DURABLE_LEASE_TOKEN)
+        self.assertEqual(self.body_of(client), {
+            "event_id": DURABLE_EVENT_ID,
+            "lease_token": DURABLE_LEASE_TOKEN,
+        })
+        client.http.respond(200, json.dumps(extended).encode("utf-8"))
+        client.extend_delivery("agent-token", SUBSCRIPTION_ID,
+                               DURABLE_EVENT_ID, DURABLE_LEASE_TOKEN,
+                               visibility_ms=60000)
+        self.assertEqual(self.body_of(client), {
+            "event_id": DURABLE_EVENT_ID,
+            "lease_token": DURABLE_LEASE_TOKEN,
+            "visibility_ms": 60000,
+        })
+
+        page = {"items": [], "next_cursor": "n2"}
+        client.http.respond(200, json.dumps(page).encode("utf-8"))
+        self.assertEqual(
+            client.list_quarantine("agent-token", "s/1"), page)
+        req = self.last(client)
+        self.assertEqual(
+            req.full_url,
+            "http://example.test/v1/subscriptions/s%2F1/quarantine")
+        self.assertIsNone(req.data)
+
+        client.http.respond(200, json.dumps(page).encode("utf-8"))
+        client.list_quarantine("agent-token", SUBSCRIPTION_ID, limit=50,
+                               cursor="cURSOR")
+        self.assertEqual(
+            self.last(client).full_url,
+            f"http://example.test/v1/subscriptions/{SUBSCRIPTION_ID}/quarantine"
+            "?limit=50&cursor=cURSOR")
+
+        client.http.respond(204, b"")
+        self.assertIsNone(client.requeue_delivery(
+            "agent-token", SUBSCRIPTION_ID, "evt/../id?x"))
+        req = self.last(client)
+        self.assertEqual(
+            req.full_url,
+            f"http://example.test/v1/subscriptions/{SUBSCRIPTION_ID}"
+            "/quarantine/evt%2F..%2Fid%3Fx/requeue")
+        self.assertIsNone(req.data)
+
+        reset = {"id": SUBSCRIPTION_ID, "start_mode": "join_floor"}
+        client.http.respond(200, json.dumps(reset).encode("utf-8"))
+        self.assertEqual(
+            client.reset_subscription("agent-token", SUBSCRIPTION_ID,
+                                      "join_floor"),
+            reset)
+        self.assertEqual(self.body_of(client), {"start_mode": "join_floor"})
+
+    def test_f8_typed_error_mapping_and_hierarchy(self):
+        cases = [
+            ("lease_deliveries", (410, "cursor_expired"), CursorExpiredError),
+            ("nack_delivery", (409, "lease_lost"), LeaseLostError),
+            ("requeue_delivery", (409, "not_quarantined"), NotQuarantinedError),
+            ("create_subscription", (409, "key_conflict"), MessagingError),
+            ("list_subscriptions", (403, "scope_denied"), MessagingError),
+            ("get_subscription", (404, "unavailable"), MessagingError),
+        ]
+        for operation, (status, code), expected_type in cases:
+            with self.subTest(operation=operation, code=code):
+                client = self.make_client()
+                client.http.error(
+                    status, json.dumps({"error": code}).encode("utf-8"))
+                with self.assertRaises(expected_type) as raised:
+                    if operation == "lease_deliveries":
+                        client.lease_deliveries("agent-token", SUBSCRIPTION_ID)
+                    elif operation == "nack_delivery":
+                        client.nack_delivery(
+                            "agent-token", SUBSCRIPTION_ID,
+                            DURABLE_EVENT_ID, DURABLE_LEASE_TOKEN)
+                    elif operation == "requeue_delivery":
+                        client.requeue_delivery(
+                            "agent-token", SUBSCRIPTION_ID, DURABLE_EVENT_ID)
+                    elif operation == "create_subscription":
+                        client.create_subscription("agent-token")
+                    elif operation == "list_subscriptions":
+                        client.list_subscriptions("agent-token")
+                    else:
+                        client.get_subscription("agent-token", SUBSCRIPTION_ID)
+                self.assertIsInstance(raised.exception, MessagingError)
+                self.assertIs(type(raised.exception), expected_type)
+                self.assertEqual(
+                    (raised.exception.status, raised.exception.code),
+                    (status, code))
+
+
+class DedupeDeliveriesTest(unittest.TestCase):
+    def test_splits_fresh_and_duplicate_preserving_order(self):
+        deliveries = [
+            {"event_id": "e1"},
+            {"event_id": "e2"},
+            {"event_id": "e2"},
+            {"event_id": "e3"},
+        ]
+        fresh, duplicate = dedupe_deliveries(
+            deliveries, lambda event_id: event_id == "e1")
+        self.assertEqual([d["event_id"] for d in fresh], ["e2", "e3"])
+        self.assertEqual([d["event_id"] for d in duplicate], ["e1", "e2"])
+
+
+class ScriptedDurableClient:
+    """In-memory scripted stand-in for Client subscription methods."""
+
+    def __init__(self, leases=None):
+        self.leases = collections.deque(leases or [])
+        self.calls = []
+        self.lock = threading.Lock()
+        self.ack_errors = collections.deque()
+        self.ack_responses = collections.deque()
+        self.ack_calls = []
+        self.nack_calls = []
+        self.reset_calls = []
+        self.lease_calls = 0
+        self.extend_count = 0
+        self.extend_threads = []
+        self.lease_event = threading.Event()
+        self.extend_event = threading.Event()
+
+    def lease_deliveries(self, token, sub_id, limit=None, visibility_ms=None):
+        with self.lock:
+            self.lease_calls += 1
+            self.calls.append(("lease", token, sub_id, limit, visibility_ms))
+            self.lease_event.set()
+            if self.leases:
+                item = self.leases.popleft()
+            else:
+                item = lease_response([])
+        if isinstance(item, BaseException):
+            raise item
+        return item
+
+    def ack_deliveries(self, token, sub_id, items):
+        items_copy = [dict(item) for item in items]
+        with self.lock:
+            self.ack_calls.append(items_copy)
+            self.calls.append(("ack", token, sub_id, items_copy))
+            error = self.ack_errors.popleft() if self.ack_errors else None
+            response = None
+            if error is None:
+                if self.ack_responses:
+                    response = self.ack_responses.popleft()
+                else:
+                    response = {
+                        "results": [
+                            {"event_id": item["event_id"], "status": "acked"}
+                            for item in items_copy
+                        ],
+                        "ack_seq": 10,
+                    }
+        if error is not None:
+            raise error
+        return response
+
+    def nack_delivery(self, token, sub_id, event_id, lease_token, action=None,
+                      retry_after_ms=None, error_code=None):
+        record = {
+            "token": token,
+            "sub_id": sub_id,
+            "event_id": event_id,
+            "lease_token": lease_token,
+            "action": action,
+            "retry_after_ms": retry_after_ms,
+            "error_code": error_code,
+        }
+        with self.lock:
+            self.nack_calls.append(record)
+            self.calls.append(("nack", dict(record)))
+        return {"event_id": event_id, "state": "pending", "ack_seq": 11}
+
+    def extend_delivery(self, token, sub_id, event_id, lease_token,
+                        visibility_ms=None):
+        with self.lock:
+            self.extend_count += 1
+            self.extend_threads.append(threading.current_thread().name)
+            self.calls.append((
+                "extend", token, sub_id, event_id, lease_token, visibility_ms))
+            self.extend_event.set()
+        return {
+            "event_id": event_id,
+            "leased_until": "2026-12-15T05:01:00.000000Z",
+        }
+
+    def reset_subscription(self, token, sub_id, start_mode):
+        with self.lock:
+            self.reset_calls.append((token, sub_id, start_mode))
+            self.calls.append(("reset", token, sub_id, start_mode))
+        raise AssertionError("DurableConsumer must never auto-reset")
+
+
+class DurableConsumerTest(unittest.TestCase):
+    def make_consumer(self, client, on_batch, **kwargs):
+        return DurableConsumer(
+            client, SUBSCRIPTION_ID, lambda: "agent-token", on_batch, **kwargs)
+
+    def test_run_once_acks_all_known_deliveries_by_default(self):
+        deliveries = [
+            durable_delivery("e1", "lease-e1"),
+            durable_delivery("e2", "lease-e2", event_type="member.added.v1"),
+        ]
+        client = ScriptedDurableClient([lease_response(deliveries)])
+        batches = []
+
+        def on_batch(batch):
+            batches.append([d["event_id"] for d in batch])
+            return None
+
+        summary = self.make_consumer(client, on_batch, limit=7,
+                                     visibility_ms=30000).run_once()
+        self.assertEqual(batches, [["e1", "e2"]])
+        self.assertEqual(summary, {
+            "leased": 2,
+            "acked": 2,
+            "nacked": 0,
+            "unknown": 0,
+            "has_more": False,
+            "ack_seq": 10,
+        })
+        self.assertEqual(client.calls[0],
+                         ("lease", "agent-token", SUBSCRIPTION_ID, 7, 30000))
+        self.assertEqual(client.ack_calls, [[
+            {"event_id": "e1", "lease_token": "lease-e1"},
+            {"event_id": "e2", "lease_token": "lease-e2"},
+        ]])
+        self.assertEqual(client.nack_calls, [])
+
+    def test_transactional_dedupe_acks_replayed_duplicates(self):
+        deliveries = [
+            durable_delivery("e1", "lease-e1"),
+            durable_delivery("e2", "lease-e2"),
+        ]
+        client = ScriptedDurableClient([
+            lease_response(deliveries),
+            lease_response(deliveries),
+        ])
+        processed = set(["e1"])
+        delivered_fresh = []
+        duplicate_batches = []
+
+        def on_batch(batch):
+            fresh, duplicate = dedupe_deliveries(
+                batch, lambda event_id: event_id in processed)
+            duplicate_batches.append([d["event_id"] for d in duplicate])
+            for delivery in fresh:
+                processed.add(delivery["event_id"])
+                delivered_fresh.append(delivery["event_id"])
+            return None
+
+        consumer = self.make_consumer(client, on_batch)
+        first = consumer.run_once()
+        second = consumer.run_once()
+        self.assertEqual(delivered_fresh, ["e2"])
+        self.assertEqual(duplicate_batches, [["e1"], ["e1", "e2"]])
+        self.assertEqual(first["acked"], 2)
+        self.assertEqual(second["acked"], 2)
+        self.assertEqual(len(client.ack_calls), 2)
+        self.assertEqual(
+            [item["event_id"] for item in client.ack_calls[1]], ["e1", "e2"])
+
+    def test_on_batch_exception_nacks_known_retry_and_keeps_original_error(self):
+        deliveries = [
+            durable_delivery("e1", "lease-e1"),
+            durable_delivery("e2", "lease-e2"),
+        ]
+        client = ScriptedDurableClient([lease_response(deliveries)])
+
+        def on_batch(batch):
+            raise RuntimeError("boom")
+
+        with self.assertRaises(RuntimeError) as raised:
+            self.make_consumer(client, on_batch).run_once()
+        self.assertEqual(str(raised.exception), "boom")
+        self.assertEqual(client.ack_calls, [])
+        self.assertEqual(len(client.nack_calls), 2)
+        for record, event_id, token in zip(
+                client.nack_calls, ("e1", "e2"),
+                ("lease-e1", "lease-e2")):
+            self.assertEqual(record["event_id"], event_id)
+            self.assertEqual(record["lease_token"], token)
+            self.assertEqual(record["action"], "retry")
+
+    def test_explicit_retry_and_quarantine_dispositions(self):
+        deliveries = [
+            durable_delivery(f"e{i}", f"lease-e{i}") for i in range(1, 6)
+        ]
+        client = ScriptedDurableClient([lease_response(deliveries)])
+
+        def on_batch(batch):
+            return {
+                "e1": "ack",
+                "e2": "retry",
+                "e3": ("retry", 1500, "temporary_failure"),
+                "e4": "quarantine",
+                "e5": ("quarantine", "bad_payload"),
+            }
+
+        summary = self.make_consumer(client, on_batch).run_once()
+        self.assertEqual(summary, {
+            "leased": 5,
+            "acked": 1,
+            "nacked": 4,
+            "unknown": 0,
+            "has_more": False,
+            "ack_seq": 11,
+        })
+        self.assertEqual(client.ack_calls, [[
+            {"event_id": "e1", "lease_token": "lease-e1"}]])
+        self.assertEqual(
+            [(c["event_id"], c["action"], c["retry_after_ms"], c["error_code"])
+             for c in client.nack_calls],
+            [
+                ("e2", "retry", None, None),
+                ("e3", "retry", 1500, "temporary_failure"),
+                ("e4", "quarantine", None, None),
+                ("e5", "quarantine", None, "bad_payload"),
+            ])
+
+    def test_list_dispositions_positional_and_event_id_pairs(self):
+        deliveries = [
+            durable_delivery("e1", "lease-e1"),
+            durable_delivery("e2", "lease-e2"),
+        ]
+        client = ScriptedDurableClient([lease_response(deliveries)])
+        summary = self.make_consumer(
+            client, lambda batch: ["ack", ("retry", 2500, "busy")]).run_once()
+        self.assertEqual(summary["acked"], 1)
+        self.assertEqual(summary["nacked"], 1)
+        self.assertEqual(client.nack_calls[0]["retry_after_ms"], 2500)
+        self.assertEqual(client.nack_calls[0]["error_code"], "busy")
+
+        client = ScriptedDurableClient([lease_response(deliveries)])
+        summary = self.make_consumer(
+            client, lambda batch: [("e1", "ack"), ("e2", "quarantine")]
+        ).run_once()
+        self.assertEqual(summary["acked"], 1)
+        self.assertEqual(summary["nacked"], 1)
+        self.assertEqual(client.nack_calls[0]["action"], "quarantine")
+
+    def test_unknown_event_types_bypass_batch_and_ack_cleanly(self):
+        unknown = durable_delivery(
+            "future-1", "lease-future", event_type="future.event.v9")
+        known = durable_delivery("e1", "lease-e1")
+        client = ScriptedDurableClient([lease_response([unknown, known])])
+        unknown_seen = []
+        batches = []
+
+        def on_batch(batch):
+            batches.append([d["event_id"] for d in batch])
+            self.assertEqual(batches[-1], ["e1"])
+            return None
+
+        summary = self.make_consumer(
+            client, on_batch, on_unknown_event=unknown_seen.append).run_once()
+        self.assertEqual([d["event_id"] for d in unknown_seen], ["future-1"])
+        self.assertEqual(batches, [["e1"]])
+        self.assertEqual(summary, {
+            "leased": 2,
+            "acked": 2,
+            "nacked": 0,
+            "unknown": 1,
+            "has_more": False,
+            "ack_seq": 10,
+        })
+        self.assertEqual(client.ack_calls, [[
+            {"event_id": "future-1", "lease_token": "lease-future"},
+            {"event_id": "e1", "lease_token": "lease-e1"},
+        ]])
+
+        unknown_only = ScriptedDurableClient([
+            lease_response([unknown]),
+        ])
+        batch_calls = []
+        summary = self.make_consumer(
+            unknown_only, lambda batch: batch_calls.append(batch)).run_once()
+        self.assertEqual(batch_calls, [])
+        self.assertEqual(summary["unknown"], 1)
+        self.assertEqual(summary["acked"], 1)
+        self.assertEqual(len(unknown_only.ack_calls), 1)
+
+        custom_client = ScriptedDurableClient([
+            lease_response([durable_delivery(
+                "e1", "lease-e1", event_type="member.added.v1")]),
+        ])
+        custom_seen = []
+        summary = self.make_consumer(
+            custom_client, lambda batch: self.fail("on_batch must not run"),
+            known_event_types={"message.created.v1"},
+            on_unknown_event=custom_seen.append).run_once()
+        self.assertEqual(summary["unknown"], 1)
+        self.assertEqual(len(custom_seen), 1)
+
+    def test_heartbeat_extends_during_batch_and_stops_before_ack(self):
+        delivery = durable_delivery("e1", "lease-e1")
+        client = ScriptedDurableClient([lease_response([delivery])])
+        main_thread = threading.current_thread().name
+
+        def on_batch(batch):
+            self.assertTrue(
+                client.extend_event.wait(timeout=2.0),
+                "heartbeat thread did not call extend_delivery")
+            return None
+
+        summary = self.make_consumer(
+            client, on_batch, heartbeat_interval=0.01,
+            visibility_ms=40000).run_once()
+        self.assertEqual(summary["acked"], 1)
+        self.assertGreaterEqual(client.extend_count, 1)
+        self.assertTrue(client.extend_threads)
+        for name in client.extend_threads:
+            self.assertEqual(name, "durable-consumer-heartbeat")
+            self.assertNotEqual(name, main_thread)
+        kinds = [call[0] for call in client.calls]
+        ack_index = kinds.index("ack")
+        self.assertIn("extend", kinds[:ack_index])
+        self.assertNotIn("extend", kinds[ack_index + 1:])
+        extend_calls = [call for call in client.calls if call[0] == "extend"]
+        self.assertTrue(all(call[5] == 40000 for call in extend_calls))
+
+    def test_heartbeat_stops_before_nack_on_batch_failure(self):
+        delivery = durable_delivery("e1", "lease-e1")
+        client = ScriptedDurableClient([lease_response([delivery])])
+
+        def on_batch(batch):
+            self.assertTrue(client.extend_event.wait(timeout=2.0))
+            raise RuntimeError("handler failed")
+
+        with self.assertRaises(RuntimeError):
+            self.make_consumer(
+                client, on_batch, heartbeat_interval=0.01).run_once()
+        self.assertGreaterEqual(client.extend_count, 1)
+        self.assertEqual(len(client.nack_calls), 1)
+        self.assertEqual(client.nack_calls[0]["action"], "retry")
+        self.assertEqual(client.ack_calls, [])
+        kinds = [call[0] for call in client.calls]
+        nack_index = kinds.index("nack")
+        self.assertNotIn("extend", kinds[nack_index + 1:])
+
+    def test_cursor_expired_fails_closed_from_run_and_forever(self):
+        for run_forever in (False, True):
+            with self.subTest(run_forever=run_forever):
+                client = ScriptedDurableClient([
+                    CursorExpiredError(410, "cursor_expired"),
+                ])
+                errors = []
+                batches = []
+                consumer = self.make_consumer(
+                    client, lambda batch: batches.append(batch),
+                    on_error=errors.append)
+                with self.assertRaises(CursorExpiredError) as raised:
+                    if run_forever:
+                        consumer.run_forever()
+                    else:
+                        consumer.run_once()
+                self.assertEqual(
+                    (raised.exception.status, raised.exception.code),
+                    (410, "cursor_expired"))
+                self.assertEqual(client.lease_calls, 1)
+                self.assertEqual(client.reset_calls, [])
+                self.assertEqual(client.ack_calls, [])
+                self.assertEqual(client.nack_calls, [])
+                if run_forever:
+                    self.assertEqual(errors, [])
+                self.assertEqual(batches, [])
+
+    def test_uncertain_lease_timeout_is_never_auto_retried(self):
+        client = ScriptedDurableClient([URLError("timed out")])
+        with self.assertRaises(URLError):
+            self.make_consumer(client, lambda batch: None).run_once()
+        self.assertEqual(client.lease_calls, 1)
+        self.assertEqual(client.ack_calls, [])
+        self.assertEqual(client.nack_calls, [])
+        self.assertEqual(client.reset_calls, [])
+
+        client = ScriptedDurableClient([URLError("timed out")])
+        errors = []
+        consumer = self.make_consumer(client, lambda batch: None)
+        consumer.on_error = lambda error: (errors.append(error),
+                                           consumer.stop())
+        consumer.run_forever()
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(client.lease_calls, 1)
+        self.assertEqual(client.reset_calls, [])
+
+        client = ScriptedDurableClient([URLError("timed out")])
+        with self.assertRaises(URLError):
+            self.make_consumer(client, lambda batch: None).run_forever()
+        self.assertEqual(client.lease_calls, 1)
+
+    def test_ack_retries_transient_errors_and_handles_already_acked(self):
+        deliveries = [
+            durable_delivery("e1", "lease-e1"),
+            durable_delivery("e2", "lease-e2"),
+        ]
+        client = ScriptedDurableClient([lease_response(deliveries)])
+        client.ack_errors.extend([
+            URLError("dropped response"),
+            MessagingError(503, "storage_unavailable"),
+        ])
+        client.ack_responses.append({
+            "results": [
+                {"event_id": "e1", "status": "acked"},
+                {"event_id": "e2", "status": "already_acked"},
+            ],
+            "ack_seq": 15,
+        })
+        summary = self.make_consumer(
+            client, lambda batch: None).run_once()
+        self.assertEqual(summary["acked"], 2)
+        self.assertEqual(summary["ack_seq"], 15)
+        self.assertEqual(len(client.ack_calls), 3)
+        self.assertEqual(client.ack_calls[0], client.ack_calls[1])
+        self.assertEqual(client.ack_calls[1], client.ack_calls[2])
+
+        exhausted = ScriptedDurableClient([lease_response(deliveries)])
+        exhausted.ack_errors.extend([URLError("drop")] * 3)
+        with self.assertRaises(URLError):
+            self.make_consumer(exhausted, lambda batch: None).run_once()
+        self.assertEqual(len(exhausted.ack_calls), 3)
+
+        nontransient = ScriptedDurableClient([lease_response(deliveries)])
+        nontransient.ack_errors.append(
+            MessagingError(400, "invalid_request"))
+        with self.assertRaises(MessagingError):
+            self.make_consumer(nontransient, lambda batch: None).run_once()
+        self.assertEqual(len(nontransient.ack_calls), 1)
+
+    def test_graceful_stop_wakes_poll_wait_immediately(self):
+        client = ScriptedDurableClient()
+        consumer = self.make_consumer(
+            client, lambda batch: None, poll_interval=60.0)
+        thread = threading.Thread(target=consumer.run_forever, daemon=True)
+        thread.start()
+        self.assertTrue(client.lease_event.wait(timeout=2.0))
+        consumer.stop()
+        thread.join(timeout=2.0)
+        self.assertFalse(thread.is_alive(), "stop() did not wake poll wait")
+        self.assertEqual(client.lease_calls, 1)
+
+    def test_run_forever_on_error_continues_until_stopped(self):
+        client = ScriptedDurableClient([
+            URLError("transient"),
+            lease_response([]),
+        ])
+        errors = []
+        consumer = self.make_consumer(
+            client, lambda batch: None, poll_interval=0.0,
+            on_error=errors.append)
+        original_lease = client.lease_deliveries
+
+        def hook(token, sub_id, limit=None, visibility_ms=None):
+            result = original_lease(
+                token, sub_id, limit=limit, visibility_ms=visibility_ms)
+            if client.lease_calls == 2:
+                consumer.stop()
+            return result
+
+        client.lease_deliveries = hook
+        consumer.run_forever()
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(client.lease_calls, 2)
+
+    def test_run_forever_continues_immediately_when_leased_or_has_more(self):
+        delivery = durable_delivery("e1", "lease-e1")
+        client = ScriptedDurableClient([
+            lease_response([delivery], has_more=True),
+            lease_response([]),
+        ])
+        consumer = self.make_consumer(
+            client, lambda batch: None, poll_interval=60.0)
+        original_lease = client.lease_deliveries
+
+        def hook(token, sub_id, limit=None, visibility_ms=None):
+            result = original_lease(
+                token, sub_id, limit=limit, visibility_ms=visibility_ms)
+            if client.lease_calls == 2:
+                consumer.stop()
+            return result
+
+        client.lease_deliveries = hook
+        thread = threading.Thread(target=consumer.run_forever, daemon=True)
+        thread.start()
+        thread.join(timeout=2.0)
+        self.assertFalse(thread.is_alive(),
+                         "leased/has_more batch waited instead of continuing")
+        self.assertEqual(client.lease_calls, 2)
+
+
+class ScriptedSubscriptionHTTPServer:
+    """In-process stdlib HTTP server with Event-synchronized handler calls."""
+
+    def __init__(self, handler):
+        self.handler = handler
+        self.requests = []
+        self._lock = threading.Lock()
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                return
+
+            def _serve(self):
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                raw = self.rfile.read(length) if length else b""
+                body = json.loads(raw.decode("utf-8")) if raw else None
+                record = {
+                    "method": self.command,
+                    "path": self.path,
+                    "authorization": self.headers.get("Authorization"),
+                    "body": body,
+                    "raw_body": raw,
+                }
+                with outer._lock:
+                    outer.requests.append(record)
+                status, payload = outer.handler(record)
+                encoded = (b"" if payload is None
+                           else json.dumps(payload).encode("utf-8"))
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(encoded)))
+                self.end_headers()
+                if encoded:
+                    self.wfile.write(encoded)
+
+            do_GET = _serve
+            do_POST = _serve
+
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._server.daemon_threads = True
+        self.base = f"http://127.0.0.1:{self._server.server_address[1]}"
+        self._thread = threading.Thread(
+            target=self._server.serve_forever,
+            kwargs={"poll_interval": 0.01},
+            name="mock-subscription-http",
+            daemon=True)
+
+    def __enter__(self):
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self._server.shutdown()
+        self._server.server_close()
+        self._thread.join(timeout=2.0)
+        return False
+
+
+class DurableConsumerHTTPServerTest(unittest.TestCase):
+    def test_in_process_http_server_heartbeat_then_ack(self):
+        delivery = durable_delivery()
+        extend_seen = threading.Event()
+        ack_seen = threading.Event()
+
+        def handler(record):
+            path = record["path"]
+            if path.endswith("/lease"):
+                return 200, {
+                    "deliveries": [delivery],
+                    "scan_seq": 5,
+                    "ack_seq": 4,
+                    "last_event_seq": 5,
+                    "has_more": False,
+                }
+            if path.endswith("/extend"):
+                extend_seen.set()
+                return 200, {
+                    "event_id": DURABLE_EVENT_ID,
+                    "leased_until": "2026-12-15T05:01:00.000000Z",
+                }
+            if path.endswith("/ack"):
+                ack_seen.set()
+                return 200, {
+                    "results": [{
+                        "event_id": DURABLE_EVENT_ID,
+                        "status": "acked",
+                    }],
+                    "ack_seq": 5,
+                }
+            return 404, {"error": "unavailable"}
+
+        with ScriptedSubscriptionHTTPServer(handler) as server:
+            client = Client(server.base, lambda: "unused-provider-token")
+            token_calls = []
+
+            def token_provider():
+                token_calls.append("agent-token")
+                return "agent-token"
+
+            def on_batch(deliveries):
+                self.assertEqual(
+                    [d["event_id"] for d in deliveries], [DURABLE_EVENT_ID])
+                self.assertTrue(
+                    extend_seen.wait(timeout=2.0),
+                    "heartbeat extend request did not reach server")
+                return None
+
+            consumer = DurableConsumer(
+                client, SUBSCRIPTION_ID, token_provider, on_batch,
+                heartbeat_interval=0.01, visibility_ms=40000)
+            summary = consumer.run_once()
+            self.assertTrue(ack_seen.is_set())
+            self.assertEqual(summary, {
+                "leased": 1,
+                "acked": 1,
+                "nacked": 0,
+                "unknown": 0,
+                "has_more": False,
+                "ack_seq": 5,
+            })
+            self.assertEqual(token_calls, ["agent-token"])
+            paths = [request["path"] for request in server.requests]
+            self.assertEqual(
+                paths[0],
+                f"/v1/subscriptions/{SUBSCRIPTION_ID}/lease")
+            self.assertEqual(
+                paths[-1],
+                f"/v1/subscriptions/{SUBSCRIPTION_ID}/ack")
+            self.assertTrue(
+                any(path.endswith("/extend") for path in paths[1:-1]))
+            for request in server.requests:
+                self.assertEqual(
+                    request["authorization"], "Bearer agent-token")
+            self.assertEqual(
+                server.requests[0]["body"],
+                {"limit": 10, "visibility_ms": 40000})
+            self.assertEqual(
+                server.requests[-1]["body"],
+                {"items": [{
+                    "event_id": DURABLE_EVENT_ID,
+                    "lease_token": DURABLE_LEASE_TOKEN,
+                }]})
+
+    def test_in_process_http_server_cursor_expired_fails_closed(self):
+        def handler(record):
+            return 410, {"error": "cursor_expired"}
+
+        with ScriptedSubscriptionHTTPServer(handler) as server:
+            client = Client(server.base, lambda: "unused-provider-token")
+            errors = []
+            consumer = DurableConsumer(
+                client, SUBSCRIPTION_ID, lambda: "agent-token",
+                lambda batch: self.fail("on_batch must not run"),
+                on_error=errors.append)
+            with self.assertRaises(CursorExpiredError) as raised:
+                consumer.run_forever()
+            self.assertEqual(
+                (raised.exception.status, raised.exception.code),
+                (410, "cursor_expired"))
+            self.assertEqual(errors, [])
+            self.assertEqual(len(server.requests), 1)
+            self.assertEqual(
+                server.requests[0]["path"],
+                f"/v1/subscriptions/{SUBSCRIPTION_ID}/lease")
+
+
+class PythonPackagingTest(unittest.TestCase):
+    def test_pyproject_zero_dependencies_and_module(self):
+        with (ROOT / "sdk" / "python" / "pyproject.toml").open("rb") as handle:
+            config = tomllib.load(handle)
+        project = config["project"]
+        self.assertEqual(project["name"], "campusly-messaging-sdk")
+        self.assertEqual(project["version"], "0.1.0")
+        self.assertEqual(
+            project["description"],
+            "Zero-dependency synchronous Python SDK for Campusly Messaging")
+        self.assertEqual(project["requires-python"], ">=3.10")
+        self.assertEqual(project["dependencies"], [])
+        self.assertEqual(
+            config["build-system"]["build-backend"], "setuptools.build_meta")
+        self.assertEqual(
+            config["tool"]["setuptools"]["py-modules"], ["messaging"])
 
 
 if __name__ == "__main__":
