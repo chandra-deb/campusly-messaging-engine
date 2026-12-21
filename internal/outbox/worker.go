@@ -125,6 +125,12 @@ type Worker struct {
 
 	statsMu  sync.Mutex
 	inflight *statsRead
+
+	retention                  RetentionConfig
+	retentionStore             RetentionStore
+	retentionEventsDeleted     atomic.Uint64
+	retentionDeliveriesDeleted atomic.Uint64
+	retentionSweepErrors       atomic.Uint64
 }
 
 type outboxPhase int
@@ -145,7 +151,11 @@ func New(cfg Config, store Store, pub broker.Publisher, readyDB func(context.Con
 	if store == nil || pub == nil || readyDB == nil {
 		return nil, errors.New("missing outbox dependency")
 	}
-	return &Worker{cfg: cfg, store: store, pub: pub, readyDB: readyDB, now: time.Now, randFloat64: rand.Float64, logger: slog.Default()}, nil
+	return &Worker{
+		cfg: cfg, store: store, pub: pub, readyDB: readyDB,
+		now: time.Now, randFloat64: rand.Float64, logger: slog.Default(),
+		retention: RetentionConfig{App: cfg.App, SweepInterval: DefaultRetentionSweepInterval, BatchSize: DefaultRetentionBatchSize},
+	}, nil
 }
 
 func (w *Worker) jitter(limit time.Duration) time.Duration {
@@ -467,4 +477,5 @@ func (w *Worker) writeMetrics(out io.Writer, s Stats) {
 	if w.DBStats != nil {
 		metrics.WriteDBPool(out, "worker", w.DBStats())
 	}
+	w.writeRetentionMetrics(out)
 }

@@ -1346,3 +1346,355 @@ func TestEdgeSubcommandDispatch(t *testing.T) {
 		}
 	})
 }
+
+func TestParseWorkerConfigRetention(t *testing.T) {
+	t.Run("defaults", func(t *testing.T) {
+		cfg, err := parseWorkerConfig(envFrom(validWorkerEnv()))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.retention != outbox.DefaultRetentionConfig("demo") {
+			t.Fatalf("retention defaults = %+v", cfg.retention)
+		}
+	})
+
+	t.Run("overrides", func(t *testing.T) {
+		env := validWorkerEnv()
+		env["EVENT_RETENTION_TTL"] = "24h"
+		env["DELIVERY_RETENTION_TTL"] = "48h"
+		env["EVENT_RETENTION_SWEEP_INTERVAL"] = "1m"
+		env["EVENT_RETENTION_BATCH_SIZE"] = "250"
+		cfg, err := parseWorkerConfig(envFrom(env))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		want := outbox.RetentionConfig{
+			App: "demo", EventTTL: 24 * time.Hour, DeliveryTTL: 48 * time.Hour,
+			SweepInterval: time.Minute, BatchSize: 250,
+		}
+		if cfg.retention != want {
+			t.Fatalf("retention = %+v, want %+v", cfg.retention, want)
+		}
+	})
+
+	t.Run("disabled_short_interval_allowed", func(t *testing.T) {
+		env := validWorkerEnv()
+		env["EVENT_RETENTION_TTL"] = "0s"
+		env["DELIVERY_RETENTION_TTL"] = "0s"
+		env["EVENT_RETENTION_SWEEP_INTERVAL"] = "500ms"
+		cfg, err := parseWorkerConfig(envFrom(env))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.retention.Enabled() || cfg.retention.SweepInterval != 500*time.Millisecond {
+			t.Fatalf("retention = %+v", cfg.retention)
+		}
+	})
+
+	invalid := []struct {
+		name    string
+		env     map[string]string
+		wantErr string
+	}{
+		{"event_ttl_negative", map[string]string{"EVENT_RETENTION_TTL": "-1s"}, "invalid EVENT_RETENTION_TTL"},
+		{"event_ttl_too_small", map[string]string{"EVENT_RETENTION_TTL": "123ns"}, "invalid EVENT_RETENTION_TTL"},
+		{"event_ttl_invalid", map[string]string{"EVENT_RETENTION_TTL": "secret-duration"}, "invalid EVENT_RETENTION_TTL"},
+		{"delivery_ttl_negative", map[string]string{"DELIVERY_RETENTION_TTL": "-1h"}, "invalid DELIVERY_RETENTION_TTL"},
+		{"delivery_ttl_invalid", map[string]string{"DELIVERY_RETENTION_TTL": "secret-duration"}, "invalid DELIVERY_RETENTION_TTL"},
+		{"interval_too_short", map[string]string{"EVENT_RETENTION_SWEEP_INTERVAL": "500ms"}, "invalid EVENT_RETENTION_SWEEP_INTERVAL"},
+		{"interval_negative", map[string]string{"EVENT_RETENTION_SWEEP_INTERVAL": "-1s"}, "invalid EVENT_RETENTION_SWEEP_INTERVAL"},
+		{"interval_invalid", map[string]string{"EVENT_RETENTION_SWEEP_INTERVAL": "secret-duration"}, "invalid EVENT_RETENTION_SWEEP_INTERVAL"},
+		{"batch_zero", map[string]string{"EVENT_RETENTION_BATCH_SIZE": "0"}, "invalid EVENT_RETENTION_BATCH_SIZE"},
+		{"batch_too_high", map[string]string{"EVENT_RETENTION_BATCH_SIZE": "10001"}, "invalid EVENT_RETENTION_BATCH_SIZE"},
+		{"batch_invalid", map[string]string{"EVENT_RETENTION_BATCH_SIZE": "secret-batch"}, "invalid EVENT_RETENTION_BATCH_SIZE"},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			env := validWorkerEnv()
+			for k, v := range tc.env {
+				env[k] = v
+			}
+			_, err := parseWorkerConfig(envFrom(env))
+			if err == nil || err.Error() != tc.wantErr {
+				t.Fatalf("error = %v, want %q", err, tc.wantErr)
+			}
+			if got := errorCategory(err); got != "config_error" {
+				t.Fatalf("errorCategory = %q, want config_error", got)
+			}
+			if strings.Contains(err.Error(), "secret-") {
+				t.Fatalf("error leaked env value: %q", err.Error())
+			}
+		})
+	}
+}
+
+func TestParseSweepConfig(t *testing.T) {
+	t.Run("defaults", func(t *testing.T) {
+		cfg, err := parseSweepConfig(envFrom(map[string]string{"APP_ID": "demo"}), nil)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.app != "demo" || cfg.eventTTL != 168*time.Hour || cfg.deliveryTTL != 168*time.Hour ||
+			cfg.batchSize != 1000 || cfg.maxBatches != 100 {
+			t.Fatalf("unexpected sweep defaults: %+v", cfg)
+		}
+	})
+
+	t.Run("env_overrides", func(t *testing.T) {
+		cfg, err := parseSweepConfig(envFrom(map[string]string{
+			"APP_ID":                      "campusly.demo",
+			"EVENT_RETENTION_TTL":         "12h",
+			"DELIVERY_RETENTION_TTL":      "0s",
+			"EVENT_RETENTION_BATCH_SIZE":  "250",
+			"EVENT_RETENTION_MAX_BATCHES": "7",
+		}), nil)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.app != "campusly.demo" || cfg.eventTTL != 12*time.Hour || cfg.deliveryTTL != 0 ||
+			cfg.batchSize != 250 || cfg.maxBatches != 7 {
+			t.Fatalf("unexpected sweep config: %+v", cfg)
+		}
+	})
+
+	t.Run("flag_overrides_env", func(t *testing.T) {
+		env := map[string]string{"APP_ID": "demo", "EVENT_RETENTION_MAX_BATCHES": "7"}
+		cfg, err := parseSweepConfig(envFrom(env), []string{"-max-batches", "3"})
+		if err != nil || cfg.maxBatches != 3 {
+			t.Fatalf("parseSweepConfig -max-batches = %+v, %v", cfg, err)
+		}
+		cfg, err = parseSweepConfig(envFrom(env), []string{"--max-batches=4"})
+		if err != nil || cfg.maxBatches != 4 {
+			t.Fatalf("parseSweepConfig --max-batches= = %+v, %v", cfg, err)
+		}
+		cfg, err = parseSweepConfig(envFrom(env), []string{"-max-batches=5"})
+		if err != nil || cfg.maxBatches != 5 {
+			t.Fatalf("parseSweepConfig -max-batches= = %+v, %v", cfg, err)
+		}
+	})
+
+	invalid := []struct {
+		name    string
+		env     map[string]string
+		args    []string
+		wantErr string
+	}{
+		{"bad_app", map[string]string{"APP_ID": ""}, nil, "invalid messaging app ID"},
+		{"event_ttl_negative", map[string]string{"APP_ID": "demo", "EVENT_RETENTION_TTL": "-1s"}, nil, "invalid EVENT_RETENTION_TTL"},
+		{"delivery_ttl_invalid", map[string]string{"APP_ID": "demo", "DELIVERY_RETENTION_TTL": "secret"}, nil, "invalid DELIVERY_RETENTION_TTL"},
+		{"batch_zero", map[string]string{"APP_ID": "demo", "EVENT_RETENTION_BATCH_SIZE": "0"}, nil, "invalid EVENT_RETENTION_BATCH_SIZE"},
+		{"batch_too_high", map[string]string{"APP_ID": "demo", "EVENT_RETENTION_BATCH_SIZE": "10001"}, nil, "invalid EVENT_RETENTION_BATCH_SIZE"},
+		{"max_batches_zero", map[string]string{"APP_ID": "demo", "EVENT_RETENTION_MAX_BATCHES": "0"}, nil, "invalid EVENT_RETENTION_MAX_BATCHES"},
+		{"max_batches_negative", map[string]string{"APP_ID": "demo", "EVENT_RETENTION_MAX_BATCHES": "-1"}, nil, "invalid EVENT_RETENTION_MAX_BATCHES"},
+		{"max_batches_too_high", map[string]string{"APP_ID": "demo", "EVENT_RETENTION_MAX_BATCHES": "10001"}, nil, "invalid EVENT_RETENTION_MAX_BATCHES"},
+		{"max_batches_invalid", map[string]string{"APP_ID": "demo", "EVENT_RETENTION_MAX_BATCHES": "secret"}, nil, "invalid EVENT_RETENTION_MAX_BATCHES"},
+		{"unknown_arg", map[string]string{"APP_ID": "demo"}, []string{"extra"}, "unknown command"},
+		{"flag_missing_value", map[string]string{"APP_ID": "demo"}, []string{"-max-batches"}, "invalid EVENT_RETENTION_MAX_BATCHES"},
+		{"flag_invalid_value", map[string]string{"APP_ID": "demo"}, []string{"-max-batches", "secret"}, "invalid EVENT_RETENTION_MAX_BATCHES"},
+		{"flag_zero_value", map[string]string{"APP_ID": "demo"}, []string{"-max-batches=0"}, "invalid EVENT_RETENTION_MAX_BATCHES"},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := parseSweepConfig(envFrom(tc.env), tc.args)
+			if err == nil || err.Error() != tc.wantErr {
+				t.Fatalf("error = %v, want %q", err, tc.wantErr)
+			}
+			if got := errorCategory(err); got != "config_error" {
+				t.Fatalf("errorCategory = %q, want config_error", got)
+			}
+			if strings.Contains(err.Error(), "secret") {
+				t.Fatalf("error leaked env value: %q", err.Error())
+			}
+		})
+	}
+}
+
+type fakeSweepStore struct {
+	eventFn    func(app string, ttl time.Duration, batch int) (int64, int64, error)
+	deliveryFn func(app string, ttl time.Duration, batch int) (int64, error)
+	eventCalls []string
+	delCalls   []string
+}
+
+func (f *fakeSweepStore) SweepDurableEvents(_ context.Context, app string, retention time.Duration, batchSize int) (int64, int64, error) {
+	f.eventCalls = append(f.eventCalls, fmt.Sprintf("%s/%v/%d", app, retention, batchSize))
+	return f.eventFn(app, retention, batchSize)
+}
+
+func (f *fakeSweepStore) SweepTerminalDeliveries(_ context.Context, app string, retention time.Duration, batchSize int) (int64, error) {
+	f.delCalls = append(f.delCalls, fmt.Sprintf("%s/%v/%d", app, retention, batchSize))
+	return f.deliveryFn(app, retention, batchSize)
+}
+
+func TestRunSweepBatches(t *testing.T) {
+	t.Run("drains_until_partial_batch_and_prints_summary", func(t *testing.T) {
+		var eventStep, deliveryStep int
+		trimSeqs := []int64{30, 60, 90}
+		eventDeletes := []int64{3, 3, 1}
+		deliveryDeletes := []int64{3, 1}
+		store := &fakeSweepStore{
+			eventFn: func(app string, ttl time.Duration, batch int) (int64, int64, error) {
+				i := eventStep
+				eventStep++
+				return eventDeletes[i], trimSeqs[i], nil
+			},
+			deliveryFn: func(app string, ttl time.Duration, batch int) (int64, error) {
+				i := deliveryStep
+				deliveryStep++
+				return deliveryDeletes[i], nil
+			},
+		}
+		cfg := sweepConfig{app: "demo", eventTTL: 24 * time.Hour, deliveryTTL: 48 * time.Hour, batchSize: 3, maxBatches: 100}
+		var out bytes.Buffer
+		if err := runSweepBatches(t.Context(), cfg, store, &out); err != nil {
+			t.Fatal(err)
+		}
+		if eventStep != 3 || deliveryStep != 2 {
+			t.Fatalf("calls events=%d deliveries=%d, want 3/2", eventStep, deliveryStep)
+		}
+		if len(store.eventCalls) != 3 || store.eventCalls[0] != "demo/24h0m0s/3" || len(store.delCalls) != 2 || store.delCalls[0] != "demo/48h0m0s/3" {
+			t.Fatalf("unexpected store calls: %v %v", store.eventCalls, store.delCalls)
+		}
+		if got := strings.TrimSpace(out.String()); got != `{"events_deleted":7,"deliveries_deleted":4,"trim_seq":90}` {
+			t.Fatalf("summary = %q", got)
+		}
+	})
+
+	t.Run("caps_at_max_batches", func(t *testing.T) {
+		store := &fakeSweepStore{
+			eventFn:    func(string, time.Duration, int) (int64, int64, error) { return 3, 12, nil },
+			deliveryFn: func(string, time.Duration, int) (int64, error) { return 3, nil },
+		}
+		cfg := sweepConfig{app: "demo", eventTTL: time.Hour, deliveryTTL: time.Hour, batchSize: 3, maxBatches: 2}
+		var out bytes.Buffer
+		if err := runSweepBatches(t.Context(), cfg, store, &out); err != nil {
+			t.Fatal(err)
+		}
+		if len(store.eventCalls) != 2 || len(store.delCalls) != 2 {
+			t.Fatalf("calls events=%d deliveries=%d, want 2/2", len(store.eventCalls), len(store.delCalls))
+		}
+		if got := strings.TrimSpace(out.String()); got != `{"events_deleted":6,"deliveries_deleted":6,"trim_seq":12}` {
+			t.Fatalf("summary = %q", got)
+		}
+	})
+
+	t.Run("disabled_sweeps_do_not_call_store", func(t *testing.T) {
+		store := &fakeSweepStore{
+			eventFn: func(string, time.Duration, int) (int64, int64, error) {
+				t.Error("event sweep called")
+				return 0, 0, nil
+			},
+			deliveryFn: func(string, time.Duration, int) (int64, error) { t.Error("delivery sweep called"); return 0, nil },
+		}
+		cfg := sweepConfig{app: "demo", batchSize: 1000, maxBatches: 100}
+		var out bytes.Buffer
+		if err := runSweepBatches(t.Context(), cfg, store, &out); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(out.String()); got != `{"events_deleted":0,"deliveries_deleted":0,"trim_seq":0}` {
+			t.Fatalf("summary = %q", got)
+		}
+	})
+
+	t.Run("delivery_only_sweep", func(t *testing.T) {
+		store := &fakeSweepStore{
+			eventFn: func(string, time.Duration, int) (int64, int64, error) {
+				t.Error("event sweep called")
+				return 0, 0, nil
+			},
+			deliveryFn: func(string, time.Duration, int) (int64, error) { return 2, nil },
+		}
+		cfg := sweepConfig{app: "demo", deliveryTTL: time.Hour, batchSize: 100, maxBatches: 2}
+		var out bytes.Buffer
+		if err := runSweepBatches(t.Context(), cfg, store, &out); err != nil {
+			t.Fatal(err)
+		}
+		if len(store.eventCalls) != 0 || len(store.delCalls) != 1 {
+			t.Fatalf("unexpected calls: events=%d deliveries=%d", len(store.eventCalls), len(store.delCalls))
+		}
+		if got := strings.TrimSpace(out.String()); got != `{"events_deleted":0,"deliveries_deleted":2,"trim_seq":0}` {
+			t.Fatalf("summary = %q", got)
+		}
+	})
+
+	t.Run("errors_surface_sanitized_reason", func(t *testing.T) {
+		boom := errors.New("secret raw database detail")
+		store := &fakeSweepStore{
+			eventFn: func(string, time.Duration, int) (int64, int64, error) { return 0, 0, boom },
+			deliveryFn: func(string, time.Duration, int) (int64, error) {
+				t.Error("delivery called after event error")
+				return 0, nil
+			},
+		}
+		cfg := sweepConfig{app: "demo", eventTTL: time.Hour, deliveryTTL: time.Hour, batchSize: 100, maxBatches: 1}
+		var out bytes.Buffer
+		err := runSweepBatches(t.Context(), cfg, store, &out)
+		if err == nil || err.Error() != "event retention sweep failed" || !errors.Is(err, boom) {
+			t.Fatalf("error = %v", err)
+		}
+		if out.Len() != 0 || len(store.delCalls) != 0 {
+			t.Fatalf("unexpected output/calls after error: out=%q calls=%v", out.String(), store.delCalls)
+		}
+
+		boom = errors.New("secret delivery detail")
+		store = &fakeSweepStore{
+			eventFn:    func(string, time.Duration, int) (int64, int64, error) { return 1, 5, nil },
+			deliveryFn: func(string, time.Duration, int) (int64, error) { return 0, boom },
+		}
+		cfg = sweepConfig{app: "demo", eventTTL: 0, deliveryTTL: time.Hour, batchSize: 100, maxBatches: 1}
+		err = runSweepBatches(t.Context(), cfg, store, &out)
+		if err == nil || err.Error() != "delivery retention sweep failed" || !errors.Is(err, boom) {
+			t.Fatalf("delivery error = %v", err)
+		}
+	})
+}
+
+func TestSweepSubcommandDispatch(t *testing.T) {
+	const secret = "sweep-dispatch-super-secret-password"
+	const dsn = "postgres://messaging:" + secret + "@db:5432/messaging?sslmode=disable"
+	clearEnv := func(t *testing.T) {
+		t.Setenv("DATABASE_URL", dsn)
+		for _, key := range []string{
+			"DB_MAX_OPEN_CONNS", "DB_MAX_IDLE_CONNS", "DB_CONN_MAX_LIFETIME", "DB_CONN_MAX_IDLE_TIME",
+			"EVENT_RETENTION_TTL", "DELIVERY_RETENTION_TTL", "EVENT_RETENTION_BATCH_SIZE",
+			"EVENT_RETENTION_MAX_BATCHES",
+		} {
+			t.Setenv(key, "")
+		}
+	}
+	cases := []struct {
+		name    string
+		args    []string
+		appID   string
+		env     map[string]string
+		wantErr string
+	}{
+		{"unknown_extra_arg", []string{"messaging", "sweep", "extra"}, "demo", nil, "unknown command"},
+		{"bad_app_id", []string{"messaging", "sweep"}, "bad app", nil, "invalid messaging app ID"},
+		{"bad_event_ttl", []string{"messaging", "sweep"}, "demo", map[string]string{"EVENT_RETENTION_TTL": "-1s"}, "invalid EVENT_RETENTION_TTL"},
+		{"bad_max_batches_flag", []string{"messaging", "sweep", "-max-batches", "secret"}, "demo", nil, "invalid EVENT_RETENTION_MAX_BATCHES"},
+		{"bad_max_batches_env", []string{"messaging", "sweep"}, "demo", map[string]string{"EVENT_RETENTION_MAX_BATCHES": "0"}, "invalid EVENT_RETENTION_MAX_BATCHES"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			clearEnv(t)
+			t.Setenv("APP_ID", tc.appID)
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			oldArgs := os.Args
+			t.Cleanup(func() { os.Args = oldArgs })
+			os.Args = tc.args
+			err := run()
+			if err == nil || err.Error() != tc.wantErr {
+				t.Fatalf("error = %v, want %q", err, tc.wantErr)
+			}
+			if got := errorCategory(err); got != "config_error" {
+				t.Fatalf("errorCategory(err) = %q, want config_error", got)
+			}
+			if strings.Contains(err.Error(), secret) {
+				t.Fatalf("dispatch error leaked database password: %q", err.Error())
+			}
+		})
+	}
+}

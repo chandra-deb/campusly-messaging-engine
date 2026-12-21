@@ -28,8 +28,11 @@ import (
 )
 
 const (
-	testRoomID   = "11111111-2222-3333-4444-555555555555"
-	testInviteID = "99999999-8888-7777-6666-555555555555"
+	testRoomID         = "11111111-2222-3333-4444-555555555555"
+	testInviteID       = "99999999-8888-7777-6666-555555555555"
+	testSubscriptionID = "aaaaaaaa-1111-2222-3333-444444444444"
+	testEventID        = "bbbbbbbb-1111-2222-3333-444444444444"
+	testLeaseToken     = "cccccccc-1111-2222-3333-444444444444"
 )
 
 type fakeStore struct {
@@ -53,6 +56,17 @@ type fakeStore struct {
 	listIncomingInvitationsFn func(ctx context.Context, app string, actor identity.Principal, cursor string, limit int) (storage.InvitationPage, error)
 	acceptInvitationFn        func(ctx context.Context, app, inviteID string, actor identity.Principal) (storage.Invitation, error)
 	declineInvitationFn       func(ctx context.Context, app, inviteID string, actor identity.Principal) error
+	createSubscriptionFn      func(ctx context.Context, app string, actor identity.Principal, input storage.SubscriptionCreate) (storage.Subscription, bool, error)
+	listSubscriptionsFn       func(ctx context.Context, app string, actor identity.Principal) ([]storage.Subscription, error)
+	getSubscriptionFn         func(ctx context.Context, app, subID string, actor identity.Principal) (storage.Subscription, error)
+	deleteSubscriptionFn      func(ctx context.Context, app, subID string, actor identity.Principal) error
+	leaseDeliveriesFn         func(ctx context.Context, app, subID string, actor identity.Principal, opts storage.LeaseOptions) (storage.LeaseResult, error)
+	ackDeliveriesFn           func(ctx context.Context, app, subID string, actor identity.Principal, items []storage.AckItem) (storage.AckResult, error)
+	nackDeliveryFn            func(ctx context.Context, app, subID string, actor identity.Principal, input storage.NackInput) (storage.NackResult, error)
+	extendDeliveryFn          func(ctx context.Context, app, subID string, actor identity.Principal, input storage.ExtendInput) (storage.ExtendResult, error)
+	listQuarantineFn          func(ctx context.Context, app, subID string, actor identity.Principal, cursor string, limit int) (storage.QuarantinePage, error)
+	requeueDeliveryFn         func(ctx context.Context, app, subID, eventID string, actor identity.Principal) error
+	resetSubscriptionFn       func(ctx context.Context, app, subID string, actor identity.Principal, startMode string) (storage.Subscription, error)
 }
 
 func (f *fakeStore) Create(ctx context.Context, app, creator string, c storage.Conversation) (string, error) {
@@ -202,6 +216,87 @@ func (f *fakeStore) DeclineInvitation(ctx context.Context, app, inviteID string,
 		return f.declineInvitationFn(ctx, app, inviteID, actor)
 	}
 	return nil
+}
+
+func (f *fakeStore) CreateSubscription(ctx context.Context, app string, actor identity.Principal, input storage.SubscriptionCreate) (storage.Subscription, bool, error) {
+	if f.createSubscriptionFn != nil {
+		return f.createSubscriptionFn(ctx, app, actor, input)
+	}
+	return storage.Subscription{ID: testSubscriptionID, Name: input.Name, Principal: actor.ID(), ScopeKind: input.ScopeKind, EventTypes: input.EventTypes, StartMode: input.StartMode}, true, nil
+}
+
+func (f *fakeStore) ListSubscriptions(ctx context.Context, app string, actor identity.Principal) ([]storage.Subscription, error) {
+	if f.listSubscriptionsFn != nil {
+		return f.listSubscriptionsFn(ctx, app, actor)
+	}
+	return []storage.Subscription{}, nil
+}
+
+func (f *fakeStore) GetSubscription(ctx context.Context, app, subID string, actor identity.Principal) (storage.Subscription, error) {
+	if f.getSubscriptionFn != nil {
+		return f.getSubscriptionFn(ctx, app, subID, actor)
+	}
+	return storage.Subscription{ID: subID, Principal: actor.ID(), ScopeKind: "member", EventTypes: []string{"message.created.v1"}, DefaultVisibilityMs: 30000}, nil
+}
+
+func (f *fakeStore) DeleteSubscription(ctx context.Context, app, subID string, actor identity.Principal) error {
+	if f.deleteSubscriptionFn != nil {
+		return f.deleteSubscriptionFn(ctx, app, subID, actor)
+	}
+	return nil
+}
+
+func (f *fakeStore) LeaseDeliveries(ctx context.Context, app, subID string, actor identity.Principal, opts storage.LeaseOptions) (storage.LeaseResult, error) {
+	if f.leaseDeliveriesFn != nil {
+		return f.leaseDeliveriesFn(ctx, app, subID, actor, opts)
+	}
+	return storage.LeaseResult{Deliveries: []storage.LeasedDelivery{}}, nil
+}
+
+func (f *fakeStore) AckDeliveries(ctx context.Context, app, subID string, actor identity.Principal, items []storage.AckItem) (storage.AckResult, error) {
+	if f.ackDeliveriesFn != nil {
+		return f.ackDeliveriesFn(ctx, app, subID, actor, items)
+	}
+	results := make([]storage.AckItemResult, len(items))
+	for i, item := range items {
+		results[i] = storage.AckItemResult{EventID: item.EventID, Status: "acked"}
+	}
+	return storage.AckResult{Results: results}, nil
+}
+
+func (f *fakeStore) NackDelivery(ctx context.Context, app, subID string, actor identity.Principal, input storage.NackInput) (storage.NackResult, error) {
+	if f.nackDeliveryFn != nil {
+		return f.nackDeliveryFn(ctx, app, subID, actor, input)
+	}
+	return storage.NackResult{EventID: input.EventID, State: "pending"}, nil
+}
+
+func (f *fakeStore) ExtendDelivery(ctx context.Context, app, subID string, actor identity.Principal, input storage.ExtendInput) (storage.ExtendResult, error) {
+	if f.extendDeliveryFn != nil {
+		return f.extendDeliveryFn(ctx, app, subID, actor, input)
+	}
+	return storage.ExtendResult{EventID: input.EventID, LeasedUntil: "2026-12-04T00:00:00.000000Z"}, nil
+}
+
+func (f *fakeStore) ListQuarantine(ctx context.Context, app, subID string, actor identity.Principal, cursor string, limit int) (storage.QuarantinePage, error) {
+	if f.listQuarantineFn != nil {
+		return f.listQuarantineFn(ctx, app, subID, actor, cursor, limit)
+	}
+	return storage.QuarantinePage{Items: []storage.QuarantinedDelivery{}}, nil
+}
+
+func (f *fakeStore) RequeueDelivery(ctx context.Context, app, subID, eventID string, actor identity.Principal) error {
+	if f.requeueDeliveryFn != nil {
+		return f.requeueDeliveryFn(ctx, app, subID, eventID, actor)
+	}
+	return nil
+}
+
+func (f *fakeStore) ResetSubscription(ctx context.Context, app, subID string, actor identity.Principal, startMode string) (storage.Subscription, error) {
+	if f.resetSubscriptionFn != nil {
+		return f.resetSubscriptionFn(ctx, app, subID, actor, startMode)
+	}
+	return storage.Subscription{ID: subID, Principal: actor.ID(), ScopeKind: "member", EventTypes: []string{"message.created.v1"}, StartMode: startMode, DefaultVisibilityMs: 30000}, nil
 }
 
 type testAuth struct {
@@ -3899,8 +3994,10 @@ func TestF71RouteMetricsGridAndDurationLabels(t *testing.T) {
 		"provision", "join", "leave", "remove_member", "set_member_role", "send", "history", "discover",
 		"create_invitation", "list_room_invitations", "revoke_invitation", "list_invitations",
 		"accept_invitation", "decline_invitation", "list_conversations", "delete_group", "list_members",
-		"add_member", "mark_read", "redact_message", "not_found", "method_not_allowed",
-		"cors_preflight", "cors_rejected",
+		"add_member", "mark_read", "redact_message", "create_subscription", "list_subscriptions",
+		"get_subscription", "delete_subscription", "lease_deliveries", "ack_deliveries", "nack_delivery",
+		"extend_delivery", "list_quarantine", "requeue_delivery", "reset_subscription", "not_found",
+		"method_not_allowed", "cors_preflight", "cors_rejected",
 	}
 	for _, route := range allRoutes {
 		for _, class := range []string{"2xx", "4xx", "5xx"} {
