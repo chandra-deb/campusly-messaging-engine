@@ -68,7 +68,10 @@ func TestSendValidationRichFields(t *testing.T) {
 }
 
 func sendLock(row ...driver.Value) sqlStep {
-	return queryStep("SELECT last_seq FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE", []driver.Value{"demo", roomID}, row...)
+	if len(row) == 1 {
+		row = []driver.Value{"group", row[0]}
+	}
+	return queryStep("SELECT kind, last_seq FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE", []driver.Value{"demo", roomID}, row...)
 }
 
 func sendMember(row ...driver.Value) sqlStep {
@@ -106,6 +109,12 @@ func sendWrites(t *testing.T, seq int64, text string, reply *int64, mentions []s
 		want, err := ComputeSendHash(*insertedID, text, reply, mentions, meta)
 		return err == nil && v == want
 	})
+	var eventID string
+	evID := argMatcher(func(v driver.Value) bool {
+		s, ok := v.(string)
+		eventID = s
+		return ok && uuidPattern.MatchString(s)
+	})
 	return []sqlStep{
 		queryStep(`INSERT INTO messages(app,conversation,seq,id,sender,client_key,body,reply_to_seq,mentions,metadata,send_hash,created_at)
  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,statement_timestamp()) RETURNING created_at`,
@@ -114,8 +123,14 @@ func sendWrites(t *testing.T, seq int64, text string, reply *int64, mentions []s
 			args: []driver.Value{"demo", roomID, seq, testNow}, affected: 1},
 		{op: "exec", statement: "UPDATE members SET read_seq=GREATEST(read_seq, $4) WHERE app=$1 AND conversation=$2 AND principal=$3",
 			args: []driver.Value{"demo", roomID, "human:a", seq}, affected: 1},
-		{op: "exec", statement: "INSERT INTO outbox(app,conversation,seq,event_type,created_at,next_attempt_at) VALUES ($1,$2,$3,'message.created.v1',$4,$4)",
-			args: []driver.Value{"demo", roomID, seq, testNow}, affected: 1},
+		queryStep(`INSERT INTO outbox(id,app,conversation,seq,event_type,created_at,next_attempt_at)
+ VALUES ($1,$2,$3,$4,'message.created.v1',$5,$5) ON CONFLICT DO NOTHING RETURNING id`,
+			[]driver.Value{evID, "demo", roomID, seq, testNow}, messageID),
+		{op: "exec", statement: `INSERT INTO durable_events(event_id,app,event_type,conversation,conversation_kind,seq,message_id,sender,reply_to_seq,mentions,created_at)
+ VALUES ($1,$2,'message.created.v1',$3,$4,$5,$6,$7,$8,$9,$10)`,
+			args: []driver.Value{messageID, "demo", roomID, "group", seq,
+				argMatcher(func(v driver.Value) bool { return v == *insertedID && eventID != "" }),
+				"human:a", replyArg, mentionArray, testNow}, affected: 1},
 	}
 }
 
@@ -248,11 +263,19 @@ func redactRead(seq int64, row ...driver.Value) sqlStep {
 }
 
 func redactWrites(seq int64, now time.Time) []sqlStep {
+	evID := argMatcher(func(v driver.Value) bool {
+		s, ok := v.(string)
+		return ok && uuidPattern.MatchString(s)
+	})
 	return []sqlStep{
 		{op: "exec", statement: `UPDATE messages SET body=NULL, reply_to_seq=NULL, mentions='{}'::text[], metadata=NULL, redacted_at=$4
  WHERE app=$1 AND conversation=$2 AND seq=$3`, args: []driver.Value{"demo", roomID, seq, now}, affected: 1},
-		{op: "exec", statement: `INSERT INTO outbox(app,conversation,seq,event_type,created_at,next_attempt_at)
- VALUES ($1,$2,$3,'message.redacted.v1',$4,$4) ON CONFLICT DO NOTHING`, args: []driver.Value{"demo", roomID, seq, now}, affected: 1},
+		queryStep(`INSERT INTO outbox(id,app,conversation,seq,event_type,created_at,next_attempt_at)
+ VALUES ($1,$2,$3,$4,'message.redacted.v1',$5,$5) ON CONFLICT DO NOTHING RETURNING id`,
+			[]driver.Value{evID, "demo", roomID, seq, now}, messageID),
+		{op: "exec", statement: `INSERT INTO durable_events(event_id,app,event_type,conversation,conversation_kind,seq,message_id,sender,reply_to_seq,mentions,created_at)
+ VALUES ($1,$2,'message.redacted.v1',$3,$4,$5,$6,$7,NULL,'{}'::text[],$8)`,
+			args: []driver.Value{messageID, "demo", roomID, "group", seq, messageID, "human:a", now}, affected: 1},
 	}
 }
 

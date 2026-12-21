@@ -139,7 +139,8 @@ func TestCreateDirect(t *testing.T) {
 		{"existing pair", []sqlStep{lookup}},
 		{"concurrent winner", []sqlStep{missing, lostInsert, lookup}},
 		// Direct pairs use the same batched insert as groups with both roles set to the default.
-		{"new pair", []sqlStep{missing, insert, insertMembers(`{"agent:a","human:a"}`, `{"member","member"}`)}},
+		{"new pair", append([]sqlStep{missing, insert, insertMembers(`{"agent:a","human:a"}`, `{"member","member"}`)},
+			emitMemberEventSteps("room", "direct", "member.added.v1", 0, "agent:a", "human:a")...)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			steps := append([]sqlStep{{op: "begin", isolation: sql.LevelReadCommitted}}, tc.steps...)
@@ -157,10 +158,15 @@ func TestCreateGroupBatchesMembers(t *testing.T) {
 		{Kind: "agent", Subject: "a", Role: "manager"},
 		{Kind: "service", Subject: "a", Role: "member"},
 	}}
-	store := scriptedStore(t, sqlStep{op: "begin", isolation: sql.LevelReadCommitted},
+	steps := []sqlStep{
+		{op: "begin", isolation: sql.LevelReadCommitted},
 		queryStep(`INSERT INTO conversations(app,kind,visibility,admission)
  VALUES ($1,$2,$3,$4) RETURNING id`, []driver.Value{"demo", "group", "public", "open"}, "room"),
-		insertMembers(`{"human:a","agent:a","service:a"}`, `{"member","manager","member"}`), sqlStep{op: "commit"})
+		insertMembers(`{"human:a","agent:a","service:a"}`, `{"member","manager","member"}`),
+	}
+	steps = append(steps, emitMemberEventSteps("room", "group", "member.added.v1", 0, "human:a", "agent:a", "service:a")...)
+	steps = append(steps, sqlStep{op: "commit"})
+	store := scriptedStore(t, steps...)
 	if id, err := store.Create(t.Context(), "demo", "service:provisioner", group); err != nil || id != "room" {
 		t.Fatalf("Create = (%q, %v), want room", id, err)
 	}
@@ -179,28 +185,29 @@ func TestJoin(t *testing.T) {
 		{"missing conversation", []sqlStep{queryStep(lock, args)}, ErrHidden},
 		{"direct conversation", []sqlStep{queryStep(lock, args, "direct", "managed", int64(0))}, ErrHidden},
 		{"managed group", []sqlStep{queryStep(lock, args, "group", "managed", int64(0))}, ErrHidden},
-		{"join open group", []sqlStep{open, join, supersedeInvitationsStep()}, nil},
+		{"join open group", append(append([]sqlStep{open, join}, emitMemberEventSteps("room", "group", "member.added.v1", 5, "human:a")...), supersedeInvitationsStep()), nil},
 		{"already joined", []sqlStep{open, alreadyJoined, supersedeInvitationsStep()}, nil},
 	})
 }
 
 func TestLeave(t *testing.T) {
-	group := conversationKind("group")
-	direct := conversationKind("direct")
+	group := conversationLock("group", int64(5))
+	direct := conversationLock("direct", int64(0))
 	member := queriedMemberRole("member")
 	manager := queriedMemberRole("manager")
 	remove := deleteMemberStep()
+	removedEvent := emitMemberEventSteps("room", "group", "member.removed.v1", 5, "human:a")
 	runMemberWriteCases(t, func(t *testing.T, s Store) error {
 		return s.Leave(t.Context(), "demo", "room", "human:a")
 	}, []memberWriteCase{
-		{"missing conversation", []sqlStep{conversationKind()}, ErrHidden},
+		{"missing conversation", []sqlStep{conversationLock()}, ErrHidden},
 		{"nonmember in group", []sqlStep{group, queriedMemberRole()}, ErrHidden},
 		{"nonmember in direct", []sqlStep{direct, queriedMemberRole()}, ErrHidden},
 		{"member in direct", []sqlStep{direct, member}, ErrHidden},
-		{"member in group", []sqlStep{group, member, remove}, nil},
+		{"member in group", append([]sqlStep{group, member, remove}, removedEvent...), nil},
 		{"last manager with other members", []sqlStep{group, manager, otherGroupMembers(false, true)}, ErrLastManager},
-		{"sole member is a manager", []sqlStep{group, manager, otherGroupMembers(false, false), remove}, nil},
-		{"another manager remains", []sqlStep{group, manager, otherGroupMembers(true, true), remove}, nil},
+		{"sole member is a manager", append([]sqlStep{group, manager, otherGroupMembers(false, false), remove}, removedEvent...), nil},
+		{"another manager remains", append([]sqlStep{group, manager, otherGroupMembers(true, true), remove}, removedEvent...), nil},
 	})
 }
 
@@ -209,19 +216,20 @@ func TestRemoveMember(t *testing.T) {
 	if err := scriptedStore(t).RemoveMember(t.Context(), "demo", "room", identity.Principal{}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("RemoveMember invalid target error = %v, want %v", err, ErrInvalid)
 	}
-	group := conversationKind("group")
+	group := conversationLock("group", int64(5))
 	manager := queriedMemberRole("manager")
 	remove := deleteMemberStep()
+	removedEvent := emitMemberEventSteps("room", "group", "member.removed.v1", 5, "human:a")
 	runMemberWriteCases(t, func(t *testing.T, s Store) error {
 		return s.RemoveMember(t.Context(), "demo", "room", target)
 	}, []memberWriteCase{
-		{"missing conversation", []sqlStep{conversationKind()}, ErrHidden},
-		{"direct conversation", []sqlStep{conversationKind("direct")}, ErrHidden},
+		{"missing conversation", []sqlStep{conversationLock()}, ErrHidden},
+		{"direct conversation", []sqlStep{conversationLock("direct", int64(0))}, ErrHidden},
 		{"already absent", []sqlStep{group, queriedMemberRole()}, nil},
-		{"member in group", []sqlStep{group, queriedMemberRole("member"), remove}, nil},
+		{"member in group", append([]sqlStep{group, queriedMemberRole("member"), remove}, removedEvent...), nil},
 		{"last manager with other members", []sqlStep{group, manager, otherGroupMembers(false, true)}, ErrLastManager},
-		{"sole member is a manager", []sqlStep{group, manager, otherGroupMembers(false, false), remove}, nil},
-		{"another manager remains", []sqlStep{group, manager, otherGroupMembers(true, true), remove}, nil},
+		{"sole member is a manager", append([]sqlStep{group, manager, otherGroupMembers(false, false), remove}, removedEvent...), nil},
+		{"another manager remains", append([]sqlStep{group, manager, otherGroupMembers(true, true), remove}, removedEvent...), nil},
 	})
 }
 
@@ -269,19 +277,22 @@ func TestMembershipWriteDBErrors(t *testing.T) {
 	begin := sqlStep{op: "begin", isolation: sql.LevelReadCommitted}
 	commit := sqlStep{op: "commit"}
 	group := conversationKind("group")
+	groupLock := conversationLock("group", int64(5))
 	manager := queriedMemberRole("manager")
+	addedEvent := emitMemberEventSteps("room", "group", "member.added.v1", 5, "human:a")
+	removedEvent := emitMemberEventSteps("room", "group", "member.removed.v1", 5, "human:a")
 	for _, tc := range []struct {
 		name  string
 		call  func(context.Context, Store) error
 		steps []sqlStep
 	}{
 		{"join", func(ctx context.Context, s Store) error { return s.Join(ctx, "demo", "room", "human:a") },
-			[]sqlStep{begin, queryStep("SELECT kind, admission, last_seq FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE",
-				[]driver.Value{"demo", "room"}, "group", "open", int64(5)), joinMemberStep(), supersedeInvitationsStep(), commit}},
+			append(append([]sqlStep{begin, queryStep("SELECT kind, admission, last_seq FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE",
+				[]driver.Value{"demo", "room"}, "group", "open", int64(5)), joinMemberStep()}, addedEvent...), supersedeInvitationsStep(), commit)},
 		{"leave", func(ctx context.Context, s Store) error { return s.Leave(ctx, "demo", "room", "human:a") },
-			[]sqlStep{begin, group, manager, otherGroupMembers(false, false), deleteMemberStep(), commit}},
+			append(append([]sqlStep{begin, groupLock, manager, otherGroupMembers(false, false), deleteMemberStep()}, removedEvent...), commit)},
 		{"remove", func(ctx context.Context, s Store) error { return s.RemoveMember(ctx, "demo", "room", target) },
-			[]sqlStep{begin, group, manager, otherGroupMembers(false, false), deleteMemberStep(), commit}},
+			append(append([]sqlStep{begin, groupLock, manager, otherGroupMembers(false, false), deleteMemberStep()}, removedEvent...), commit)},
 		{"set role", func(ctx context.Context, s Store) error {
 			return s.SetMemberRole(ctx, "demo", "room", target, "member")
 		},
@@ -332,6 +343,25 @@ func conversationKind(row ...driver.Value) sqlStep {
 	return queryStep("SELECT kind FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE", []driver.Value{"demo", "room"}, row...)
 }
 
+func conversationLock(row ...driver.Value) sqlStep {
+	return queryStep("SELECT kind, last_seq FROM conversations WHERE app=$1 AND id=$2 FOR UPDATE", []driver.Value{"demo", "room"}, row...)
+}
+
+func emitMemberEventSteps(convID, kind, eventType string, seq int64, principals ...string) []sqlStep {
+	var steps []sqlStep
+	for i, principal := range principals {
+		order := int64(i + 1)
+		steps = append(steps,
+			queryStep(`INSERT INTO durable_events(app,event_type,conversation,conversation_kind,seq,created_at)
+ VALUES ($1,$2,$3,$4,$5,statement_timestamp()) RETURNING insert_order`,
+				[]driver.Value{"demo", eventType, convID, kind, seq}, order),
+			sqlStep{op: "exec", statement: `INSERT INTO durable_event_targets(insert_order,app,principal) VALUES ($1,$2,$3)`,
+				args: []driver.Value{order, "demo", principal}, affected: 1},
+		)
+	}
+	return steps
+}
+
 func queriedMemberRole(row ...driver.Value) sqlStep {
 	return queryStep("SELECT role FROM members WHERE app=$1 AND conversation=$2 AND principal=$3",
 		[]driver.Value{"demo", "room", "human:a"}, row...)
@@ -351,7 +381,7 @@ func otherGroupManagers(manager bool) sqlStep {
 }
 
 func joinMemberStep() sqlStep {
-	return sqlStep{op: "exec", statement: "INSERT INTO members(app,conversation,principal,read_seq,joined_at) VALUES ($1,$2,$3,$4,statement_timestamp()) ON CONFLICT DO NOTHING",
+	return sqlStep{op: "exec", statement: "INSERT INTO members(app,conversation,principal,read_seq,joined_seq,joined_at) VALUES ($1,$2,$3,$4,$4,statement_timestamp()) ON CONFLICT DO NOTHING",
 		args: []driver.Value{"demo", "room", "human:a", int64(5)}, affected: 1}
 }
 
@@ -594,7 +624,8 @@ func TestKeyedCreate(t *testing.T) {
 		steps []sqlStep
 		want  error
 	}{
-		{"fresh", group, []sqlStep{live, insert, live, insertMembers(`{"human:z","agent:a","human:z-"}`, `{"member","manager","manager"}`)}, nil},
+		{"fresh", group, append([]sqlStep{live, insert, live, insertMembers(`{"human:z","agent:a","human:z-"}`, `{"member","manager","manager"}`)},
+			emitMemberEventSteps("room", "group", "member.added.v1", 0, "human:z", "agent:a", "human:z-")...), nil},
 		{"matching concurrent winner", reordered, []sqlStep{live, lostInsert, queryStep(lookup, lookupArgs, "room", hash)}, nil},
 		{"different concurrent winner", group, []sqlStep{live, lostInsert, queryStep(lookup, lookupArgs, "room", strings.Repeat("f", 64))}, ErrConflict},
 		{"winner missing after conflict", group, []sqlStep{live, lostInsert, queryStep(lookup, lookupArgs), live}, sql.ErrNoRows},
@@ -917,8 +948,8 @@ func acceptGroup(row ...driver.Value) sqlStep {
 }
 
 func acceptMemberInsert() sqlStep {
-	return sqlStep{op: "exec", statement: `INSERT INTO members(app, conversation, principal, role, read_seq, joined_at)
- VALUES ($1, $2, $3, 'member', $4, statement_timestamp()) ON CONFLICT (app, conversation, principal) DO NOTHING`,
+	return sqlStep{op: "exec", statement: `INSERT INTO members(app, conversation, principal, role, read_seq, joined_seq, joined_at)
+ VALUES ($1, $2, $3, 'member', $4, $4, statement_timestamp()) ON CONFLICT (app, conversation, principal) DO NOTHING`,
 		args: []driver.Value{"demo", roomID, inviteeActor.ID(), int64(5)}, affected: 1}
 }
 
@@ -929,16 +960,17 @@ func TestAcceptInvitation(t *testing.T) {
 	pending := acceptRead(append(invitationRow(inviteID, inviter, "pending"), nil, true, testNow)...)
 	already := acceptRead(append(accepted, false, testNow)...)
 	insert, update := acceptMemberInsert(), acceptWrite(accepted...)
+	addedEvent := emitMemberEventSteps(roomID, "group", "member.added.v1", 5, inviteeActor.ID())
 	cases := []memberWriteCase{
 		{"invite absent or bound to another invitee", []sqlStep{preReadInvite()}, ErrHidden},
 		{"missing room", []sqlStep{lookup, acceptGroup()}, ErrHidden},
 		{"direct room", []sqlStep{lookup, acceptGroup("direct", int64(5))}, ErrHidden},
 		{"post-lock invitation missing", []sqlStep{lookup, group, noMember, acceptRead()}, ErrHidden},
-		{"pending live", []sqlStep{lookup, group, noMember, pending, insert, update}, nil},
+		{"pending live", append(append([]sqlStep{lookup, group, noMember, pending, insert}, addedEvent...), update), nil},
 		{"pending live with membership already present", []sqlStep{lookup, group, member, pending, update}, nil},
 		{"accepted with membership", []sqlStep{lookup, group, member, already}, nil},
 		{"accepted after removal", []sqlStep{lookup, group, noMember, already}, ErrHidden},
-		{"update guard missed after membership insert", []sqlStep{lookup, group, noMember, pending, insert, acceptWrite()}, ErrHidden},
+		{"update guard missed after membership insert", append(append([]sqlStep{lookup, group, noMember, pending, insert}, addedEvent...), acceptWrite()), ErrHidden},
 		{"pending overdue", []sqlStep{lookup, group, noMember, acceptRead(append(invitationRow(inviteID, inviter, "pending"), nil, false, testNow)...)}, ErrHidden},
 	}
 	for _, status := range []string{"declined", "revoked", "expired", "superseded"} {
@@ -1012,9 +1044,10 @@ func TestInvitationWriteDBErrors(t *testing.T) {
 		{"accept", func(ctx context.Context, s Store) error {
 			_, err := s.AcceptInvitation(ctx, "demo", inviteID, inviteeActor)
 			return err
-		}, []sqlStep{preReadInvite(roomID), acceptGroup("group", int64(5)), absent,
+		}, append(append([]sqlStep{preReadInvite(roomID), acceptGroup("group", int64(5)), absent,
 			acceptRead(append(invitationRow(inviteID, inviter, "pending"), nil, true, testNow)...),
-			acceptMemberInsert(), acceptWrite(append(invitationRow(inviteID, inviter, "accepted"), testNow)...)}},
+			acceptMemberInsert()}, emitMemberEventSteps(roomID, "group", "member.added.v1", 5, inviteeActor.ID())...),
+			acceptWrite(append(invitationRow(inviteID, inviter, "accepted"), testNow)...))},
 		{"decline", func(ctx context.Context, s Store) error {
 			return s.DeclineInvitation(ctx, "demo", inviteID, inviteeActor)
 		}, []sqlStep{preReadInvite(roomID), group, absent, declineRead("pending", true, testNow), declineWrite(1)}},

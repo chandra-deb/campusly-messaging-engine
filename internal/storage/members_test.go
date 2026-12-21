@@ -21,8 +21,8 @@ func addMemberRole(row ...driver.Value) sqlStep {
 }
 
 func addMemberInsert(role string) sqlStep {
-	return sqlStep{op: "exec", statement: `INSERT INTO members(app,conversation,principal,role,read_seq,joined_at)
- VALUES ($1,$2,$3,$4,$5,statement_timestamp())`, args: []driver.Value{"demo", roomID, "agent:b", role, int64(12)}, affected: 1}
+	return sqlStep{op: "exec", statement: `INSERT INTO members(app,conversation,principal,role,read_seq,joined_seq,joined_at)
+ VALUES ($1,$2,$3,$4,$5,$5,statement_timestamp()) ON CONFLICT DO NOTHING`, args: []driver.Value{"demo", roomID, "agent:b", role, int64(12)}, affected: 1}
 }
 
 func addMemberCloseInvites() sqlStep {
@@ -49,6 +49,7 @@ func TestAddMember(t *testing.T) {
 	group := addMemberLock("group", int64(12))
 	absent, member, manager := addMemberRole(), addMemberRole("member"), addMemberRole("manager")
 	closeInvites := addMemberCloseInvites()
+	addedEvent := emitMemberEventSteps(roomID, "group", "member.added.v1", 12, "agent:b")
 	for _, tc := range []struct {
 		name  string
 		role  string
@@ -57,8 +58,8 @@ func TestAddMember(t *testing.T) {
 	}{
 		{"missing conversation", "", []sqlStep{addMemberLock()}, ErrHidden},
 		{"direct conversation", "", []sqlStep{addMemberLock("direct", int64(0))}, ErrHidden},
-		{"admits as member", "", []sqlStep{group, absent, addMemberInsert("member"), closeInvites}, nil},
-		{"admits as manager", "manager", []sqlStep{group, absent, addMemberInsert("manager"), closeInvites}, nil},
+		{"admits as member", "", append(append([]sqlStep{group, absent, addMemberInsert("member")}, addedEvent...), closeInvites), nil},
+		{"admits as manager", "manager", append(append([]sqlStep{group, absent, addMemberInsert("manager")}, addedEvent...), closeInvites), nil},
 		{"current member", "", []sqlStep{group, manager, closeInvites}, nil},
 		{"current member with the same role", "member", []sqlStep{group, member, closeInvites}, nil},
 		{"current member with another role", "manager", []sqlStep{group, member}, ErrAlreadyMember},
@@ -71,13 +72,16 @@ func TestAddMember(t *testing.T) {
 		}, []memberWriteCase{{tc.name, tc.steps, tc.want}})
 	}
 
-	steps := []sqlStep{beginStep, group, absent, addMemberInsert("member"), closeInvites, commitStep}
+	steps := append(append([]sqlStep{beginStep, group, absent, addMemberInsert("member")}, addedEvent...), closeInvites, commitStep)
 	testEveryStepFails(t, steps, func(ctx context.Context, s Store) error { return s.AddMember(ctx, "demo", roomID, target) })
 }
 
 func deleteGroupWrites(creator, key, hash driver.Value) []sqlStep {
 	args := []driver.Value{"demo", roomID}
-	var steps []sqlStep
+	steps := []sqlStep{
+		{op: "query", statement: "SELECT principal FROM members WHERE app=$1 AND conversation=$2 ORDER BY principal",
+			args: args, rows: [][]driver.Value{{"agent:b"}, {"human:a"}}},
+	}
 	for _, table := range []string{"outbox", "messages", "invitations", "members"} {
 		steps = append(steps, sqlStep{op: "exec", statement: "DELETE FROM " + table + " WHERE app=$1 AND conversation=$2", args: args})
 	}
@@ -87,6 +91,14 @@ func deleteGroupWrites(creator, key, hash driver.Value) []sqlStep {
 		steps = append(steps, sqlStep{op: "exec", statement: `INSERT INTO retired_provision_keys(app,provision_creator,client_key,provision_hash)
  VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, args: []driver.Value{"demo", creator, key, hash}, affected: 1})
 	}
+	steps = append(steps,
+		queryStep(`INSERT INTO durable_events(app,event_type,conversation,conversation_kind,seq,created_at)
+ VALUES ($1,'conversation.deleted.v1',$2,'group',$3,statement_timestamp()) RETURNING insert_order`,
+			[]driver.Value{"demo", roomID, int64(12)}, int64(9)),
+		sqlStep{op: "exec", statement: `INSERT INTO durable_event_targets(insert_order,app,principal)
+ SELECT $1,$2,p FROM unnest($3::text[]) AS t(p)`,
+			args: []driver.Value{int64(9), "demo", `{"agent:b","human:a"}`}, affected: 2},
+	)
 	return steps
 }
 
@@ -100,7 +112,7 @@ func TestDeleteGroup(t *testing.T) {
 		}
 	}
 
-	group := invitationGroup("group")
+	group := addMemberLock("group", int64(12))
 	plain := deleteGroupWrites(nil, nil, nil)
 	keyed := deleteGroupWrites("service:provisioner", "retry", strings.Repeat("a", 64))
 	for _, tc := range []struct {
@@ -109,8 +121,8 @@ func TestDeleteGroup(t *testing.T) {
 		steps []sqlStep
 		want  error
 	}{
-		{"missing conversation", serviceActor, []sqlStep{invitationGroup()}, ErrHidden},
-		{"direct conversation", serviceActor, []sqlStep{invitationGroup("direct")}, ErrHidden},
+		{"missing conversation", serviceActor, []sqlStep{addMemberLock()}, ErrHidden},
+		{"direct conversation", serviceActor, []sqlStep{addMemberLock("direct", int64(0))}, ErrHidden},
 		{"not a member", managerActor, []sqlStep{group, invitationManager()}, ErrHidden},
 		{"ordinary member", managerActor, []sqlStep{group, invitationManager("member")}, ErrHidden},
 		{"manager", managerActor, append([]sqlStep{group, invitationManager("manager")}, plain...), nil},

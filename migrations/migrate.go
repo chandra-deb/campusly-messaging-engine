@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	MinSupportedVersion = 5
-	MaxSupportedVersion = 5
+	MinSupportedVersion = 6
+	MaxSupportedVersion = 6
 )
 
 var (
@@ -52,6 +52,9 @@ var outboxWorkerLease string
 //go:embed 005_engine_readiness.sql
 var engineReadiness string
 
+//go:embed 006_durable_consumers.sql
+var durableConsumers string
+
 type Migration struct {
 	Version  int
 	Name     string
@@ -65,6 +68,7 @@ var registry = []Migration{
 	newMigration(3, "003_invitations_discovery_provisioning", invitationsDiscoveryProvisioning),
 	newMigration(4, "004_outbox_worker_lease", outboxWorkerLease),
 	newMigration(5, "005_engine_readiness", engineReadiness),
+	newMigration(6, "006_durable_consumers", durableConsumers),
 }
 
 func newMigration(version int, name, sqlText string) Migration {
