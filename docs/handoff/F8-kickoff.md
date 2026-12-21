@@ -1,6 +1,8 @@
 # F8 kickoff brief • durable member-scoped event consumption (Schema v6)
 
-**STATUS: FROZEN DESIGN (`PROPOSED` -> IMPLEMENTATION STARTING).**
+> **SUPERSEDED BY EXIT HANDOFF (22 December 2026):** Implementation and local verification are complete at `cd74a36` (`cd74a3656c672a5a7804318d7d84eb5a175f2a83`) — see [F8 exit handoff](F8.md) and [F8 verification evidence](../engineering/evidence/F8.md). Owner acceptance, teach-back, and any remote push/PR/publish remain separate and pending. The historical kickoff brief below is preserved unchanged.
+
+**Historical kickoff status:** `PROPOSED` -> `IMPLEMENTATION STARTING`.
 **Branch:** `f8/durable-event-consumption` branched from `main` at `4079722` (`f7.2b-verified` baseline + doc updates).
 **Authoritative design:** [durable-consumers.md](../decisions/durable-consumers.md).
 
