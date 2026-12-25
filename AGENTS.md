@@ -11,6 +11,7 @@ Read in order: [constitution](docs/engineering/constitution.md), [decisions](doc
 - **Tags:** Create annotated local tags only on a verified milestone baseline accompanied by its evidence and handoff commit, named `<milestone>-<state>` (for example `f0-hardened`, `f0-verified`, `f1-verified`). Never move or delete an existing tag.
 - **Migrations:** New migrations take the next ordinal (`002_<name>.sql`, …) and are append-only — never edit a released migration (`001_foundation.sql`, etc.). Register each migration in `migrations/migrate.go` (`registry` with SHA-256 checksum and explicit `MinSupportedVersion`/`MaxSupportedVersion`), verify fresh and upgrade paths against real PostgreSQL in `tests/integration.py`, and document rollback, backup, and data-loss handling (no destructive down migrations).
 - **Authorization boundaries:** Never push, publish, deploy, open a PR, or touch Core branches without explicit owner authorization (normative rules live in [constitution.md](docs/engineering/constitution.md)).
+- **Contextual commits, file by file:** review each changed file and group related code, tests, docs, and config that belong to the same logical change into one coherent commit; keep unrelated changes in separate commits. Do not blanket-stage with `git add .` or `git add -A`; inspect `git status` and `git diff --cached --stat` before committing.
 
 ## Multi-model orchestration & teaching workflow
 
